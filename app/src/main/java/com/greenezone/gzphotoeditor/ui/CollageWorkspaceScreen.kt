@@ -3174,7 +3174,7 @@ private fun CollageControls(
                     }
                 }
                 item {
-                    CollageTileActionChip("Remove", tileTarget,
+                    CollageTileActionChip("Remove photo", tileTarget,
                         enabled && tileTarget != null && tileTarget.addPhotosToken == null, onRemove)
                 }
                 if (onRelink != null && !relinkMissing) {

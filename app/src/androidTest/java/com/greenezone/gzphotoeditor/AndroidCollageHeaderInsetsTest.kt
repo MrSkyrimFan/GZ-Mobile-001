@@ -105,21 +105,38 @@ class AndroidCollageHeaderInsetsTest {
         withCollageTestImage(rule.activity) { source ->
             val activity = rule.activity
             val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-compact-").toFile()
-            Closeable { check(folder.deleteRecursively()) }.use {
+            val mounted = mutableStateOf(true)
+            Closeable {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+                check(folder.deleteRecursively())
+            }.use {
                 val storage = object : ContextWrapper(activity) { override fun getFilesDir(): File = folder }
-                val initial = CollageDocument(listOf(CollagePhoto(source.toString()), CollagePhoto(source.toString())))
-                val document = mutableStateOf(initial)
-                val session = mutableStateOf(CollageWorkspaceSession())
                 val original = requireNotNull(activity.contentResolver.openInputStream(source)).use { it.readBytes() }
+                val identity = ProMaskSourceRef(
+                    NamedProjectIdentity.version(original), original.size.toLong(), ProPixelSize(32, 32))
+                val initial = CollageDocument(List(2) {
+                    CollagePhoto(source.toString(), sourceIdentity = identity)
+                })
+                val selectedTileId = initial.photos[1].id
+                assertTrue("The duplicate original must retain two tile owners", initial.photos[0].id != selectedTileId)
+                val initialSession = CollageWorkspaceSession(entryDocument = initial)
+                val document = mutableStateOf(initial)
+                val session = mutableStateOf(initialSession)
+                var mountedFontScale = 0f
                 rule.runOnIdle {
                     activity.setContent {
-                        val density = LocalDensity.current
-                        CompositionLocalProvider(LocalContext provides storage,
-                            LocalDensity provides Density(density.density, fontScale = 2f)) {
-                            MaterialTheme(colorScheme = darkColorScheme()) {
-                                Box(Modifier.requiredSize(320.dp, 360.dp).testTag("compact-collage")) {
-                                    CollageWorkspaceScreenContent(document.value, { document.value = it }, {}, {},
-                                        session.value, { session.value = it })
+                        if (mounted.value) {
+                            val density = LocalDensity.current
+                            CompositionLocalProvider(LocalContext provides storage,
+                                LocalDensity provides Density(density.density, fontScale = 2f)) {
+                                val currentFontScale = LocalDensity.current.fontScale
+                                SideEffect { mountedFontScale = currentFontScale }
+                                MaterialTheme(colorScheme = darkColorScheme()) {
+                                    Box(Modifier.requiredSize(320.dp, 360.dp).testTag("compact-collage")) {
+                                        CollageWorkspaceScreenContent(document.value, { document.value = it }, {}, {},
+                                            session.value, { session.value = it })
+                                    }
                                 }
                             }
                         }
@@ -132,6 +149,7 @@ class AndroidCollageHeaderInsetsTest {
                 val viewport = rule.onNodeWithTag("compact-collage").fetchSemanticsNode().boundsInRoot
                 assertEquals(320f * density, viewport.width, 1f)
                 assertEquals(360f * density, viewport.height, 1f)
+                assertEquals("Mounted font scale", 2f, rule.runOnIdle { mountedFontScale }, 0f)
                 val minTarget = 48f * density
                 fun target(node: SemanticsNodeInteraction) = node.assertIsDisplayed().assertIsEnabled()
                     .fetchSemanticsNode().boundsInRoot.also { bounds ->
@@ -179,6 +197,85 @@ class AndroidCollageHeaderInsetsTest {
                 assertTrue(original.contentEquals(requireNotNull(activity.contentResolver.openInputStream(source)).use {
                     it.readBytes()
                 }))
+
+                val actions = rule.onNodeWithTag("collage-tile-actions")
+                val removeLabel = hasText("Remove photo", substring = false)
+                val removeMatcher = removeLabel and hasClickAction() and hasAnyAncestor(hasTestTag("collage-tile-actions"))
+                fun revealRemovePhoto(): SemanticsNodeInteraction {
+                    actions.performScrollTo().performScrollToNode(removeLabel)
+                    val remove = rule.onNode(removeMatcher).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    rule.onAllNodes(removeMatcher).assertCountEquals(1)
+                    val node = remove.fetchSemanticsNode()
+                    val row = actions.fetchSemanticsNode()
+                    val scrollDock = rule.onNodeWithTag("collage-controls-dock").fetchSemanticsNode()
+                    assertTrue(SemanticsProperties.HorizontalScrollAxisRange in row.config)
+                    assertTrue(SemanticsProperties.VerticalScrollAxisRange in scrollDock.config)
+                    val position = node.positionInRoot
+                    val measured = Rect(position.x, position.y,
+                        position.x + node.size.width, position.y + node.size.height)
+                    val clipped = node.boundsInRoot
+                    val touch = node.touchBoundsInRoot
+                    val reachable = measured.intersect(clipped).intersect(touch)
+                        .intersect(row.boundsInRoot).intersect(scrollDock.boundsInRoot).intersect(viewport)
+                    assertTrue("Remove photo needs 48dp inside both scrolling ancestors. " +
+                        "measured=$measured clipped=$clipped touch=$touch reachable=$reachable " +
+                        "row=${row.boundsInRoot} dock=${scrollDock.boundsInRoot}",
+                        reachable.width + 1f >= minTarget && reachable.height + 1f >= minTarget &&
+                            reachable.contains(clipped.center))
+                    Log.i("GzCompactCollageRemove", "Remove photo effective touch bounds=$reachable at density=$density")
+                    return remove
+                }
+
+                fun awaitParent(label: String, expectedDocument: CollageDocument, expectedSession: CollageWorkspaceSession) {
+                    val expected = CollageRootRecoveryStore.Draft(expectedDocument, expectedSession)
+                    rule.waitUntil(label, 30_000) { CollageRootRecoveryStore.read(storage).draft == expected }
+                    val acknowledged = CollageRootRecoveryStore.read(storage)
+                    assertNotNull("$label version", acknowledged.version)
+                    assertEquals(label, expected, acknowledged.draft)
+                    assertEquals(label, expectedDocument, rule.runOnIdle { document.value })
+                }
+
+                val remaining = initial.copy(photos = listOf(initial.photos[0]))
+                fun verifyRemovalAndUndo(phase: String, revision: Long): CollageWorkspaceSession {
+                    val removed = initialSession.copy(section = CollageSection.TILES, contentRevision = revision,
+                        history = CollageHistory(undo = listOf(initial)), tileRevisions = mapOf(selectedTileId to revision))
+                    awaitParent("$phase removes only Photo 2", remaining, removed)
+                    rule.onNodeWithContentDescription("Undo", substring = false).performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    val undone = removed.copy(contentRevision = revision + 1,
+                        history = CollageHistory(redo = listOf(remaining)),
+                        tileRevisions = mapOf(selectedTileId to revision + 1))
+                    awaitParent("$phase one Undo restores both photos", initial, undone)
+                    rule.onNodeWithContentDescription("Undo", substring = false).assertIsNotEnabled()
+                    return undone
+                }
+
+                revealRemovePhoto().performTouchInput { click(center) }
+                val afterTouchUndo = verifyRemovalAndUndo("Physical Remove photo", 1L)
+                photoList.performScrollTo()
+                target(second)
+                second.performTouchInput { click(center) }.assertIsSelected()
+
+                val collapse = rule.onNodeWithContentDescription("Collapse tools", substring = false)
+                target(collapse)
+                collapse.performTouchInput { click(center) }
+                actions.assertDoesNotExist()
+                rule.onAllNodes(removeMatcher).assertCountEquals(0)
+                val selected = afterTouchUndo.copy(selectedPhoto = 1)
+                awaitParent("Collapsed tools keep selected Photo 2 and its history",
+                    initial, selected.copy(toolsExpanded = false))
+
+                target(tools)
+                tools.performTouchInput { click(center) }
+                rule.onNode(hasText("Photos", substring = false) and hasClickAction()).performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                photoList.performScrollTo()
+                target(second)
+                second.assertIsSelected()
+                awaitParent("Tools Photos reopens the same selected photo", initial, selected)
+                revealRemovePhoto().performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+                verifyRemovalAndUndo("Accessible Remove photo", 3L)
+                assertArrayEquals(original, requireNotNull(activity.contentResolver.openInputStream(source)).use { it.readBytes() })
             }
         }
 

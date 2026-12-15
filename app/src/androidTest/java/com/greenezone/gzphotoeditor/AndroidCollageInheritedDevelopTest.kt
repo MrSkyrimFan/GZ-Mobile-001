@@ -605,7 +605,7 @@ class AndroidCollageInheritedDevelopTest {
             rule.runOnIdle { destination = uri(movedFile) }
             verifyPng(movedFile, editedColor, inputColor)
 
-            val remove = hasText("Remove", substring = false) and hasClickAction()
+            val remove = hasText("Remove photo", substring = false) and hasClickAction()
             rule.onNodeWithTag("collage-tile-actions").performScrollToNode(remove)
             val staleRemove = requireNotNull(rule.onNode(remove).assertIsEnabled()
                 .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
@@ -619,7 +619,7 @@ class AndroidCollageInheritedDevelopTest {
             }
 
             tap("Photo 2")
-            choose("collage-tile-actions", "Remove")
+            choose("collage-tile-actions", "Remove photo")
             val remaining = moved.copy(photos = listOf(moved.photos.first()))
             rule.runOnIdle { assertEquals(remaining, document.value) }
             rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
@@ -2160,7 +2160,7 @@ class AndroidCollageInheritedDevelopTest {
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             assertResumeRefused(parent, 2L)
 
-            choose("collage-tile-actions", "Remove")
+            choose("collage-tile-actions", "Remove photo")
             assertResumeRefused(removed, 3L)
 
             // A conflicting same-owner root still blocks Resume. Explicitly
