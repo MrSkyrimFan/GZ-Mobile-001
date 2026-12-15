@@ -198,6 +198,188 @@ class AndroidRegularBundledFontRouteTest {
         }
     }
 
+    @Test fun arabicBoldItalicStaysEditableThroughNamedReopenAndPng() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "Arabic Bold Italic"
+        val original = source()
+        val sentinel = byteArrayOf(27, 54, 81)
+        val layer = TextOverlay(content = "سَلَامٌ عَلَيْكُمْ", width = .90f, height = .48f, size = .17f)
+        val entry = EditDocument(creative = CreativeDocument(text = listOf(layer)))
+        val bundled = entry.copy(creative = CreativeDocument(text = listOf(layer.copy(font = Bundled))))
+        val bold = bundled.copy(creative = CreativeDocument(text = listOf(layer.copy(font = Bundled, bold = true))))
+        val slanted = bold.copy(creative = CreativeDocument(
+            text = listOf(layer.copy(font = Bundled, bold = true, italic = true))))
+
+        fun showText() {
+            compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Text", substring = false))
+            tap("Text")
+        }
+
+        fun chooseSetting(index: Int, label: String) {
+            compose.onNodeWithTag("regular-text-controls").performScrollToIndex(index)
+            tap(label)
+        }
+
+        fun awaitState(editor: RegularDngEditor, expected: NativeRegularState): NativeRegularState {
+            val state = editor.awaitRegular {
+                it.ownerId == expected.ownerId && it.contentRevision >= expected.contentRevision &&
+                    it.document == expected.document && it.viewport == expected.viewport &&
+                    it.savedRef == expected.savedRef && it.clean == expected.clean
+            }
+            assertEquals("The settled caption, history and source must belong to the same owner", expected, state)
+            return state
+        }
+
+        RegularDngWorkspace(context).use { fixture ->
+            val input = fixture.png("arabic-style-source", original)
+            val uprightOutput = fixture.png("arabic-bold-upright", sentinel)
+            val slantedOutput = fixture.png("arabic-bold-italic-reopened", sentinel)
+            assertTrue(ProjectStore.save(fixture.storage, name, input, entry))
+            val seed = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+            lateinit var saved: NativeRegularState
+
+            fun export(editor: RegularDngEditor, destination: Uri) {
+                editor.sendOrdinaryPng(destination) { assertArrayEquals(sentinel, fixture.read(destination)) }
+                editor.waitText("Saved 360 × 320", substring = true)
+            }
+
+            fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                editor.openProject(name, scrollToCommand = true)
+                val opened = editor.awaitRegular { it.uri == input && it.savedRef == seed.project && it.document == entry }
+                assertTrue(opened.history.undo.isEmpty())
+                assertTrue(opened.history.redo.isEmpty())
+                assertNull(opened.viewport)
+                showText()
+                val selecting = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.viewport?.let { view ->
+                        view.tool == "TEXT" && view.selectedObjectIndex == 0
+                    } == true
+                }
+                assertEquals(opened.copy(viewport = selecting.viewport), selecting)
+
+                fun edit(before: NativeRegularState, document: EditDocument) =
+                    awaitState(editor, before.copy(contentRevision = before.contentRevision + 1, document = document,
+                        history = before.history.copy(undo = before.history.undo + before.document, redo = emptyList())))
+
+                chooseSetting(0, "Font")
+                compose.onNodeWithTag("regular-text-fonts").performScrollToIndex(TextFont.entries.indexOf(Bundled))
+                tap(Bundled.label)
+                val arabic = edit(selecting, bundled)
+                chooseSetting(2, "Style")
+                tap("Bold")
+                val upright = edit(arabic, bold)
+                compose.onNodeWithText("Bold", substring = false).assertIsDisplayed().assertIsSelected()
+                export(editor, uprightOutput)
+                awaitState(editor, upright)
+
+                chooseSetting(2, "Style")
+                tap("Italic")
+                val italic = edit(upright, slanted)
+                compose.onNodeWithText("Bold", substring = false).assertIsDisplayed().assertIsSelected()
+                compose.onNodeWithText("Italic", substring = false).assertIsDisplayed().assertIsSelected()
+                editor.undo()
+                val undone = awaitState(editor, upright.copy(contentRevision = italic.contentRevision + 1,
+                    history = upright.history.copy(redo = listOf(slanted))))
+                editor.redo()
+                val redone = awaitState(editor, italic.copy(contentRevision = undone.contentRevision + 1))
+
+                editor.openMountedPhotoOption("Save project")
+                editor.waitText("Project saved on your phone")
+                val updated = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertNotEquals(seed.project, updated.project)
+                assertEquals(seed.project.id, updated.project.id)
+                assertNull(updated.content.linkedWork)
+                assertEquals(name, updated.project.name)
+                assertEquals(input, updated.content.image)
+                assertEquals(slanted, updated.content.document)
+                saved = awaitState(editor, redone.copy(savedRef = updated.project, clean = slanted))
+            }, afterRecreate = { editor ->
+                editor.awaitRecreatedPrecisionPhoto()
+                val restored = awaitState(editor, saved)
+                editor.openProject(name, restoredPhoto = true)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != restored.ownerId && it.uri == input && it.savedRef == restored.savedRef &&
+                        it.document == slanted
+                }
+                assertEquals(slanted, reopened.clean)
+                assertEquals(slanted, reopened.entry)
+                assertTrue(reopened.history.undo.isEmpty())
+                assertTrue(reopened.history.redo.isEmpty())
+                assertNull(reopened.viewport)
+
+                showText()
+                chooseSetting(2, "Style")
+                compose.onNodeWithText("Bold", substring = false).assertIsDisplayed().assertIsSelected()
+                compose.onNodeWithText("Italic", substring = false).assertIsDisplayed().assertIsSelected()
+                val settled = awaitState(editor, reopened.copy(viewport = saved.viewport))
+                export(editor, slantedOutput)
+                awaitState(editor, settled)
+                assertEquals(slanted, ProjectStore.loadNamed(fixture.storage, name)?.content?.document)
+            })
+
+            fun ink(pixels: IntArray) = BooleanArray(pixels.size) { Color.red(pixels[it]) > 120 }
+
+            // Build the two references from only the licensed Bold face, outside the editor's
+            // two-face resolver. The same weight must produce visibly different upright and slanted ink.
+            val (uprightReference, slantedReference) = ZipFile(context.applicationInfo.sourceDir).use { apk ->
+                val file = "NotoNaskhArabic-Bold.ttf"
+                expectResource(apk, file, 325232,
+                    "d328b92b6bb762fd61d6438dddb7b00dd0663115afb292a358101808efe117b2")
+                val resource = requireNotNull(apk.getEntry("gz_fonts/noto_naskh_arabic_2_021/" + file))
+                val bytes = apk.getInputStream(resource).use { it.readBytes() }
+                val buffer = ByteBuffer.allocateDirect(bytes.size)
+                buffer.put(bytes)
+                buffer.flip()
+                val family = FontFamily.Builder(Font.Builder(buffer).build()).build()
+
+                fun reference(slant: Int): BooleanArray {
+                    val face = Typeface.CustomFallbackBuilder(family)
+                        .setStyle(FontStyle(FontStyle.FONT_WEIGHT_BOLD, slant))
+                        .setSystemFallback("sans-serif")
+                        .build()
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        typeface = face
+                        textSize = layer.size * 320f
+                        textAlign = Paint.Align.CENTER
+                        color = Color.WHITE
+                    }
+                    assertTrue("One unclipped line is required for the reference",
+                        paint.measureText(layer.content) < 360 * layer.width * .94f &&
+                            paint.textSize * 1.21f < 320 * layer.height)
+                    val baseline = layer.y * 320 - (paint.ascent() + paint.descent()) / 2f
+                    val bitmap = newBitmap()
+                    return try {
+                        Canvas(bitmap).drawText(layer.content, layer.x * 360, baseline, paint)
+                        ink(bitmapPixels(bitmap))
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
+
+                reference(FontStyle.FONT_SLANT_UPRIGHT) to reference(FontStyle.FONT_SLANT_ITALIC)
+            }
+            val differing = uprightReference.indices.filter { uprightReference[it] != slantedReference[it] }
+            assertTrue("The independent Bold references must distinguish slant: ${differing.size} pixels",
+                differing.size >= 100)
+
+            fun assertSlant(label: String, uri: Uri, expected: BooleanArray) {
+                val decoded = pixels(fixture.read(uri))
+                assertEquals(Base, decoded.first())
+                val actual = ink(decoded)
+                val common = expected.indices.count { expected[it] && actual[it] }
+                assertTrue("$label must preserve independently shaped and positioned Arabic ink",
+                    common > .9 * expected.count { it } && common > .9 * actual.count { it })
+                val matched = differing.count { actual[it] == expected[it] }
+                assertTrue("$label must choose its own slant at differing pixels: $matched/${differing.size}",
+                    matched > .8 * differing.size)
+            }
+
+            assertSlant("Upright Bold", uprightOutput, uprightReference)
+            assertSlant("Reopened Bold Italic", slantedOutput, slantedReference)
+            assertArrayEquals(original, fixture.read(input))
+        }
+    }
+
     @Test fun thaiWeightsShapeCombiningMarksAndSurviveNamedAndPortableOpen() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val references = ZipFile(target.applicationInfo.sourceDir).use { apk ->

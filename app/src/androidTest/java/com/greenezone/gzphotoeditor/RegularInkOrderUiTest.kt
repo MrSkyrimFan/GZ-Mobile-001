@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -37,6 +38,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.min
+import kotlin.math.roundToInt
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -209,6 +211,433 @@ class RegularInkOrderUiTest {
             assertEquals(oldNamed, ProjectStore.loadNamed(fixture.storage, oldName))
             assertEquals(oldWire, EditDocumentCodec.encode(requireNotNull(
                 ProjectStore.loadNamed(fixture.storage, oldName)).content.document))
+            assertArrayEquals(sourceBytes, fixture.read(source))
+        }
+    }
+
+    @Test fun frameBehindChosenStrokeWithoutShapesKeepsEraseHistoryAndNamedPixels() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val sourceBytes = solidPng()
+        val originalProof = ProMaskSourceRef(
+            sha256(sourceBytes), sourceBytes.size.toLong(), ProPixelSize(320, 240))
+        val drawing = fixtureDocument(inlineFrame = false)
+        val legacy = drawing.copy(creative = drawing.creative.copy(shapes = emptyList()))
+        val clear = InkStroke(listOf(BrushPoint(.95f, .95f)), thickness = .03f, erase = true)
+        val withClear = legacy.copy(creative = legacy.creative.copy(strokes = legacy.creative.strokes + clear))
+        val sentinel = byteArrayOf(7, 29, 61)
+        val clearName = "Frame ink old CLEAR"
+        val legacyName = "Frame ink baseline"
+        val savedName = "Frame ink revision"
+        val targetTag = "regular-frame-behind-ink-1"
+
+        fun frameOrderChip(): SemanticsNodeInteraction {
+            val controls = hasTestTag("regular-frame-controls")
+            val target = hasTestTag("regular-frame-order") and hasAnyAncestor(controls)
+            val row = compose.onNode(controls).assertIsDisplayed()
+            row.performScrollToNode(target)
+            return compose.onNode(target).assertIsDisplayed()
+        }
+        fun assertVisibleTouchSize(target: SemanticsNodeInteraction, row: SemanticsNodeInteraction? = null) {
+            val node = target.assertIsDisplayed().fetchSemanticsNode()
+            val visible = row?.let { node.boundsInRoot.intersect(it.fetchSemanticsNode().boundsInRoot) }
+                ?: node.boundsInRoot
+            val reachable = node.touchBoundsInRoot.intersect(visible)
+            val minimum = (48f * instrumentation.targetContext.resources.displayMetrics.density).roundToInt()
+            assertTrue("Frame order target is clipped: $reachable, minimum $minimum px",
+                reachable.width >= minimum && reachable.height >= minimum && reachable.contains(visible.center))
+        }
+        fun openFrameOrder(): SemanticsNodeInteraction {
+            val chip = frameOrderChip().assertIsEnabled()
+            assertVisibleTouchSize(chip, compose.onNodeWithTag("regular-frame-controls"))
+            chip.performTouchInput { click(center) }
+            await("Frame menu shows the second stroke") {
+                compose.onAllNodesWithTag(targetTag).fetchSemanticsNodes().size == 1
+            }
+            return compose.onNodeWithTag(targetTag).assertIsDisplayed()
+                .assertTextContains("Behind stroke 2")
+        }
+        fun closeFrameOrder() {
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            await("Back closes the Frame order menu") {
+                compose.onAllNodesWithTag(targetTag).fetchSemanticsNodes().isEmpty()
+            }
+        }
+
+        RegularDngWorkspace(instrumentation.targetContext).use { fixture ->
+            val source = fixture.png("frame-ink-source", sourceBytes)
+            val oldOutput = fixture.png("frame-ink-front", sentinel)
+            val reopenedOutput = fixture.png("frame-ink-reopened", sentinel)
+            assertTrue(ProjectStore.save(fixture.storage, clearName, source, withClear))
+            assertTrue(ProjectStore.save(fixture.storage, legacyName, source, legacy))
+            val clearNamed = requireNotNull(ProjectStore.loadNamed(fixture.storage, clearName))
+            val legacyNamed = requireNotNull(ProjectStore.loadNamed(fixture.storage, legacyName))
+            val clearWire = EditDocumentCodec.encode(clearNamed.content.document)
+            val legacyWire = EditDocumentCodec.encode(legacyNamed.content.document)
+            lateinit var saved: NativeRegularState
+            lateinit var erasedDocument: EditDocument
+
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(clearName, restoredPhoto = true)
+                val openedClear = editor.awaitRegular { it.savedRef == clearNamed.project && it.document == withClear }
+                selectTool("Frames")
+                val beforeRefusal = editor.awaitRegular {
+                    it.ownerId == openedClear.ownerId && it.viewport?.tool == "FRAMES" && it.document == withClear
+                }
+                frameOrderChip().assertIsNotEnabled().performTouchInput { click(center) }
+                compose.onNodeWithTag(targetTag).assertDoesNotExist()
+                val refused = editor.awaitRegular { it.ownerId == beforeRefusal.ownerId }
+                assertEquals(beforeRefusal, refused)
+                assertEquals(clearWire, EditDocumentCodec.encode(refused.document))
+
+                editor.openProject(legacyName, restoredPhoto = true)
+                val opened = editor.awaitRegular {
+                    it.uri == source && it.savedRef == legacyNamed.project && it.document == legacy
+                }
+                val defaultPixels = exportRegular(editor, fixture, oldOutput, sentinel)
+                assertEquals("The front Frame covers the first stroke", Color.YELLOW, defaultPixels.at(36, 96))
+                assertEquals("The front Frame covers the second stroke", Color.YELLOW, defaultPixels.at(36, 144))
+                assertEquals(Color.BLUE, defaultPixels.at(64, 96))
+                assertEquals(Color.GREEN, defaultPixels.at(64, 144))
+                selectTool("Frames")
+                val before = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.viewport?.tool == "FRAMES" && it.document == legacy
+                }
+
+                val pending = openFrameOrder().assertIsEnabled().assertIsNotSelected()
+                assertVisibleTouchSize(pending)
+                val retired = requireNotNull(pending.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                closeFrameOrder()
+                val canceled = editor.awaitRegular { it.ownerId == before.ownerId }
+                assertEquals(before, canceled)
+                assertEquals(legacyWire, EditDocumentCodec.encode(canceled.document))
+
+                val fresh = openFrameOrder().assertIsEnabled().assertIsNotSelected()
+                compose.runOnIdle { retired() }
+                compose.waitForIdle()
+                fresh.assertIsDisplayed().assertIsEnabled()
+                val afterRetired = editor.awaitRegular { it.ownerId == before.ownerId }
+                assertEquals(before, afterRetired)
+                assertEquals(legacyWire, EditDocumentCodec.encode(afterRetired.document))
+                fresh.performTouchInput { click(center) }
+
+                val placed = editor.awaitRegular {
+                    it.ownerId == before.ownerId && it.document.creative.hasInkOrder &&
+                        it.viewport?.tool == "FRAMES"
+                }
+                val creative = placed.document.creative
+                val aId = requireNotNull(creative.strokes[0].id)
+                val bId = requireNotNull(creative.strokes[1].id)
+                val frameId = requireNotNull(creative.frame?.id)
+                assertEquals(3, setOf(aId, bId, frameId).size)
+                val inkA = FrameShapeLayer(FrameShapeKind.INK, aId)
+                val inkB = FrameShapeLayer(FrameShapeKind.INK, bId)
+                val frame = FrameShapeLayer(FrameShapeKind.FRAME, frameId)
+                val expected = legacy.copy(creative = legacy.creative.copy(
+                    frame = requireNotNull(legacy.creative.frame).copy(id = frameId),
+                    strokes = listOf(legacy.creative.strokes[0].copy(id = aId),
+                        legacy.creative.strokes[1].copy(id = bId)),
+                    frameShapeOrder = listOf(inkA, frame, inkB)))
+                assertCommit(before, placed, expected)
+
+                val selected = openFrameOrder().assertIsSelected().assertIsNotEnabled()
+                compose.onNodeWithTag("regular-frame-behind-ink-0")
+                    .assertIsDisplayed().assertIsNotSelected().assertIsEnabled()
+                compose.onNodeWithText("Bring frame to front", substring = false)
+                    .assertIsDisplayed().assertIsNotSelected().assertIsEnabled()
+                selected.performTouchInput { click(center) }
+                compose.waitForIdle()
+                if (selected.isDisplayed()) closeFrameOrder()
+                assertEquals(placed, editor.awaitRegular { it.ownerId == placed.ownerId })
+
+                editor.undo()
+                val undone = editor.awaitRegular { it.ownerId == placed.ownerId && it.document == legacy }
+                assertEquals(legacyWire, EditDocumentCodec.encode(undone.document))
+                assertEquals(before.history.undo, undone.history.undo)
+                assertEquals(listOf(expected), undone.history.redo)
+                editor.redo()
+                val redone = editor.awaitRegular { it.ownerId == placed.ownerId && it.document == expected }
+                assertEquals(placed.history, redone.history)
+
+                selectTool("Draw")
+                tap("Eraser")
+                compose.onNodeWithContentDescription("Adjust Brush thickness", substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.04f)) }
+                val beforeErase = editor.awaitRegular {
+                    it.ownerId == placed.ownerId && it.document == expected &&
+                        it.viewport?.let { view -> view.tool == "DRAW" && view.draw?.eraser == true } == true
+                }
+                eraseOnlyFirstStroke()
+                val erased = editor.awaitRegular {
+                    it.ownerId == placed.ownerId && it.document.creative.strokes.size == 3
+                }
+                val (left, right, untouched) = erased.document.creative.strokes
+                val fragmentId = requireNotNull(right.id)
+                val original = expected.creative.strokes.first()
+                assertEquals(4, setOf(aId, fragmentId, frameId, bId).size)
+                assertEquals(original.copy(points = left.points), left)
+                assertEquals(original.copy(points = right.points, id = fragmentId), right)
+                assertEquals(original.points.first(), left.points.first())
+                assertEquals(original.points.last(), right.points.last())
+                assertTrue(left.points.last().x > .3f && left.points.last().x < .5f)
+                assertTrue(right.points.first().x > .5f && right.points.first().x < .7f)
+                assertEquals(expected.creative.strokes[1], untouched)
+                erasedDocument = expected.copy(creative = expected.creative.copy(
+                    strokes = listOf(left, right, untouched),
+                    frameShapeOrder = listOf(inkA, FrameShapeLayer(FrameShapeKind.INK, fragmentId), frame, inkB)))
+                assertCommit(beforeErase, erased, erasedDocument)
+
+                editor.undo()
+                val joined = editor.awaitRegular { it.ownerId == placed.ownerId && it.document == expected }
+                assertEquals(beforeErase.history.undo, joined.history.undo)
+                assertEquals(listOf(erasedDocument), joined.history.redo)
+                editor.redo()
+                val splitAgain = editor.awaitRegular { it.ownerId == placed.ownerId && it.document == erasedDocument }
+                assertEquals(erased.history, splitAgain.history)
+                saveRegularAs(editor, savedName)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, savedName))
+                assertEquals(savedName, named.project.name)
+                assertNull(named.content.linkedWork)
+                assertEquals(source, named.content.image)
+                assertEquals(originalProof, named.content.ordinaryOriginalProof)
+                assertEquals(erasedDocument, named.content.document)
+                saved = editor.awaitRegular {
+                    it.ownerId == placed.ownerId && it.savedRef == named.project && it.clean == erasedDocument
+                }
+                assertEquals(splitAgain.history, saved.history)
+            }
+
+            fixture.withEditor(compose) { editor ->
+                val working = editor.awaitRegular { it.uri == source && it.savedRef == saved.savedRef }
+                assertEquals(erasedDocument, working.document)
+                assertEquals(saved.history, working.history)
+                editor.openProject(savedName, restoredPhoto = true)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != working.ownerId && it.uri == source && it.savedRef == saved.savedRef
+                }
+                assertEquals(erasedDocument, reopened.document)
+                assertEquals(EditHistory(), reopened.history)
+                assertEquals(originalProof, reopened.ordinaryOriginalProof)
+                val pixels = exportRegular(editor, fixture, reopenedOutput, sentinel)
+                assertEquals("The first stroke is still behind the Frame", Color.YELLOW, pixels.at(36, 96))
+                assertEquals("The chosen stroke now covers the Frame", Color.GREEN, pixels.at(36, 144))
+                assertEquals("Left fragment outside the Frame", Color.BLUE, pixels.at(64, 96))
+                assertEquals("Right fragment outside the Frame", Color.BLUE, pixels.at(256, 96))
+                assertEquals("The chosen stroke outside the Frame", Color.GREEN, pixels.at(64, 144))
+                assertEquals("The blue center was erased", Color.WHITE, pixels.at(160, 96))
+            }
+            val oldClear = requireNotNull(ProjectStore.loadNamed(fixture.storage, clearName))
+            val oldLegacy = requireNotNull(ProjectStore.loadNamed(fixture.storage, legacyName))
+            assertEquals(clearNamed, oldClear)
+            assertEquals(legacyNamed, oldLegacy)
+            assertEquals(clearWire, EditDocumentCodec.encode(oldClear.content.document))
+            assertEquals(legacyWire, EditDocumentCodec.encode(oldLegacy.content.document))
+            assertArrayEquals(sourceBytes, fixture.read(source))
+        }
+    }
+
+    @Test fun transformOfIdentifiedStrokeKeepsMixedOrderThroughShiftedCropAndNamedPng() {
+        val sourceWidth = 320
+        val sourceHeight = 160
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        fun sourceColor(x: Int, y: Int) = Color.rgb(24 + x / 2, 32 + y, (3 * x + 5 * y) and 255)
+        val sourceBytes = ByteArrayOutputStream().also { output ->
+            val bitmap = Bitmap.createBitmap(sourceWidth, sourceHeight, Bitmap.Config.ARGB_8888)
+            try {
+                val pixels = IntArray(sourceWidth * sourceHeight) { i -> sourceColor(i % sourceWidth, i / sourceWidth) }
+                bitmap.setPixels(pixels, 0, sourceWidth, 0, 0, sourceWidth, sourceHeight)
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+            } finally {
+                bitmap.recycle()
+            }
+        }.toByteArray()
+        val originalProof = ProMaskSourceRef(sha256(sourceBytes), sourceBytes.size.toLong(),
+            ProPixelSize(sourceWidth, sourceHeight))
+        val frameId = UUID.fromString("00000000-0000-0000-0000-000000000121")
+        val selectedId = UUID.fromString("00000000-0000-0000-0000-000000000122")
+        val shapeId = UUID.fromString("00000000-0000-0000-0000-000000000123")
+        val siblingId = UUID.fromString("00000000-0000-0000-0000-000000000124")
+        val frame = RegularFrame(color = Color.YELLOW, inset = .09375f, width = .075f, cornerRadius = 0f, id = frameId)
+        val selected = InkStroke(listOf(BrushPoint(.5625f, .5f), BrushPoint(.9375f, .5f)),
+            color = Color.BLUE, thickness = .05f, id = selectedId)
+        val sibling = InkStroke(listOf(BrushPoint(.5625f, .625f), BrushPoint(.9375f, .625f)),
+            color = Color.GREEN, thickness = .05f, id = siblingId)
+        val shape = ShapeOverlay(kind = ShapeKind.RECTANGLE, x = .75f, y = .35f, width = .175f, height = .125f,
+            color = Color.RED, filled = true, id = shapeId)
+        val order = listOf(FrameShapeLayer(FrameShapeKind.FRAME, frameId), FrameShapeLayer(FrameShapeKind.INK, selectedId),
+            FrameShapeLayer(FrameShapeKind.SHAPE, shapeId), FrameShapeLayer(FrameShapeKind.INK, siblingId))
+        val entry = EditDocument(creative = CreativeDocument(strokes = listOf(selected, sibling),
+            shapes = listOf(shape), frame = frame, frameShapeOrder = order))
+        // At 2:1, a quarter-turn moves the horizontal endpoints 3/8 of the source height from the pivot.
+        val rotated = selected.copy(points = listOf(BrushPoint(.75f, .125f), BrushPoint(.75f, .875f)))
+        val transformed = entry.copy(creative = entry.creative.copy(strokes = listOf(rotated, sibling)))
+        val centered = transformed.copy(crop = CropRatio.SQUARE, cropFrame = CropFrame(.25f, 0f, .75f, 1f),
+            cropFrameRatioLocked = true)
+        val shifted = centered.copy(cropFrame = CropFrame(.5f, 0f, 1f, 1f))
+        val oldName = "Mixed stroke crop base"
+        val savedName = "Mixed stroke shifted"
+        val sentinel = byteArrayOf(17, 91, 23)
+
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("mixed-stroke-source", sourceBytes)
+            val destination = fixture.png("mixed-stroke-cropped", sentinel)
+            assertTrue(ProjectStore.save(fixture.storage, oldName, source, entry))
+            val baseline = requireNotNull(ProjectStore.loadNamed(fixture.storage, oldName))
+            assertEquals(entry, baseline.content.document)
+            assertEquals(source, baseline.content.image)
+            lateinit var saved: NativeRegularState
+
+            fun checkpoint(editor: RegularDngEditor, phase: String, owner: String,
+                expected: EditDocument, revision: Long, tool: String): NativeRegularState {
+                var latest: NativeRegularState? = null
+                try {
+                    return editor.awaitRegular { state ->
+                        latest = state
+                        state.ownerId == owner && state.document == expected &&
+                            state.contentRevision >= revision && state.viewport?.tool == tool
+                    }
+                } catch (failure: ComposeTimeoutException) {
+                    val state = latest
+                    failure.addSuppressed(AssertionError("$phase: revision=${state?.contentRevision}, " +
+                        "tool=${state?.viewport?.tool}, points=${state?.document?.creative?.strokes?.firstOrNull()?.points}, " +
+                        "crop=${state?.document?.cropFrame}"))
+                    throw failure
+                }
+            }
+
+            fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                editor.openProject(oldName, scrollToCommand = true)
+                val opened = editor.awaitRegular { it.uri == source && it.savedRef == baseline.project && it.document == entry }
+                assertEquals(EditHistory(), opened.history)
+                selectTool("Draw")
+                drawAction("Transform stroke")
+                val before = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document == entry &&
+                        it.viewport?.draw?.strokeMode == NativeRegularStrokeMode.TRANSFORM
+                }
+                assertEquals(opened.copy(viewport = before.viewport), before)
+
+                val description = "Photo editing canvas. Tap to hide or show tools."
+                val canvas = compose.onNodeWithContentDescription(description, substring = false)
+                val tools = compose.onNodeWithTag("photo-tools", useUnmergedTree = true)
+                canvas.assertIsDisplayed().assert(hasStateDescription("Editing controls shown"))
+                    .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+                await("Chrome hidden before the precise stroke tap") {
+                    compose.onAllNodes(hasContentDescription(description) and
+                        hasStateDescription("Editing controls hidden")).fetchSemanticsNodes().size == 1 &&
+                        compose.onAllNodesWithTag("photo-tools", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+                }
+                canvas.performTouchInput {
+                    val fit = min(width / sourceWidth.toFloat(), height / sourceHeight.toFloat())
+                    click(center + Offset(sourceWidth * fit * .25f, 0f))
+                }
+                val rotation = hasTestTag("regular-ink-rotation") and hasAnyAncestor(isDialog())
+                await("Selected stroke opens its actual Transform dialog") {
+                    compose.onAllNodes(rotation).fetchSemanticsNodes().size == 1
+                }
+                compose.onNode(hasText("Transform stroke", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed()
+                compose.onNode(rotation).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTextReplacement("90")
+                assertEquals(before, editor.awaitRegular { it.ownerId == before.ownerId })
+                dialogAction("Apply")
+                val turned = checkpoint(editor, "Quarter-turn of the selected hand-placed stroke", before.ownerId,
+                    transformed, before.contentRevision + 1L, "DRAW")
+                assertCommit(before, turned, transformed)
+                assertEquals(before.viewport, turned.viewport)
+
+                if (!tools.isDisplayed()) {
+                    canvas.assert(hasStateDescription("Editing controls hidden"))
+                        .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+                }
+                await("Visible toolbar after stroke transform") { tools.isDisplayed() }
+                history("Undo")
+                val undone = checkpoint(editor, "Undo restores only the selected stroke pose", before.ownerId,
+                    entry, turned.contentRevision + 1L, "DRAW")
+                assertEquals(before.copy(contentRevision = turned.contentRevision + 1L,
+                    history = EditHistory(redo = listOf(transformed))), undone)
+                history("Redo")
+                val redone = checkpoint(editor, "Redo restores the transformed stroke and stable IDs", before.ownerId,
+                    transformed, undone.contentRevision + 1L, "DRAW")
+                assertEquals(turned.copy(contentRevision = undone.contentRevision + 1L), redone)
+
+                selectTool("Crop")
+                val cropStart = checkpoint(editor, "The Crop tool owns the unchanged mixed order", before.ownerId,
+                    transformed, redone.contentRevision, "CROP")
+                assertEquals(redone.copy(viewport = cropStart.viewport), cropStart)
+                tap("1:1")
+                val preset = checkpoint(editor, "Centered square preset", before.ownerId, centered,
+                    cropStart.contentRevision + 1L, "CROP")
+                assertCommit(cropStart, preset, centered)
+                val cropFrame = compose.onNodeWithTag("crop-frame")
+                await("A visible movable Crop frame") { cropFrame.isDisplayed() }
+                val inset = (16f * context.resources.displayMetrics.density).roundToInt()
+                cropFrame.performTouchInput {
+                    val fit = min((width - 2f * inset) / sourceWidth, (height - 2f * inset) / sourceHeight)
+                    down(center)
+                    try {
+                        moveTo(center + Offset(sourceWidth * fit * .32f, 0f))
+                    } finally { up() }
+                }
+                val moved = checkpoint(editor, "Rightmost off-center square after physical drag", before.ownerId,
+                    shifted, preset.contentRevision + 1L, "CROP")
+                assertCommit(preset, moved, shifted)
+                assertEquals(transformed.creative, moved.document.creative)
+                history("Undo")
+                val recentered = checkpoint(editor, "One Undo removes the crop drag only", before.ownerId,
+                    centered, moved.contentRevision + 1L, "CROP")
+                assertEquals(preset.copy(contentRevision = moved.contentRevision + 1L,
+                    history = preset.history.copy(redo = listOf(shifted))), recentered)
+                history("Redo")
+                val shiftedAgain = checkpoint(editor, "Redo restores the exact crop and mixed order", before.ownerId,
+                    shifted, recentered.contentRevision + 1L, "CROP")
+                assertEquals(moved.copy(contentRevision = recentered.contentRevision + 1L), shiftedAgain)
+
+                saveRegularAs(editor, savedName)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, savedName))
+                assertEquals(savedName, named.project.name)
+                assertNull(named.content.linkedWork)
+                assertEquals(shifted, named.content.document)
+                assertEquals(source, named.content.image)
+                assertEquals(originalProof, named.content.ordinaryOriginalProof)
+                saved = editor.awaitRegular {
+                    it.ownerId == before.ownerId && it.savedRef == named.project && it.clean == shifted
+                }
+                assertEquals(shiftedAgain.copy(savedRef = named.project, clean = shifted), saved)
+            }, afterRecreate = { editor ->
+                editor.awaitRecreatedPrecisionPhoto()
+                val working = editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef }
+                assertEquals(saved, working)
+                editor.openProject(savedName, restoredPhoto = true)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != working.ownerId && it.uri == source && it.savedRef == saved.savedRef
+                }
+                assertEquals(shifted, reopened.document)
+                assertEquals(shifted, reopened.entry)
+                assertEquals(shifted, reopened.clean)
+                assertEquals(EditHistory(), reopened.history)
+                assertEquals(originalProof, reopened.ordinaryOriginalProof)
+                editor.sendOrdinaryPng(destination) { assertArrayEquals(sentinel, fixture.read(destination)) }
+                await("Cropped PNG delivered at 160 × 160", 45_000) {
+                    compose.onAllNodesWithText("Saved 160 × 160 • Original unchanged", substring = false)
+                        .fetchSemanticsNodes().isNotEmpty() && completePng(fixture.read(destination))
+                }
+                val pixels = readPng(fixture.read(destination), sourceHeight, sourceHeight)
+                // The source starts at x=160; authored creative coordinates are relative to the cropped output.
+                assertEquals("The background comes from the shifted source, not the centered crop",
+                    sourceColor(172, 10), pixels.at(12, 10))
+                assertNotEquals(sourceColor(92, 10), pixels.at(12, 10))
+                assertEquals("The Frame is still rendered elsewhere in its original slot",
+                    Color.YELLOW, pixels.at(65, 24))
+                assertEquals("The rotated stroke crosses in front of the Frame", Color.BLUE, pixels.at(120, 24))
+                assertEquals("The same stroke passes behind the Shape", Color.RED, pixels.at(120, 56))
+                assertEquals("The untouched sibling remains above the selected stroke", Color.GREEN, pixels.at(120, 100))
+                assertEquals("The rotated stroke reaches its new vertical position", Color.BLUE, pixels.at(120, 125))
+                assertEquals("The selected stroke no longer occupies its old horizontal path",
+                    sourceColor(261, 80), pixels.at(101, 80))
+                assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+            })
+            assertEquals(baseline, ProjectStore.loadNamed(fixture.storage, oldName))
             assertArrayEquals(sourceBytes, fixture.read(source))
         }
     }
