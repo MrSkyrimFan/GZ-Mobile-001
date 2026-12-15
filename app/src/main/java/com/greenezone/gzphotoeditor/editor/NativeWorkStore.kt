@@ -72,6 +72,23 @@ internal class NativeWorkStore(context: Context) {
         NativeWorkLoaded(ref, state)
     }
 
+    suspend fun captureLinkedProContinuationExport(
+        expected: NativeWorkRef, selection: String?
+    ): NativeWorkResult<LinkedProProjectFile.ContinuationExport> = locked {
+        val budget = Budget(10_000L, 128L * 1024 * 1024)
+        val active = readCatalog().active?.takeIf { it.summary.ref == expected } ?: throw StaleWork()
+        val codec = NativeWorkCodec(files, budget::check)
+        val state = codec.decode(active.manifest)
+        require(active.summary == summary(expected, state) && state.mode == NativeWorkMode.PRO)
+        val link = requireNotNull(state.link)
+        val derivative = requireNotNull(link.derivative)
+        codec.verifyDerivative(derivative)
+        val parent = codec.pro(derivative.parent)
+        val origin = codec.pro(requireNotNull(link.proOrigin))
+        budget.check()
+        LinkedProProjectFile.ContinuationExport(state, parent, origin, selection)
+    }
+
     suspend fun loadNamed(
         manifest: NativeManifestRef, namedRef: NamedProjectRef
     ): NativeWorkResult<NativeWorkState> = locked {
@@ -107,17 +124,39 @@ internal class NativeWorkStore(context: Context) {
         state.copy(id = newId(), regular = regular, pro = pro)
     }
 
-    suspend fun prepare(state: NativeWorkState): NativeWorkResult<NativeWorkPrepared> {
+    suspend fun prepare(state: NativeWorkState): NativeWorkResult<NativeWorkPrepared> =
+        prepare(state, relocatedProOrigin = null)
+
+    /** Bind receiver-local origins under the same lock as the prepared manifest. */
+    suspend fun prepareLinkedProContinuation(
+        state: NativeWorkState, relocatedProOrigin: ProDocument
+    ): NativeWorkResult<NativeWorkPrepared> = prepare(state, relocatedProOrigin)
+
+    private suspend fun prepare(
+        state: NativeWorkState, relocatedProOrigin: ProDocument?
+    ): NativeWorkResult<NativeWorkPrepared> {
         var undelivered: NativeWorkPrepared? = null
         try {
             val result = locked {
                 val budget = Budget(10_000L, 128L * 1024 * 1024)
                 val current = readCatalog()
+                fun encode(): NativeWorkPrepared {
+                    val codec = NativeWorkCodec(files, budget::check)
+                    val receiving = if (relocatedProOrigin == null) state else {
+                        val link = requireNotNull(state.link)
+                        val regular = requireNotNull(state.regular)
+                        state.copy(link = link.copy(
+                            regularOrigin = codec.regular(regular.reset),
+                            proOrigin = codec.pro(relocatedProOrigin)
+                        ))
+                    }
+                    return codec.encode(receiving)
+                }
                 val prepared = try {
-                    NativeWorkCodec(files, budget::check).encode(state)
+                    encode()
                 } catch (full: NativeWorkLimit) {
                     collect(current, cold = false)
-                    NativeWorkCodec(files, budget::check).encode(state)
+                    encode()
                 }
                 budget.check()
                 undelivered = prepared
@@ -148,6 +187,36 @@ internal class NativeWorkStore(context: Context) {
         openedPro: NativeProNamedOpen? = null,
         openedRegular: NativeRegularNamedOpen? = null,
         onVerifiedCatalog: ((File) -> Unit)? = null
+    ): NativeWorkResult<NativeWorkCatalog> = acknowledgeWork(
+        expectedCatalogRevision, active, displaced, resume, route,
+        openedPro, openedRegular, onVerifiedCatalog
+    )
+
+    suspend fun acknowledgeLinkedProContinuation(
+        expectedCatalogRevision: Long,
+        outgoing: NativeWorkRef?,
+        prepared: NativeWorkPrepared,
+        discardedProOwner: String?
+    ): NativeWorkResult<NativeWorkCatalog> = acknowledgeWork(
+        expectedCatalogRevision, prepared, null, null, NativeWorkMode.PRO, null, null, null,
+        LinkedContinuationPublication(outgoing, discardedProOwner)
+    )
+
+    private data class LinkedContinuationPublication(
+        val outgoing: NativeWorkRef?,
+        val discardedProOwner: String?
+    )
+
+    private suspend fun acknowledgeWork(
+        expectedCatalogRevision: Long,
+        active: NativeWorkPrepared?,
+        displaced: NativeWorkPrepared?,
+        resume: NativeWorkRef?,
+        route: NativeWorkMode?,
+        openedPro: NativeProNamedOpen?,
+        openedRegular: NativeRegularNamedOpen?,
+        onVerifiedCatalog: ((File) -> Unit)?,
+        continuation: LinkedContinuationPublication? = null
     ): NativeWorkResult<NativeWorkCatalog> = locked {
         val budget = Budget(10_000L, 128L * 1024 * 1024)
         val current = readCatalog()
@@ -164,8 +233,16 @@ internal class NativeWorkStore(context: Context) {
             require(route == NativeWorkMode.REGULAR && state.link == null && state.pro == null &&
                 state.regular?.savedRef == it.named)
         }
-        val retired = openedPro?.discardedOwnerId?.let { current.retired + NativeWorkCodec.checkedKey(it) }
-            ?: current.retired
+        continuation?.let { publication ->
+            if (current.active?.summary?.ref != publication.outgoing) throw StaleWork()
+            if (publication.discardedProOwner != null && current.active != null &&
+                publication.discardedProOwner !in current.active.owners) throw StaleWork()
+            val work = requireNotNull(active).state
+            require(work.mode == NativeWorkMode.PRO && work.pro != null && work.regular != null &&
+                work.link?.derivative != null && work.pro.document.linkedFinishes.size == 1)
+        }
+        val discardedOwner = openedPro?.discardedOwnerId ?: continuation?.discardedProOwner
+        val retired = discardedOwner?.let { current.retired + NativeWorkCodec.checkedKey(it) } ?: current.retired
         val revision = nextRevision(current.revision)
         val activeRow = active?.let { row(it, revision, retired) }
         val displacedRow = displaced?.let { row(it, revision, retired) }

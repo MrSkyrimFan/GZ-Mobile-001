@@ -4949,6 +4949,84 @@ fun PhotoEditorScreen(
                         openWorkingDraft(id, NativeWorkMode.PRO)
                     } else nativeOpenError = nativeWorkMessage(NativeWorkFailure.STALE)
                 },
+                captureLinkedContinuationExport = captureLinkedExport@{ captured, session, selection ->
+                    val mounted = nativeActive ?: return@captureLinkedExport null
+                    if (!ownsProCapture(captured, session)) return@captureLinkedExport null
+                    val recipe = captureNativeWork(NativeWorkMode.PRO)
+                    val export = when (val result = nativeStore.captureLinkedProContinuationExport(mounted.ref, selection)) {
+                        is NativeWorkResult.Ok -> result.value
+                        is NativeWorkResult.Failed -> return@captureLinkedExport null
+                    }
+                    val current = captureNativeWork(NativeWorkMode.PRO)
+                    export.takeIf {
+                        nativeActive?.ref == mounted.ref && ownsProCapture(captured, session) && recipe == current &&
+                            it.state.pro?.document == captured && it.state.pro?.reset == session.resetDocument &&
+                            it.state.regular?.document == recipe.regular?.document && it.state.link == recipe.link
+                    }
+                },
+                captureLinkedContinuation = captureLinked@{ source, ownsRequest ->
+                    val previousPro = source.session
+                    val previousDocument = source.document
+                    val companionOwner = photoOwnerId
+                    val companionRevision = contentRevision
+                    val companionSource = sourceUri
+                    fun ownsWork() = ownsRequest() && workspaceNavigation.current == WorkspaceMode.PRO &&
+                        ownsProCapture(previousDocument, previousPro) && photoOwnerId == companionOwner &&
+                        contentRevision == companionRevision && sourceUri == companionSource
+
+                    if (busy || switchBusy || switchRequest != null || !ownsWork()) return@captureLinked null
+                    val outgoing = nativeActive?.ref
+                    val catalog = when (val result = readNativeCatalogForTransition()) {
+                        is NativeWorkResult.Ok -> result.value
+                        is NativeWorkResult.Failed -> return@captureLinked null
+                    }
+                    if (catalog.active?.ref != outgoing || !ownsWork()) return@captureLinked null
+                    ProLinkedContinuationReceiver receive@{ archive, verified ->
+                        fun stillOwned() = ownsWork() && nativeActive?.ref == outgoing
+                        if (busy || switchBusy || switchRequest != null || !stillOwned()) {
+                            return@receive NativeWorkFailure.STALE
+                        }
+                        val relocated = verified.project.document
+                        val original = relocated.layers.singleOrNull()?.uri?.let(Uri::parse)
+                            ?: return@receive NativeWorkFailure.INVALID
+                        operationBusy = true
+                        var prepared: NativeWorkPrepared? = null
+                        var photo: PreparedRegularPhoto? = null
+                        try {
+                            val work = when (val staged = prepareLinkedProContinuation(nativeStore, archive, original, relocated)) {
+                                is NativeWorkResult.Ok -> staged.value
+                                is NativeWorkResult.Failed -> return@receive staged.reason
+                            }
+                            prepared = work
+                            photo = prepareNativePhoto(work.state) ?: return@receive NativeWorkFailure.UNAVAILABLE
+                            if (!stillOwned()) return@receive NativeWorkFailure.STALE
+                            beforeNativeOpenPublication()
+                            val retired = previousPro.nativeOwnerKey().takeIf { source.discarded }
+                            val result = commitStandaloneRoot(outgoing?.id, ::stillOwned,
+                                write = {
+                                    nativeStore.acknowledgeLinkedProContinuation(catalog.revision, outgoing, work, retired)
+                                },
+                                onCommitted = { stored ->
+                                    verified.adopted()
+                                    nativeActive = NativeWorkLoaded(requireNotNull(stored.active).ref, work.state)
+                                    applyNativeWork(work.stateForInstall(), photo, initialProNotice = "Linked Pro project opened.")
+                                    photo = null
+                                })
+                            if (result == null && retired != null) reconcileRetiredProExport(setOf(retired))
+                            result
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: OutOfMemoryError) {
+                            NativeWorkFailure.LIMIT
+                        } catch (_: Exception) {
+                            NativeWorkFailure.UNAVAILABLE
+                        } finally {
+                            photo?.discard()
+                            withContext(NonCancellable) { prepared?.let { nativeStore.release(it) } }
+                            operationBusy = false
+                        }
+                    }
+                },
                 relinkTypedOriginal = relink@{ layer, alias, ownsRequest ->
                     val outgoing = nativeActive ?: return@relink NativeWorkFailure.UNAVAILABLE
                     val captured = captureNativeWork(NativeWorkMode.PRO)

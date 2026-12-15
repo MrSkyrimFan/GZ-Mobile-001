@@ -116,6 +116,31 @@ internal class ProOraExportTransfer(private val context: Context) {
     fun prepare(
         document: ProDocument, reset: ProDocument, originalUris: Set<String>, name: String,
         selectedId: String?, format: ProLayeredFormat = ProLayeredFormat.OPEN_RASTER, checkActive: () -> Unit
+    ): ProOraPreparedExport = prepareArchive(
+        document, reset, originalUris, name, selectedId, format, checkActive, continuation = null
+    )
+
+    fun prepareLinkedContinuation(
+        document: ProDocument,
+        reset: ProDocument,
+        originalUris: Set<String>,
+        name: String,
+        continuation: LinkedProProjectFile.ContinuationExport,
+        checkActive: () -> Unit
+    ): ProOraPreparedExport = prepareArchive(
+        document, reset, originalUris, name, continuation.selection,
+        ProLayeredFormat.LINKED_PRO, checkActive, continuation
+    )
+
+    private fun prepareArchive(
+        document: ProDocument,
+        reset: ProDocument,
+        originalUris: Set<String>,
+        name: String,
+        selectedId: String?,
+        format: ProLayeredFormat,
+        checkActive: () -> Unit,
+        continuation: LinkedProProjectFile.ContinuationExport?
     ): ProOraPreparedExport {
         checkActive()
         val id = UUID.randomUUID().toString()
@@ -129,13 +154,22 @@ internal class ProOraExportTransfer(private val context: Context) {
         var accepted = false
         try {
             val notes = FileOutputStream(partial).use { stream ->
-                val review = format.writeStage(context, document, reset, name, selectedId, stream, checkActive)
+                val review = if (continuation == null) {
+                    format.writeStage(context, document, reset, name, selectedId, stream, checkActive)
+                } else {
+                    continuation.write(context, stream, checkActive)
+                    emptyList()
+                }
                 stream.fd.sync()
                 review
             }
             val stage = ProOraExportStage(id, partial.length(),
                 NativeWorkFiles.digest(partial, format.maxBytes), format)
-            partial.inputStream().buffered().use { format.verifyStage(context, it, checkActive) }
+            partial.inputStream().buffered().use { input ->
+                if (continuation == null) format.verifyStage(context, input, checkActive)
+                else if (LinkedProProjectFile.readArchive(context, input, checkActive) !is LinkedProProjectFile.Continuation)
+                    throw IOException("The retained linked continuation could not be verified.")
+            }
             checkActive()
             synchronized(lock) {
                 if (!attached) throw java.util.concurrent.CancellationException("The Pro workspace was closed.")
