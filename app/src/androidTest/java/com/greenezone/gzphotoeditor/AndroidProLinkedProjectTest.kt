@@ -444,285 +444,405 @@ class AndroidProLinkedProjectTest {
     }
 
     @Test fun mountedLinkedContinuationRefusesStaleReceiverAndReopensExactExposure() {
-        val app = rule.activity
-        val owned = mutableListOf<Uri>()
-        val stamp = System.nanoTime()
-        val names = listOf("Link sender", "Link previous", "Link competing", "Link received")
-            .map { it + " " + stamp.toString().takeLast(6) }
-        val (senderName, previousName, competingName, receivedName) = names
-        val frame = ProPixelSize(16, 12)
-        val sentinel = byteArrayOf(11, 13)
-        val raw = continuationPng(frame, stamp)
-        val wrongRaw = continuationPng(frame, stamp xor 8192)
-        assertFalse(raw.contentEquals(wrongRaw))
-        val permissions = storedReadPermissions()
-        RegularDngWorkspace.providerBacked(app).use { fixture ->
-            val context = fixture.storage
-            val store = fixture.store
-            val files = NativeWorkFiles(context)
-            val originalCatalog = runBlocking { requiredContinuation(store.recover(), "original catalog") }
+        val workspace = RegularDngWorkspace.providerBacked(rule.activity)
+        try {
+            MountedLinkedContinuation(workspace).verify()
+        } finally {
+            workspace.close()
+        }
+    }
+
+    private data class ContinuationMedia(
+        val senderSource: Uri,
+        val receiverSource: Uri,
+        val wrongSource: Uri,
+        val previousSource: Uri,
+        val competingSource: Uri,
+        val archiveUri: Uri,
+        val mismatchedUri: Uri,
+        val output: Uri
+    )
+
+    private data class ExportedContinuation(val bytes: ByteArray, val plan: LinkedProProjectFile.Continuation)
+
+    private data class ContinuationReceiverSeeds(
+        val previous: NativeWorkState,
+        val competing: NativeWorkState,
+        val savedPrevious: NamedProject<ProStore.SavedProject>
+    )
+
+    private data class RetainedContinuationReceiver(val catalog: NativeWorkCatalog, val work: NativeWorkLoaded)
+
+    private inner class MountedLinkedContinuation(workspace: RegularDngWorkspace) {
+        private val context = workspace.storage
+        private val store = workspace.store
+        private val files = NativeWorkFiles(context)
+        private val owned = mutableListOf<Uri>()
+        private val stamp = System.nanoTime()
+        private val nameSuffix = stamp.toString().takeLast(6)
+        private val senderName = "Link sender $nameSuffix"
+        private val previousName = "Link previous $nameSuffix"
+        private val competingName = "Link competing $nameSuffix"
+        private val receivedName = "Link received $nameSuffix"
+        private val frame = ProPixelSize(16, 12)
+        private val sentinel = byteArrayOf(11, 13)
+        private val raw = continuationPng(frame, stamp)
+        private val wrongRaw = continuationPng(frame, stamp xor 8192)
+        private val originalIdentity = ProPrecisionPngRef(
+            ProMaskSourceRef(NativeWorkFiles.digest(raw), raw.size.toLong(), frame), RegularWorkingProfile.SRGB
+        )
+        private val permissions = storedReadPermissions()
+        private val picker = ContinuationPicker()
+        private val mounted = mutableStateOf(false)
+        private val restorePhase = AtomicReference<String?>()
+        private var phase = "sender setup"
+        private var mountedOnce = false
+        private var originalCatalog: NativeWorkCatalog? = null
+
+        fun verify() {
+            var primaryFailure: AssertionError? = null
+            try {
+                exercise()
+            } catch (failure: Throwable) {
+                val annotated = AssertionError("S07 Phase $phase: ${failure.message}", failure)
+                primaryFailure = annotated
+                throw annotated
+            } finally {
+                try {
+                    tearDown()
+                } catch (failure: Throwable) {
+                    val primary = primaryFailure ?: throw failure
+                    primary.addSuppressed(failure)
+                }
+            }
+        }
+
+        private fun exercise() {
+            assertFalse(raw.contentEquals(wrongRaw))
+            val prior = runBlocking { requiredContinuation(store.recover(), "original catalog") }
+            originalCatalog = prior
             val existingDerivatives = File(files.root, "derivatives").list().orEmpty().toSet()
             val existingRecords = File(files.root, "records").list().orEmpty().toSet()
-            val picker = ContinuationPicker()
-            val mounted = mutableStateOf(false)
-            val restorePhase = AtomicReference<String?>()
-            var phase = "sender setup"
-            var mountedOnce = false
+            val media = createMedia()
+            val sender = seedSender(media, prior)
+            registerContent()
+            val archive = exportSender(media, sender)
+            val receivers = retireSenderAndSeedReceiver(media, sender, archive.plan, existingDerivatives, existingRecords)
+            val competing = rejectStaleReceiver(media, receivers)
+            rejectWrongOriginal(media, competing)
+            rejectDifferentDerivative(media, competing, sender)
+            val received = openContinuation(media, receivers, sender, archive.plan)
+            val saved = saveReceivedProject()
+            val reopened = reopenReceivedProject(receivers, sender.derivative.sha, received, saved)
+            exportFinishedPng(media, reopened)
+            verifyCustody(media, sender, archive, receivers, saved)
+        }
 
-            fun phase(next: String) {
-                phase = next
-                Log.i("GzLinkedContinuation", "Phase $next")
-            }
+        private fun createMedia(): ContinuationMedia = ContinuationMedia(
+            senderSource = media(owned, "sender.png", "image/png", raw),
+            receiverSource = media(owned, "recipient.png", "image/png", raw),
+            wrongSource = media(owned, "wrong-source.png", "image/png", wrongRaw),
+            previousSource = media(owned, "previous.png", "image/png", png(Color.BLUE)),
+            competingSource = media(owned, "competing.png", "image/png", png(Color.GREEN)),
+            archiveUri = media(owned, "continuation.gzprolink", LinkedProProjectFile.MIME, byteArrayOf()),
+            mismatchedUri = media(owned, "mismatched.gzprolink", LinkedProProjectFile.MIME, byteArrayOf()),
+            output = media(owned, "received.png", "image/png", sentinel)
+        )
 
-            fun mount() {
-                rule.runOnIdle {
-                    restorePhase.set(null)
-                    mounted.value = true
+        private fun seedSender(media: ContinuationMedia, priorCatalog: NativeWorkCatalog): ContinuationSender {
+            val sender = runBlocking {
+                val prepared = prepareContinuationSender(context, store, media.senderSource, originalIdentity, senderName)
+                val prior = priorCatalog.active?.let {
+                    requiredContinuation(store.prepare(requiredContinuation(store.load(it.ref), "park prior").state),
+                        "prepare prior root")
                 }
                 try {
-                    rule.waitUntil("Waiting for native editor at $phase", 20_000) {
-                        restorePhase.get() == "Editor marked ready"
-                    }
-                } catch (failure: Exception) {
-                    throw AssertionError("Native editor at $phase last reached ${restorePhase.get()}", failure)
+                    publishContinuationRoot(store, priorCatalog, prepared.state, displaced = prior)
+                } finally {
+                    prior?.let { store.release(it) }
                 }
+                prepared
             }
+            requireNotNull(resolver.openOutputStream(media.mismatchedUri, "wt")).use { it.write(sender.mismatched) }
+            return sender
+        }
 
-            fun unmount() {
-                rule.runOnIdle { mounted.value = false }
-                rule.waitForIdle()
-            }
-
-            try {
-                val senderSource = media(owned, "sender.png", "image/png", raw)
-                val receiverSource = media(owned, "recipient.png", "image/png", raw)
-                val wrongSource = media(owned, "wrong-source.png", "image/png", wrongRaw)
-                val previousSource = media(owned, "previous.png", "image/png", png(Color.BLUE))
-                val competingSource = media(owned, "competing.png", "image/png", png(Color.GREEN))
-                val archiveUri = media(owned, "continuation.gzprolink", LinkedProProjectFile.MIME, byteArrayOf())
-                val mismatchedUri = media(owned, "mismatched.gzprolink", LinkedProProjectFile.MIME, byteArrayOf())
-                val output = media(owned, "received.png", "image/png", sentinel)
-                val original = ProPrecisionPngRef(
-                    ProMaskSourceRef(NativeWorkFiles.digest(raw), raw.size.toLong(), frame), RegularWorkingProfile.SRGB
-                )
-                val sender = runBlocking {
-                    val prepared = prepareContinuationSender(context, store, senderSource, original, senderName)
-                    val prior = originalCatalog.active?.let {
-                        requiredContinuation(store.prepare(requiredContinuation(store.load(it.ref), "park prior").state),
-                            "prepare prior root")
-                    }
-                    try {
-                        publishContinuationRoot(store, originalCatalog, prepared.state, displaced = prior)
-                    } finally {
-                        prior?.let { store.release(it) }
-                    }
-                    prepared
-                }
-                requireNotNull(resolver.openOutputStream(mismatchedUri, "wt")).use { it.write(sender.mismatched) }
-
-                rule.setContent {
-                    if (mounted.value) {
-                        CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
-                            MaterialTheme(colorScheme = darkColorScheme()) {
-                                PhotoEditorScreen(
-                                    recoverStandaloneRegular = true,
-                                    onNativeRestoreStage = { restorePhase.set(it) }
-                                )
-                            }
+        private fun registerContent() {
+            rule.setContent {
+                if (mounted.value) {
+                    CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            PhotoEditorScreen(
+                                recoverStandaloneRegular = true,
+                                onNativeRestoreStage = { restorePhase.set(it) }
+                            )
                         }
                     }
                 }
-                mountedOnce = true
-                phase("export actual sender archive")
-                mount()
-                option("Export linked Pro file…")
-                waitText("Export linked Pro project")
-                touch("Choose destination…")
-                deliverContinuation(picker, ContinuationPick.ARCHIVE_DESTINATION, archiveUri) {
-                    assertArrayEquals(byteArrayOf(), bytes(archiveUri))
-                }
-                waitText("Linked Pro project file exported.", substring = true)
-                val archive = bytes(archiveUri)
-                val plan = LinkedProProjectFile.readArchive(context, archive.inputStream()) {}
-                    as LinkedProProjectFile.Continuation
-                assertEquals(original, plan.original)
-                assertEquals(sender.derivative.precisionPng16, plan.expectedDerivative)
-                assertEquals(sender.derivative.parent, plan.parentRef)
-                assertEquals(sender.state.link?.proOrigin, plan.originProRef)
-                assertFalse(archive.toString(Charsets.UTF_8).contains(senderSource.toString()))
-                assertFalse(archive.toString(Charsets.UTF_8).contains(senderName))
-                assertArrayEquals(raw, bytes(senderSource))
+            }
+            mountedOnce = true
+        }
 
-                phase("retire sender and set previous receiver")
-                unmount()
-                val retiredSender = runBlocking {
-                    val active = requiredContinuation(store.recover(), "retire sender")
-                    val root = requireNotNull(active.active).ref
-                    assertEquals(sender.state.id, root.id)
-                    requiredContinuation(store.delete(active.revision, root), "retire sender root")
-                }
-                assertTrue(ProStore.delete(context, senderName))
-                val senderFile = files.derivative(sender.derivative.sha)
-                assertFalse("Sender derivative was present before this fixture", senderFile.name in existingDerivatives)
-                assertTrue("Sender derivative was not removable after retiring its roots", senderFile.delete())
-                assertFalse(senderFile.exists())
-                for (senderRef in listOf(plan.parentRef, plan.originProRef)) {
-                    val record = files.record(senderRef.sha)
-                    assertFalse("Sender preimage was present before this fixture", record.name in existingRecords)
-                    assertTrue("Sender-specific record was not removable: ${senderRef.sha}", record.delete())
-                }
-                val previous = continuationReceiver(context, previousSource, size, previousName, 51)
-                val competing = continuationReceiver(context, competingSource, size, competingName, 61)
-                val savedPrevious = requireNotNull(ProStore.loadNamed(context, previousName))
-                runBlocking { publishContinuationRoot(store, retiredSender, previous) }
+        private fun phase(next: String) {
+            phase = next
+            Log.i("GzLinkedContinuation", "Phase $next")
+        }
 
-                phase("reject late original after the receiver owner changes")
-                mount()
-                openContinuationArchive(picker, archiveUri)
-                press("pro-link-choose-1", scroll = true)
-                awaitContinuationPicker(picker, ContinuationPick.ORIGINAL)
-                val competingCatalog = runBlocking {
-                    val prior = requiredContinuation(store.recover(), "receiver at held original picker")
-                    val previousRef = requireNotNull(prior.active).ref
-                    assertEquals("held picker owner", previous.id, previousRef.id)
-                    val activeWork = requiredContinuation(store.load(previousRef), "mounted previous receiver")
-                    assertEquals(previous.pro?.ownerId, activeWork.state.pro?.ownerId)
-                    publishContinuationRoot(store, prior, competing)
+        private fun mount() {
+            rule.runOnIdle {
+                restorePhase.set(null)
+                mounted.value = true
+            }
+            try {
+                rule.waitUntil("Waiting for native editor at $phase", 20_000) {
+                    restorePhase.get() == "Editor marked ready"
                 }
-                val expectedCompeting = runBlocking {
-                    requiredContinuation(store.load(requireNotNull(competingCatalog.active).ref), "competing work")
-                }
-                deliverContinuation(picker, ContinuationPick.ORIGINAL, receiverSource)
-                // The dialog may detect the lost owner on selection or when Confirm attempts publication.
-                val stale = "The current work changed. Cancel and open the linked project again."
-                val confirm = rule.onNodeWithTag("pro-link-confirm")
-                rule.waitUntil("Phase $phase: correct original neither confirmed nor refused", 20_000) {
-                    rule.onAllNodesWithText(stale).fetchSemanticsNodes().isNotEmpty() ||
-                        rule.onAllNodes(hasTestTag("pro-link-confirm") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
-                }
-                if (rule.onAllNodesWithText(stale).fetchSemanticsNodes().isEmpty()) {
-                    confirm.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-                }
-                waitText(stale)
-                touch("Cancel")
-                rule.openProTool("Layers")
-                waitText("Layer 51")
-                rule.onNodeWithText("Layer 51", substring = false).assertIsDisplayed()
-                assertContinuationRetained(store, competingCatalog, expectedCompeting, permissions)
-                assertEquals(savedPrevious, ProStore.loadNamed(context, previousName))
+            } catch (failure: Exception) {
+                throw AssertionError("Native editor at $phase last reached ${restorePhase.get()}", failure)
+            }
+        }
 
-                phase("reject wrong original and preserve competing receiver")
-                unmount()
-                mount()
-                openContinuationArchive(picker, archiveUri)
-                chooseContinuationOriginal(picker, wrongSource)
-                waitText("This file differs from the recorded original. Choose a matching copy.")
-                rule.onNodeWithTag("pro-link-confirm").assertIsNotEnabled()
-                touch("Cancel")
-                assertContinuationRetained(store, competingCatalog, expectedCompeting, permissions)
+        private fun unmount() {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+        }
 
-                phase("reject a matched original when reconstruction differs")
-                openContinuationArchive(picker, mismatchedUri)
-                chooseContinuationOriginal(picker, receiverSource)
-                waitText("Change original 1…")
-                press("pro-link-confirm", scroll = false)
-                waitText("The original matches, but the linked image could not be rebuilt. Choose a different linked project.")
-                touch("Cancel")
-                assertContinuationRetained(store, competingCatalog, expectedCompeting, permissions)
-                // A failed comparison may leave an unreferenced content-addressed cache entry.
-                // This exact newly created test asset must not be able to satisfy the fresh case.
-                if (senderFile.exists()) assertTrue(senderFile.delete())
-                assertFalse(senderFile.exists())
+        private fun exportSender(media: ContinuationMedia, sender: ContinuationSender): ExportedContinuation {
+            phase("export actual sender archive")
+            mount()
+            option("Export linked Pro file…")
+            waitText("Export linked Pro project")
+            touch("Choose destination…")
+            deliverContinuation(picker, ContinuationPick.ARCHIVE_DESTINATION, media.archiveUri) {
+                assertArrayEquals(byteArrayOf(), bytes(media.archiveUri))
+            }
+            waitText("Linked Pro project file exported.", substring = true)
+            val archive = bytes(media.archiveUri)
+            val plan = LinkedProProjectFile.readArchive(context, archive.inputStream()) {}
+                as LinkedProProjectFile.Continuation
+            assertEquals(originalIdentity, plan.original)
+            assertEquals(sender.derivative.precisionPng16, plan.expectedDerivative)
+            assertEquals(sender.derivative.parent, plan.parentRef)
+            assertEquals(sender.state.link?.proOrigin, plan.originProRef)
+            assertFalse(archive.toString(Charsets.UTF_8).contains(media.senderSource.toString()))
+            assertFalse(archive.toString(Charsets.UTF_8).contains(senderName))
+            assertArrayEquals(raw, bytes(media.senderSource))
+            return ExportedContinuation(archive, plan)
+        }
 
-                phase("open the correct original and verify one local continuation")
-                openContinuationArchive(picker, archiveUri)
-                chooseContinuationOriginal(picker, receiverSource)
-                waitText("Change original 1…")
-                press("pro-link-confirm", scroll = false)
-                waitText("Linked Pro project opened.")
-                val received = awaitContinuationRoot(store, "fresh received owner") {
-                    it.id != sender.state.id && it.id != previous.id && it.id != competing.id &&
-                        it.link?.derivative?.sha == sender.derivative.sha
-                }
-                assertReceivedContinuation(context, received.state, sender, plan, receiverSource)
-                assertEquals(permissions, storedReadPermissions())
-                assertEquals(0, runBlocking { store.outstandingStageLeasesForTest() })
+        private fun retireSenderAndSeedReceiver(
+            media: ContinuationMedia, sender: ContinuationSender, plan: LinkedProProjectFile.Continuation,
+            existingDerivatives: Set<String>, existingRecords: Set<String>
+        ): ContinuationReceiverSeeds {
+            phase("retire sender and set previous receiver")
+            unmount()
+            val retiredSender = runBlocking {
+                val active = requiredContinuation(store.recover(), "retire sender")
+                val root = requireNotNull(active.active).ref
+                assertEquals(sender.state.id, root.id)
+                requiredContinuation(store.delete(active.revision, root), "retire sender root")
+            }
+            assertTrue(ProStore.delete(context, senderName))
+            val senderFile = files.derivative(sender.derivative.sha)
+            assertFalse("Sender derivative was present before this fixture", senderFile.name in existingDerivatives)
+            assertTrue("Sender derivative was not removable after retiring its roots", senderFile.delete())
+            assertFalse(senderFile.exists())
+            for (senderRef in listOf(plan.parentRef, plan.originProRef)) {
+                val record = files.record(senderRef.sha)
+                assertFalse("Sender preimage was present before this fixture", record.name in existingRecords)
+                assertTrue("Sender-specific record was not removable: ${senderRef.sha}", record.delete())
+            }
+            val previous = continuationReceiver(context, media.previousSource, size, previousName, 51)
+            val competing = continuationReceiver(context, media.competingSource, size, competingName, 61)
+            val savedPrevious = requireNotNull(ProStore.loadNamed(context, previousName))
+            runBlocking { publishContinuationRoot(store, retiredSender, previous) }
+            return ContinuationReceiverSeeds(previous, competing, savedPrevious)
+        }
 
-                phase("save and reopen the recipient's named project")
-                option("Save project")
-                val name = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
-                name.performTextReplacement(receivedName)
-                name.assertTextContains(receivedName, substring = false)
-                touch("Save")
-                waitText("Editable Pro project saved", substring = true)
-                val saved = requireNotNull(ProStore.loadNamed(context, receivedName))
-                assertEquals(receivedName, saved.project.name)
-                assertNotNull("Receiver named project must retain its linked native work", saved.content.linkedWork)
+        private fun rejectStaleReceiver(
+            media: ContinuationMedia, receivers: ContinuationReceiverSeeds
+        ): RetainedContinuationReceiver {
+            phase("reject late original after the receiver owner changes")
+            mount()
+            openContinuationArchive(picker, media.archiveUri)
+            press("pro-link-choose-1", scroll = true)
+            awaitContinuationPicker(picker, ContinuationPick.ORIGINAL)
+            val competingCatalog = runBlocking {
+                val prior = requiredContinuation(store.recover(), "receiver at held original picker")
+                val previousRef = requireNotNull(prior.active).ref
+                assertEquals("held picker owner", receivers.previous.id, previousRef.id)
+                val activeWork = requiredContinuation(store.load(previousRef), "mounted previous receiver")
+                assertEquals(receivers.previous.pro?.ownerId, activeWork.state.pro?.ownerId)
+                publishContinuationRoot(store, prior, receivers.competing)
+            }
+            val expectedCompeting = runBlocking {
+                requiredContinuation(store.load(requireNotNull(competingCatalog.active).ref), "competing work")
+            }
+            deliverContinuation(picker, ContinuationPick.ORIGINAL, media.receiverSource)
+            // The dialog may detect the lost owner on selection or when Confirm attempts publication.
+            val stale = "The current work changed. Cancel and open the linked project again."
+            val confirm = rule.onNodeWithTag("pro-link-confirm")
+            rule.waitUntil("Phase $phase: correct original neither confirmed nor refused", 20_000) {
+                rule.onAllNodesWithText(stale).fetchSemanticsNodes().isNotEmpty() ||
+                    rule.onAllNodes(hasTestTag("pro-link-confirm") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            if (rule.onAllNodesWithText(stale).fetchSemanticsNodes().isEmpty()) {
+                confirm.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            }
+            waitText(stale)
+            touch("Cancel")
+            rule.openProTool("Layers")
+            waitText("Layer 51")
+            rule.onNodeWithText("Layer 51", substring = false).assertIsDisplayed()
+            assertContinuationRetained(store, competingCatalog, expectedCompeting, permissions)
+            assertEquals(receivers.savedPrevious, ProStore.loadNamed(context, previousName))
+            return RetainedContinuationReceiver(competingCatalog, expectedCompeting)
+        }
 
-                option("Open project…")
-                waitText(competingName)
-                touch(competingName, scroll = true)
-                val away = awaitContinuationRoot(store, "mounted competing named project") {
-                    it.pro?.saveTarget?.savedRef?.name == competingName && it.pro?.document == competing.pro?.document
-                }
-                assertNotEquals(received.state.id, away.state.id)
-                option("Open project…")
-                waitText(receivedName)
-                touch(receivedName, scroll = true)
-                val reopened = awaitContinuationRoot(store, "reopened recipient's exact saved ref") {
-                    it.pro?.saveTarget?.savedRef == saved.project && it.link?.derivative?.sha == sender.derivative.sha
-                }
-                assertNotEquals(received.state.pro?.ownerId, reopened.state.pro?.ownerId)
-                assertNotEquals(received.state.regular?.ownerId, reopened.state.regular?.ownerId)
-                assertEquals(received.state.pro?.document, reopened.state.pro?.document)
-                assertEquals(received.state.pro?.reset, reopened.state.pro?.reset)
-                assertEquals(received.state.link, reopened.state.link)
-                assertEquals(saved, ProStore.loadNamed(context, receivedName))
+        private fun rejectWrongOriginal(media: ContinuationMedia, competing: RetainedContinuationReceiver) {
+            phase("reject wrong original and preserve competing receiver")
+            unmount()
+            mount()
+            openContinuationArchive(picker, media.archiveUri)
+            chooseContinuationOriginal(picker, media.wrongSource)
+            waitText("This file differs from the recorded original. Choose a matching copy.")
+            rule.onNodeWithTag("pro-link-confirm").assertIsNotEnabled()
+            touch("Cancel")
+            assertContinuationRetained(store, competing.catalog, competing.work, permissions)
+        }
 
-                phase("render named continuation through actual Bring and native PNG")
-                rule.openProTool("Layers")
-                waitText("Preview finished output")
-                touch("Preview finished output")
-                waitText("Edit native layers")
-                rule.onNodeWithContentDescription("Choose editing workspace").assertIsDisplayed().assertIsEnabled()
-                    .performTouchInput { click(center) }
-                touch("Photo editing")
-                waitText("Switch to Photo editing?")
-                touch("Bring current work")
-                val rendered = awaitContinuationRoot(store, "finished input on Regular") {
-                    it.mode == NativeWorkMode.REGULAR && it.regular?.precision != null
+        private fun rejectDifferentDerivative(
+            media: ContinuationMedia, competing: RetainedContinuationReceiver, sender: ContinuationSender
+        ) {
+            phase("reject a matched original when reconstruction differs")
+            openContinuationArchive(picker, media.mismatchedUri)
+            chooseContinuationOriginal(picker, media.receiverSource)
+            waitText("Change original 1…")
+            press("pro-link-confirm", scroll = false)
+            waitText("The original matches, but the linked image could not be rebuilt. Choose a different linked project.")
+            touch("Cancel")
+            assertContinuationRetained(store, competing.catalog, competing.work, permissions)
+            // A failed comparison may leave an unreferenced content-addressed cache entry.
+            // This exact newly created test asset must not be able to satisfy the fresh case.
+            val senderFile = files.derivative(sender.derivative.sha)
+            if (senderFile.exists()) assertTrue(senderFile.delete())
+            assertFalse(senderFile.exists())
+        }
+
+        private fun openContinuation(
+            media: ContinuationMedia, receivers: ContinuationReceiverSeeds,
+            sender: ContinuationSender, plan: LinkedProProjectFile.Continuation
+        ): NativeWorkLoaded {
+            phase("open the correct original and verify one local continuation")
+            openContinuationArchive(picker, media.archiveUri)
+            chooseContinuationOriginal(picker, media.receiverSource)
+            waitText("Change original 1…")
+            press("pro-link-confirm", scroll = false)
+            waitText("Linked Pro project opened.")
+            val received = awaitContinuationRoot(store, "fresh received owner") {
+                it.id != sender.state.id && it.id != receivers.previous.id && it.id != receivers.competing.id &&
+                    it.link?.derivative?.sha == sender.derivative.sha
+            }
+            assertReceivedContinuation(context, received.state, sender, plan, media.receiverSource)
+            assertEquals(permissions, storedReadPermissions())
+            assertEquals(0, runBlocking { store.outstandingStageLeasesForTest() })
+            return received
+        }
+
+        private fun saveReceivedProject(): NamedProject<ProStore.SavedProject> {
+            phase("save and reopen the recipient's named project")
+            option("Save project")
+            val name = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            name.performTextReplacement(receivedName)
+            name.assertTextContains(receivedName, substring = false)
+            touch("Save")
+            waitText("Editable Pro project saved", substring = true)
+            val saved = requireNotNull(ProStore.loadNamed(context, receivedName))
+            assertEquals(receivedName, saved.project.name)
+            assertNotNull("Receiver named project must retain its linked native work", saved.content.linkedWork)
+            return saved
+        }
+
+        private fun reopenReceivedProject(
+            receivers: ContinuationReceiverSeeds, derivativeSha: String, received: NativeWorkLoaded,
+            saved: NamedProject<ProStore.SavedProject>
+        ): NativeWorkLoaded {
+            option("Open project…")
+            waitText(competingName)
+            touch(competingName, scroll = true)
+            val away = awaitContinuationRoot(store, "mounted competing named project") {
+                it.pro?.saveTarget?.savedRef?.name == competingName && it.pro?.document == receivers.competing.pro?.document
+            }
+            assertNotEquals(received.state.id, away.state.id)
+            option("Open project…")
+            waitText(receivedName)
+            touch(receivedName, scroll = true)
+            val reopened = awaitContinuationRoot(store, "reopened recipient's exact saved ref") {
+                it.pro?.saveTarget?.savedRef == saved.project && it.link?.derivative?.sha == derivativeSha
+            }
+            assertNotEquals(received.state.pro?.ownerId, reopened.state.pro?.ownerId)
+            assertNotEquals(received.state.regular?.ownerId, reopened.state.regular?.ownerId)
+            assertEquals(received.state.pro?.document, reopened.state.pro?.document)
+            assertEquals(received.state.pro?.reset, reopened.state.pro?.reset)
+            assertEquals(received.state.link, reopened.state.link)
+            assertEquals(saved, ProStore.loadNamed(context, receivedName))
+            return reopened
+        }
+
+        private fun exportFinishedPng(media: ContinuationMedia, reopened: NativeWorkLoaded) {
+            phase("render named continuation through actual Bring and native PNG")
+            rule.openProTool("Layers")
+            waitText("Preview finished output")
+            touch("Preview finished output")
+            waitText("Edit native layers")
+            rule.onNodeWithContentDescription("Choose editing workspace").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            touch("Photo editing")
+            waitText("Switch to Photo editing?")
+            touch("Bring current work")
+            val rendered = awaitContinuationRoot(store, "finished input on Regular") {
+                it.mode == NativeWorkMode.REGULAR && it.regular?.precision != null
+            }
+            assertEquals(EditDocument(), rendered.state.regular?.document)
+            assertEquals(reopened.state.pro?.document, rendered.state.pro?.document)
+            option("Export image…")
+            deliverContinuation(picker, ContinuationPick.PNG_DESTINATION, media.output) {
+                assertArrayEquals(sentinel, bytes(media.output))
+            }
+            waitText("Saved 16 × 12 · 16-bit PNG", substring = true)
+            assertContinuationPng(bytes(media.output), frame, intArrayOf(18173, 25465, 30816, 32768))
+        }
+
+        private fun verifyCustody(
+            media: ContinuationMedia, sender: ContinuationSender, archive: ExportedContinuation,
+            receivers: ContinuationReceiverSeeds, saved: NamedProject<ProStore.SavedProject>
+        ) {
+            assertEquals(saved, ProStore.loadNamed(context, receivedName))
+            assertEquals(receivers.savedPrevious, ProStore.loadNamed(context, previousName))
+            assertArrayEquals(raw, bytes(media.senderSource))
+            assertArrayEquals(raw, bytes(media.receiverSource))
+            assertArrayEquals(wrongRaw, bytes(media.wrongSource))
+            assertArrayEquals(archive.bytes, bytes(media.archiveUri))
+            assertArrayEquals(sender.mismatched, bytes(media.mismatchedUri))
+            assertEquals(permissions, storedReadPermissions())
+            assertEquals(
+                mapOf(ContinuationPick.ARCHIVE_DESTINATION to 1, ContinuationPick.ARCHIVE to 4,
+                    ContinuationPick.ORIGINAL to 4, ContinuationPick.PNG_DESTINATION to 1),
+                rule.runOnIdle { picker.launches.groupingBy { it }.eachCount() }
+            )
+        }
+
+        private fun tearDown() {
+            try {
+                if (mountedOnce) unmount()
+                originalCatalog?.let { previous ->
+                    runBlocking { restoreContinuationCatalog(store, previous, owned.toSet()) }
                 }
-                assertEquals(EditDocument(), rendered.state.regular?.document)
-                assertEquals(reopened.state.pro?.document, rendered.state.pro?.document)
-                option("Export image…")
-                deliverContinuation(picker, ContinuationPick.PNG_DESTINATION, output) {
-                    assertArrayEquals(sentinel, bytes(output))
+                for (name in listOf(senderName, previousName, competingName, receivedName)) {
+                    if (ProStore.loadNamed(context, name) != null) ProStore.delete(context, name)
                 }
-                waitText("Saved 16 × 12 · 16-bit PNG", substring = true)
-                assertContinuationPng(bytes(output), frame, intArrayOf(18173, 25465, 30816, 32768))
-                assertEquals(saved, ProStore.loadNamed(context, receivedName))
-                assertEquals(savedPrevious, ProStore.loadNamed(context, previousName))
-                assertArrayEquals(raw, bytes(senderSource))
-                assertArrayEquals(raw, bytes(receiverSource))
-                assertArrayEquals(wrongRaw, bytes(wrongSource))
-                assertArrayEquals(archive, bytes(archiveUri))
-                assertArrayEquals(sender.mismatched, bytes(mismatchedUri))
-                assertEquals(permissions, storedReadPermissions())
-                assertEquals(
-                    mapOf(ContinuationPick.ARCHIVE_DESTINATION to 1, ContinuationPick.ARCHIVE to 4,
-                        ContinuationPick.ORIGINAL to 4, ContinuationPick.PNG_DESTINATION to 1),
-                    rule.runOnIdle { picker.launches.groupingBy { it }.eachCount() }
-                )
-            } catch (failure: Throwable) {
-                throw AssertionError("S07 Phase $phase: ${failure.message}", failure)
             } finally {
-                try {
-                    if (mountedOnce) unmount()
-                    runBlocking { restoreContinuationCatalog(store, originalCatalog, owned.toSet()) }
-                    names.forEach { name -> if (ProStore.loadNamed(context, name) != null) ProStore.delete(context, name) }
-                } finally {
-                    owned.forEach { resolver.delete(it, null, null) }
-                }
+                owned.forEach { resolver.delete(it, null, null) }
             }
         }
     }
