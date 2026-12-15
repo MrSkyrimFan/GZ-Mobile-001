@@ -29,6 +29,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.isCheckpointReadyFor
+import com.greenezone.gzphotoeditor.ui.nativeOwnerKey
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -36,9 +38,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.UUID
+import java.util.zip.CRC32
 
 @RunWith(AndroidJUnit4::class)
 class AndroidProEmbeddedProjectTest {
@@ -286,6 +291,240 @@ class AndroidProEmbeddedProjectTest {
             localArtwork?.delete()
             owned.forEach { resolver.delete(it, null, null) }
         }
+    }
+
+    @Test fun portableExportsRefuseChangedUnboundOraOriginalAndReopenRestoredPackage() {
+        val target = context
+        val journal = PendingExportJournal(target.filesDir)
+        assertNull(journal.read(ExportWorkspace.PRO))
+        val transfer = ProOraExportTransfer(target)
+        val exportStages = File(target.filesDir, "ora-exports-v1")
+        val packageSources = File(target.filesDir, "pro-package-sources-v1")
+        val priorBatches = packageSources.list()?.toSet().orEmpty()
+        val portableReview = hasTestTag("pro-project-package-review") or hasTestTag("pro-linked-project-review")
+        val red = png { _, _ -> Color.RED }
+        val blue = png { _, _ -> Color.BLUE }
+        val longestPng = maxOf(red.size, blue.size)
+        val original = padPngBeforeEnd(red, longestPng - red.size)
+        val replacement = padPngBeforeEnd(blue, longestPng - blue.size)
+        assertEquals(original.size, replacement.size)
+        assertFalse(original.contentEquals(replacement))
+        assertPortableSourcePixel(original, Color.RED)
+        assertPortableSourcePixel(replacement, Color.BLUE)
+        val hash = MessageDigest.getInstance("SHA-256").digest(original)
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val identity = ProMaskSourceRef(hash, original.size.toLong(), size)
+        val assetPath = "data/layer.png"
+        val png = ProOraPngCodec.inspect(original, {})
+        assertEquals(size, ProOraPngCodec.inspect(replacement, {}).size)
+        val staged = ProOraSourceStore(target).stage(listOf(ProOraImportAsset(assetPath, png, identity))) {}
+        val ownedUris = mutableListOf<Uri>()
+        var mounted: Work? = null
+        var ownedJournalKey: String? = null
+        var ownedPackageBatch: String? = null
+        var failure: Throwable? = null
+        try {
+            val source = staged.uris.getValue(assetPath)
+            assertTrue(ProOraSourceStore.requireSource(target, source))
+            val sourceBatch = source.pathSegments[1]
+            val filename = "$hash.png"
+            assertEquals(
+                "content://" + target.packageName + ".nativework/ora-sources/" + sourceBatch + "/" + filename,
+                source.toString()
+            )
+            val sourceFile = File(File(target.filesDir, "ora-sources-v1/" + sourceBatch), filename)
+            assertTrue(NativeWorkFiles.regular(sourceFile))
+            assertArrayEquals(original, read(source))
+
+            val layer = image(source, lowerId)
+            assertNull(layer.originalIdentity)
+            val reset = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = size)
+            val current = reset.copy(layers = listOf(layer.copy(x = .375f, opacity = .625f)))
+            val later = current.copy(layers = listOf(current.layers.single().copy(opacity = .5f)))
+            val work = Work(current, reset)
+            work.session.value = work.session.value.copy(
+                selectedLayer = 0,
+                entryDocument = reset,
+                history = ProHistory(
+                    undo = listOf(ProHistoryEntry(reset, reset)),
+                    redo = listOf(ProHistoryEntry(later, reset))
+                )
+            )
+            val sentinel = byteArrayOf(5, 17, 23)
+            val blockedDestination = media(ownedUris, "untouched.gzpropack", "application/octet-stream", sentinel)
+            val destination = media(ownedUris, "restored.gzpropack", "application/octet-stream", byteArrayOf())
+            work.destination = blockedDestination
+            mount(work)
+            mounted = work
+            rule.waitUntil(20_000) {
+                val session = work.session.value
+                session.isCheckpointReadyFor(current) && session.settledContext != null &&
+                    rule.onAllNodes(hasText("Options", substring = false) and isEnabled())
+                        .fetchSemanticsNodes().size == 1
+            }
+            val before = rule.runOnIdle { work.session.value }
+            ownedJournalKey = before.nativeOwnerKey()
+            assertEquals(reset, before.resetDocument)
+            assertEquals(1, before.history.undo.size)
+            assertEquals(1, before.history.redo.size)
+            val beforeStages = exportStages.list()?.toSet().orEmpty()
+
+            FileOutputStream(sourceFile).use { output ->
+                output.write(replacement)
+                output.fd.sync()
+            }
+            assertArrayEquals(replacement, read(source))
+            val refusal = "An imported layer no longer matches its original. Restore the original layer before exporting."
+            for (action in listOf("Export linked Pro file…", "Export Pro package…")) {
+                // Require a newly produced result even though both actions give the same notice.
+                rule.waitUntil(20_000) {
+                    rule.onAllNodesWithText(refusal, substring = false).fetchSemanticsNodes().isEmpty()
+                }
+                option(action)
+                rule.waitUntil(20_000) {
+                    rule.onAllNodes(portableReview or hasText(refusal, substring = false))
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                rule.onNode(portableReview).assertDoesNotExist()
+                rule.onNodeWithText("Choose destination…", substring = false).assertDoesNotExist()
+                rule.onNodeWithText(refusal, substring = false).assertIsDisplayed()
+                rule.runOnIdle {
+                    assertEquals(action, 0, work.packages)
+                    assertEquals(action, 0, work.opens)
+                    assertSame(action, current, work.document.value)
+                    assertEquals(action, before, work.session.value)
+                }
+                assertNull(action, journal.read(ExportWorkspace.PRO))
+                assertEquals(action, beforeStages, exportStages.list()?.toSet().orEmpty())
+                assertArrayEquals(action, replacement, read(source))
+                assertArrayEquals(action, sentinel, read(blockedDestination))
+                assertArrayEquals(action, byteArrayOf(), read(destination))
+            }
+
+            FileOutputStream(sourceFile).use { output ->
+                output.write(original)
+                output.fd.sync()
+            }
+            assertArrayEquals(original, read(source))
+            rule.runOnIdle { work.destination = destination }
+            option("Export Pro package…")
+            waitText("Export Pro project package")
+            rule.onNodeWithTag("pro-project-package-review").assertIsDisplayed()
+            touch("Choose destination…")
+            waitText("Pro project package exported.", substring = true)
+            val archive = read(destination)
+            val signature = "GZPRO-EMBEDDED-1\n".toByteArray(Charsets.US_ASCII)
+            assertTrue(archive.size > signature.size + original.size)
+            assertArrayEquals(signature, archive.copyOf(signature.size))
+            assertArrayEquals(original, archive.copyOfRange(archive.size - original.size, archive.size))
+            assertNull(journal.read(ExportWorkspace.PRO))
+            rule.runOnIdle {
+                assertEquals(1, work.packages)
+                assertSame(current, work.document.value)
+                assertEquals(before, work.session.value)
+                work.import = destination
+            }
+
+            option("Open Pro package…")
+            waitText("Unsaved Pro changes")
+            touch("Discard")
+            waitText("Pro project package opened.")
+            val (opened, session) = rule.runOnIdle {
+                assertEquals(1, work.opens)
+                work.document.value to work.session.value
+            }
+            val copied = Uri.parse(opened.layers.single().uri)
+            val copiedSegments = copied.pathSegments
+            assertEquals(3, copiedSegments.size)
+            assertEquals("pro-package-sources", copiedSegments[0])
+            assertEquals(target.packageName + ".nativework", copied.authority)
+            val copiedBatch = copiedSegments[1]
+            assertEquals(copiedBatch, UUID.fromString(copiedBatch).toString())
+            assertFalse(copiedBatch in priorBatches)
+            ownedPackageBatch = copiedBatch
+            assertNotEquals(source, copied)
+            assertEquals(identity, EmbeddedProSources.proof(target, copied))
+            assertTrue(NativeWorkFiles.regular(File(packageSources, copiedBatch + "/accepted-v1")))
+            assertArrayEquals(original, read(copied))
+            assertPortableSourcePixel(read(copied), Color.RED)
+            assertEquals(current.copy(layers = listOf(current.layers.single().copy(uri = copied.toString()))), opened)
+            assertEquals(reset.copy(layers = listOf(layer.copy(uri = copied.toString()))), session.resetDocument)
+            assertNull(opened.layers.single().originalIdentity)
+            assertEquals(0, session.selectedLayer)
+            assertNull(session.saveTarget.savedRef)
+            assertEquals(listOf(ProHistoryEntry(reset, reset, 0, before.saveTarget)), session.history.undo)
+            assertTrue(session.history.redo.isEmpty())
+            assertArrayEquals(original, read(source))
+            assertArrayEquals(sentinel, read(blockedDestination))
+            assertArrayEquals(archive, read(destination))
+        } catch (error: Throwable) {
+            failure = error
+            throw error
+        } finally {
+            val failedBeforeCleanup = failure != null
+            fun cleanup(action: () -> Unit) {
+                try { action() } catch (error: Throwable) {
+                    val first = failure
+                    if (first == null) failure = error else if (error !== first) first.addSuppressed(error)
+                }
+            }
+            cleanup {
+                if (mounted != null && rule.onAllNodes(portableReview).fetchSemanticsNodes().size == 1) {
+                    rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(portableReview))
+                        .assertIsEnabled().performTouchInput { click(center) }
+                }
+            }
+            cleanup {
+                mounted?.let { work ->
+                    rule.runOnIdle { work.mounted.value = false }
+                    rule.waitForIdle()
+                }
+            }
+            cleanup {
+                journal.read(ExportWorkspace.PRO)?.takeIf {
+                    ownedJournalKey != null && it.nativeOwnerId == ownedJournalKey
+                }?.let { pending ->
+                    val stage = ProOraPreparedExport.decode(pending)?.stage
+                    if (journal.discard(pending)) stage?.let(transfer::discard)
+                }
+            }
+            cleanup { ownedPackageBatch?.let(::deleteBatch) }
+            cleanup { staged.discardUnadopted() }
+            ownedUris.forEach { uri -> cleanup { resolver.delete(uri, null, null) } }
+            if (!failedBeforeCleanup) failure?.let { throw it }
+        }
+    }
+
+    private fun padPngBeforeEnd(bytes: ByteArray, paddingBytes: Int): ByteArray {
+        val headerSize = 12
+        val iendOffset = bytes.size - headerSize
+        assertArrayEquals("IEND".toByteArray(Charsets.US_ASCII),
+            bytes.copyOfRange(iendOffset + 4, iendOffset + 8))
+        val kind = "tEXt".toByteArray(Charsets.US_ASCII)
+        val comment = "Note\u0000".toByteArray(Charsets.US_ASCII) + ByteArray(paddingBytes) { ' '.code.toByte() }
+        val crc = CRC32().apply {
+            update(kind, 0, kind.size)
+            update(comment, 0, comment.size)
+        }
+        val result = ByteArrayOutputStream(bytes.size + headerSize + comment.size)
+        DataOutputStream(result).use { output ->
+            output.write(bytes, 0, iendOffset)
+            output.writeInt(comment.size)
+            output.write(kind)
+            output.write(comment)
+            output.writeInt(crc.value.toInt())
+            output.write(bytes, iendOffset, headerSize)
+        }
+        return result.toByteArray()
+    }
+
+    private fun assertPortableSourcePixel(bytes: ByteArray, color: Int) {
+        val image = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        try {
+            assertEquals(size.width, image.width)
+            assertEquals(size.height, image.height)
+            assertEquals(color, image.getPixel(32, 32))
+        } finally { image.recycle() }
     }
 
     private fun reopenInNewProcess() {
