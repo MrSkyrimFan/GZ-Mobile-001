@@ -1,26 +1,35 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.app.UiAutomation
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Intent
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Movie
+import android.graphics.Point
 import android.graphics.Color
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityOptionsCompat
@@ -87,6 +96,7 @@ import java.io.IOException
 import java.util.Locale
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.Base64
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -425,6 +435,151 @@ class AndroidGifDepartureContractTest {
         assertEquals(0, departures)
         assertArrayEquals(originalBytes[0], bytes(red))
         assertArrayEquals(originalBytes[1], bytes(blue))
+    }
+
+    @Test fun externalVideoPickerEdgeBackKeepsDirtyGifWork() = isolated { context ->
+        val photos = listOf(photo("gz-gesture-red.png", Color.RED), photo("gz-gesture-blue.png", Color.BLUE))
+        val video = videoInputSource("gz-gesture-option.mp4")
+        assertTrue("The video offered to the external picker must have readable frames",
+            VideoGifSource.inspect(context, video).sourceTimesMs.isNotEmpty())
+        val originals = (photos + video).associateWith(::bytes)
+        val original = GifDocument(frames = photos.map(Uri::toString))
+        val name = "GIF picker owner"
+        mount(context.filesDir, original)
+        compressionHeaderReady("Animated GIF frame preview")
+        compressionHeaderOption("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(context, name)?.content == original &&
+                retained.identity?.project?.name == name &&
+                rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+        }
+        val saved = requireNotNull(GifStore.loadNamed(context, name))
+        val key = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
+        val namedFile = File(context.filesDir, "gz_gif_projects/$key.gzgif")
+        val namedBytes = namedFile.readBytes()
+
+        fun clickEditorControl(label: String) {
+            rule.onNodeWithText(label, substring = false).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+        clickEditorControl("Timing")
+        clickEditorControl("Play once")
+        val edited = original.copy(forever = false)
+        rule.waitUntil(15_000) { current == edited }
+        clickEditorControl("Loop forever")
+        rule.waitUntil(15_000) { current == original }
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+            .performTouchInput { click(center) }
+        rule.waitUntil(15_000) { current == edited }
+        val checkpoint = rule.runOnIdle { retained }
+        assertEquals(GifWorkspaceRoute.PHOTOS, checkpoint.route)
+        assertEquals(saved.project, requireNotNull(checkpoint.identity).project)
+        assertEquals(original, checkpoint.identity!!.baseline)
+        assertNotEquals(edited, checkpoint.identity!!.baseline)
+        assertTrue(checkpoint.history.undo.isNotEmpty())
+        assertTrue(checkpoint.history.redo.isNotEmpty())
+
+        val activity = rule.activity
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val editorComponent = activity.componentName
+        val editor = awaitPickerBackFocus(automation, "initial editor") { it.component == editorComponent }
+        val pickerComponents = expectedVideoPickerComponents(activity)
+        val displaySize = pickerBackDisplaySize(activity)
+        val resources = activity.resources
+        val navModeId = resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
+        assertTrue("The framework navigation-mode resource must be readable", navModeId != 0)
+        assertEquals("The guest must be using gestural navigation", 2, resources.getInteger(navModeId))
+        Log.i("GzS04Picker", "NAV_READY mode=2 editor=" + editor.component.flattenToShortString())
+
+        val discard = hasText("Discard", substring = false) and hasAnyAncestor(isDialog())
+        fun assertCustody() {
+            compressionHeaderReady("Animated GIF frame preview")
+            rule.runOnIdle {
+                assertEquals(edited, current)
+                assertCompressionHeaderCheckpoint(checkpoint, retained)
+                assertEquals(0, departures)
+            }
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled()
+            assertEquals(listOf(name), GifStore.names(context))
+            assertEquals(saved, GifStore.loadNamed(context, name))
+            assertArrayEquals(namedBytes, namedFile.readBytes())
+            originals.forEach { (uri, originalBytes) -> assertArrayEquals(originalBytes, bytes(uri)) }
+        }
+
+        fun awaitEditor(phase: String): PickerBackWindow = awaitPickerBackFocus(automation, phase) {
+            it.component == editorComponent && it.userId == editor.userId
+        }
+
+        var openWindow: PickerBackWindow? = null
+        fun openPicker(): PickerBackWindow {
+            awaitEditor("editor before picker launch")
+            compressionHeaderOption("Open video…")
+            rule.onNode(discard).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            return awaitPickerBackFocus(automation, "real video picker (" + pickerComponents.joinToString() + ")") {
+                it.userId == editor.userId && it.component in pickerComponents
+            }.also { openWindow = it }
+        }
+
+        fun dismissPicker(picker: PickerBackWindow) {
+            awaitPickerBackFocus(automation, "verified picker before uncredited cleanup") { it == picker }
+            Log.i("GzS04PickerFocus", "Dismissing the verified picker with uncredited key Back.")
+            pickerBackShell(automation, "input keyevent KEYCODE_BACK")
+            awaitEditor("editor after uncredited picker cleanup")
+            openWindow = null
+        }
+
+        var primaryFailure: Throwable? = null
+        try {
+            assertCustody()
+            for ((edge, marker) in listOf(
+                PickerBackEdge.LEFT to "LEFT_COMMITTED", PickerBackEdge.RIGHT to "RIGHT_COMMITTED"
+            )) {
+                val picker = openPicker()
+                injectPickerBackGesture(automation, displaySize, edge)
+                val returned = awaitEditor("editor after $edge edge commit")
+                openWindow = null
+                Log.i("GzS04Picker", "$marker picker=$picker editor=$returned")
+                assertCustody()
+            }
+
+            val thirdPicker = openPicker()
+            injectPickerBackGesture(automation, displaySize, PickerBackEdge.LEFT, whileHeld = { downTime ->
+                val witness = requirePickerHalfBackRecognition(automation, thirdPicker, downTime)
+                Log.i("GzS04Picker", "HALF_RECOGNIZED picker=$thirdPicker witness=$witness")
+            })
+            val retainedPicker = awaitPickerBackFocus(automation, "same picker after half-gesture reversal") {
+                it == thirdPicker
+            }
+            Log.i("GzS04Picker", "HALF_REVERSED picker=$retainedPicker")
+            dismissPicker(thirdPicker)
+            assertCustody()
+
+            back()
+            rule.onNode(hasText("Save the current photo GIF project before leaving these edits?",
+                substring = false) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+            rule.onAllNodes(discard).assertCountEquals(1)
+            rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+            assertCustody()
+            Log.i("GzS04Picker", "CUSTODY_VERIFIED")
+        } catch (failure: Throwable) {
+            primaryFailure = failure
+            throw failure
+        } finally {
+            openWindow?.let { picker ->
+                try {
+                    if (currentPickerBackFocus(automation) == picker) dismissPicker(picker)
+                } catch (cleanupFailure: Throwable) {
+                    val failure = primaryFailure ?: throw cleanupFailure
+                    failure.addSuppressed(cleanupFailure)
+                }
+            }
+        }
     }
 
     @Test fun emptyGifFrameKeepsOwner() = isolated { context ->
@@ -3491,6 +3646,142 @@ class AndroidGifDepartureContractTest {
         fun deliver(code: Int, uri: Uri?): Boolean = activityResultRegistry.dispatchResult(
             code, if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK, uri?.let { Intent().setData(it) }
         )
+    }
+
+    private data class PickerBackWindow(
+        val windowId: String, val userId: Int, val component: ComponentName
+    )
+
+    private enum class PickerBackEdge { LEFT, RIGHT }
+
+    private fun expectedVideoPickerComponents(activity: ComponentActivity): Set<ComponentName> {
+        val request = ActivityResultContracts.PickVisualMedia().createIntent(
+            activity, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+        )
+        val info = request.resolveActivityInfo(activity.packageManager, PackageManager.MATCH_DEFAULT_ONLY)
+        val components = listOfNotNull(
+            request.component ?: request.resolveActivity(activity.packageManager),
+            info?.let { ComponentName.createRelative(it.packageName, it.name) },
+            info?.let { resolved ->
+                resolved.targetActivity?.let { ComponentName.createRelative(resolved.packageName, it) }
+            }
+        ).toSet()
+        val pickers = components.filter { component ->
+            val name = component.className.lowercase(Locale.ROOT)
+            component != activity.componentName && !name.contains("launcher") &&
+                !name.contains("permissioncontroller") &&
+                (name.contains("photopicker") || name.endsWith(".picker.pickactivity"))
+        }.toSet()
+        check(pickers.isNotEmpty()) {
+            "The real video picker endpoint is not resolved. Action=" + request.action +
+                ", resolved=" + components.joinToString() + ". A generic resolver requires wrapper attestation."
+        }
+        return pickers
+    }
+
+    private fun pickerBackShell(automation: UiAutomation, command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
+
+    private fun currentPickerBackFocus(automation: UiAutomation): PickerBackWindow? {
+        val display = Regex("""^Display:\s+mDisplayId=(\d+)\b""")
+        val focus = Regex("""^mCurrentFocus=Window\{(\S+)\s+u(\d+)\s+([^\s}]+)(?:\s[^}]*)?\}$""")
+        var defaultDisplay = false
+        val windows = mutableListOf<PickerBackWindow>()
+        pickerBackShell(automation, "dumpsys -t 2 window displays").lineSequence().forEach { raw ->
+            val line = raw.trim()
+            val header = display.find(line)
+            if (header != null) {
+                defaultDisplay = header.groupValues[1] == "0"
+            } else if (defaultDisplay) {
+                val match = focus.matchEntire(line)
+                if (match != null) {
+                    val component = ComponentName.unflattenFromString(match.groupValues[3])
+                    val userId = match.groupValues[2].toIntOrNull()
+                    if (component != null && userId != null)
+                        windows += PickerBackWindow(match.groupValues[1], userId, component)
+                }
+            }
+        }
+        return windows.singleOrNull()
+    }
+
+    private fun awaitPickerBackFocus(
+        automation: UiAutomation, phase: String, matches: (PickerBackWindow) -> Boolean
+    ): PickerBackWindow {
+        val deadline = SystemClock.uptimeMillis() + 10_000
+        var previous: PickerBackWindow? = null
+        var current: PickerBackWindow? = null
+        while (SystemClock.uptimeMillis() < deadline) {
+            current = currentPickerBackFocus(automation)
+            if (current != null && matches(current)) {
+                if (current == previous) return current
+                previous = current
+            } else previous = null
+            SystemClock.sleep(120)
+        }
+        throw AssertionError("Timed out awaiting stable $phase focus on display 0. Last window: $current")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pickerBackDisplaySize(activity: ComponentActivity): Point =
+        Point().also { activity.windowManager.defaultDisplay.getRealSize(it) }
+
+    private fun injectPickerBackGesture(
+        automation: UiAutomation, size: Point, edge: PickerBackEdge,
+        whileHeld: ((downTime: Long) -> Unit)? = null
+    ) {
+        require(size.x > 100 && size.y > 100)
+        val start = if (edge == PickerBackEdge.LEFT) 1f else size.x - 2f
+        val direction = if (edge == PickerBackEdge.LEFT) 1f else -1f
+        val travel = size.x * if (whileHeld == null) 0.40f else 0.20f
+        val y = size.y * 0.52f
+        val downTime = SystemClock.uptimeMillis()
+        var lastX = start
+        fun send(action: Int, x: Float) {
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+            try {
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                check(automation.injectInputEvent(event, true)) {
+                    "Could not inject picker gesture action $action on $edge from x=$x"
+                }
+            } finally { event.recycle() }
+        }
+
+        send(MotionEvent.ACTION_DOWN, start)
+        var released = false
+        try {
+            for (step in 1..12) {
+                SystemClock.sleep(18)
+                lastX = start + direction * travel * step / 12
+                send(MotionEvent.ACTION_MOVE, lastX)
+            }
+            if (whileHeld != null) {
+                whileHeld(downTime)
+                for (step in 11 downTo 0) {
+                    SystemClock.sleep(18)
+                    lastX = start + direction * travel * step / 12
+                    send(MotionEvent.ACTION_MOVE, lastX)
+                }
+                SystemClock.sleep(120)
+            }
+            SystemClock.sleep(18)
+            send(MotionEvent.ACTION_UP, lastX)
+            released = true
+        } finally {
+            if (!released) {
+                runCatching { send(MotionEvent.ACTION_CANCEL, lastX) }
+                    .onFailure { Log.w("GzS04PickerFocus", "Failed to release the test pointer after an error.", it) }
+            }
+        }
+    }
+
+    private fun requirePickerHalfBackRecognition(
+        automation: UiAutomation, picker: PickerBackWindow, downTime: Long
+    ): String {
+        assertEquals(picker, currentPickerBackFocus(automation))
+        throw AssertionError("Positive stock SystemUI half-back recognition is not bound for " +
+            "picker=$picker downTime=$downTime. A simulated or absent witness cannot settle this case.")
     }
 
     private fun option(label: String) {
