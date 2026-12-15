@@ -5,7 +5,9 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -410,6 +412,137 @@ class AndroidProInlineDockTest {
         } finally {
             resolver.delete(uri, null, null)
         }
+    }
+
+    @Test fun defaultPopulatedStripEntersLayersWithTabThenActivatesSelect() {
+        val activity = rule.activity
+        rule.runOnIdle { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        rule.waitUntil(5_000) {
+            activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        }
+        val initial = fixture()
+        val history = ProHistory(
+            undo = listOf(ProHistoryEntry(initial.copy(background = ProBackground.BLACK), selectedLayer = 1)),
+            redo = listOf(ProHistoryEntry(initial.copy(background = ProBackground.TRANSPARENT), selectedLayer = 1))
+        )
+        val (document, session) = mount(initial, narrow = true, startingSession = ProWorkspaceSession(
+            documentEstablished = true, selectedLayer = 1, entryDocument = initial, resetDocument = initial,
+            history = history
+        ))
+        val stripTag = "pro-tool-strip"
+        val layersTag = "pro-tool-layers"
+        val selectTag = "pro-tool-select"
+        val strip = rule.onNodeWithTag(stripTag)
+        val layers = rule.onNodeWithTag(layersTag)
+        val select = rule.onNodeWithTag(selectTag)
+        val tabs = hasAnyAncestor(hasTestTag(stripTag)) and
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        val focusedTabs = tabs and isFocused()
+        val savedSelections = rule.onNode(
+            hasTestTag("pro-saved-selections") and hasAnyAncestor(hasTestTag("pro-active-deck"))
+        )
+        val minimum = 48 * activity.resources.displayMetrics.density
+
+        fun fullyReachable(tag: String): Boolean {
+            val viewport = rule.onAllNodesWithTag(stripTag).fetchSemanticsNodes().singleOrNull() ?: return false
+            val tab = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull() ?: return false
+            val bounds = tab.boundsInRoot.intersect(tab.touchBoundsInRoot).intersect(viewport.boundsInRoot)
+            return bounds.width + 1 >= maxOf(minimum, tab.size.width.toFloat()) &&
+                bounds.height + 1 >= maxOf(minimum, tab.size.height.toFloat())
+        }
+        rule.waitUntil("focused Pro window and fully reachable default Layers", 5_000) {
+            rule.runOnUiThread { activity.hasWindowFocus() } && fullyReachable(layersTag)
+        }
+        strip.assertIsDisplayed()
+        assertEquals(LayoutDirection.Ltr, strip.fetchSemanticsNode().layoutInfo.layoutDirection)
+        layers.assertIsSelected().assertIsEnabled()
+        savedSelections.assertDoesNotExist()
+
+        val (baselineDocument, baseline) = rule.runOnIdle { document.value to session.value }
+        assertEquals(initial, baselineDocument)
+        assertEquals(1, baseline.selectedLayer)
+        assertEquals(history, baseline.history)
+        fun assertCustody() = rule.runOnIdle {
+            assertEquals(baselineDocument, document.value)
+            assertEquals(baseline.selectedLayer, session.value.selectedLayer)
+            assertEquals(baseline.ownerId, session.value.ownerId)
+            assertEquals(baseline.saveTarget, session.value.saveTarget)
+            assertEquals(baseline.contentRevision, session.value.contentRevision)
+            assertEquals(baseline.sourceRevision, session.value.sourceRevision)
+            assertEquals(baseline.history, session.value.history)
+        }
+        fun assertOneSelectionAndDeck() {
+            rule.onAllNodes(tabs and isSelected()).assertCountEquals(1)
+            rule.onAllNodesWithTag("pro-active-deck").assertCountEquals(1)
+            rule.onAllNodes(isDialog()).assertCountEquals(0)
+            assertCustody()
+        }
+        fun inTouchMode(): Boolean = rule.runOnUiThread { activity.window.decorView.isInTouchMode }
+        fun observeFocus(): String {
+            val focus = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { node ->
+                val label = node.config.getOrNull(SemanticsProperties.TestTag)
+                    ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+                    ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
+                    ?: "unlabeled"
+                "${node.id} $label"
+            }
+            return "touchMode=${inTouchMode()}, focus=[$focus]"
+        }
+
+        assertOneSelectionAndDeck()
+        val initialFocus = observeFocus()
+        assertTrue(
+            "The guest focused a strip tab on mount before any Tab input. $initialFocus",
+            rule.onAllNodes(focusedTabs).fetchSemanticsNodes().isEmpty()
+        )
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val trace = ArrayDeque<String>()
+        val deadline = SystemClock.uptimeMillis() + 8_000
+        var presses = 0
+        while (rule.onAllNodes(focusedTabs).fetchSemanticsNodes().isEmpty() &&
+            SystemClock.uptimeMillis() < deadline
+        ) {
+            assertTrue("Pro lost window focus during Tab traversal. Started $initialFocus, recent $trace",
+                rule.runOnUiThread { activity.hasWindowFocus() })
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+            rule.waitForIdle()
+            presses++
+            if (trace.size == 16) trace.removeFirst()
+            trace.addLast("$presses ${observeFocus()}")
+            layers.assertIsSelected()
+            assertOneSelectionAndDeck()
+        }
+        assertEquals(
+            "Native Tab never entered exactly one strip tab. Started $initialFocus, recent $trace",
+            1, rule.onAllNodes(focusedTabs).fetchSemanticsNodes().size
+        )
+        assertFalse("The strip still reports touch mode after native Tab. Recent $trace", inTouchMode())
+        assertTrue(rule.runOnUiThread { activity.hasWindowFocus() })
+        assertTrue("The first strip focus must land on the fully reachable Layers tab", fullyReachable(layersTag))
+        assertTrue(
+            "Expected first native strip entry on Layers. Started $initialFocus, recent $trace",
+            rule.onAllNodes(focusedTabs and hasTestTag(layersTag)).fetchSemanticsNodes().size == 1
+        )
+        layers.assertIsFocused().assertIsSelected()
+        assertOneSelectionAndDeck()
+        Log.i("GzProTabEntry", "Entered Layers after $presses native Tab presses. Started $initialFocus, recent $trace")
+
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        rule.waitUntil("next native Tab focuses fully reachable Select", 5_000) {
+            fullyReachable(selectTag) &&
+                rule.onAllNodes(focusedTabs and hasTestTag(selectTag)).fetchSemanticsNodes().size == 1
+        }
+        rule.onAllNodes(focusedTabs).assertCountEquals(1)
+        select.assertIsFocused().assertIsNotSelected()
+        layers.assertIsSelected()
+        savedSelections.assertDoesNotExist()
+        assertOneSelectionAndDeck()
+
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        select.assertIsFocused().assertIsSelected()
+        layers.assertIsNotSelected()
+        savedSelections.assertIsDisplayed().assertIsEnabled().assertTextEquals("Saved selections")
+        assertOneSelectionAndDeck()
     }
 
     @Test fun compactPopulatedStripReachesAndReturnsFromSubjectWithKeyboard() {
