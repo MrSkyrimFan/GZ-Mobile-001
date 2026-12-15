@@ -514,14 +514,23 @@ class AndroidGifDepartureContractTest {
             it.component == editorComponent && it.userId == editor.userId
         }
 
+        fun isExpectedPicker(window: PickerBackWindow): Boolean =
+            window.userId == editor.userId && window.component in pickerComponents
+
         var openWindow: PickerBackWindow? = null
+        var awaitingPickerBinding = false
         fun openPicker(): PickerBackWindow {
             awaitEditor("editor before picker launch")
             compressionHeaderOption("Open video…")
-            rule.onNode(discard).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-            return awaitPickerBackFocus(automation, "real video picker (" + pickerComponents.joinToString() + ")") {
-                it.userId == editor.userId && it.component in pickerComponents
-            }.also { openWindow = it }
+            val confirm = rule.onNode(discard).assertIsDisplayed().assertIsEnabled()
+            awaitingPickerBinding = true
+            confirm.performTouchInput { click(center) }
+            return awaitPickerBackFocus(
+                automation, "real video picker (" + pickerComponents.joinToString() + ")", ::isExpectedPicker
+            ).also {
+                openWindow = it
+                awaitingPickerBinding = false
+            }
         }
 
         fun dismissPicker(picker: PickerBackWindow) {
@@ -530,6 +539,7 @@ class AndroidGifDepartureContractTest {
             pickerBackShell(automation, "input keyevent KEYCODE_BACK")
             awaitEditor("editor after uncredited picker cleanup")
             openWindow = null
+            awaitingPickerBinding = false
         }
 
         var primaryFailure: Throwable? = null
@@ -571,12 +581,14 @@ class AndroidGifDepartureContractTest {
             primaryFailure = failure
             throw failure
         } finally {
-            openWindow?.let { picker ->
+            if (openWindow != null || awaitingPickerBinding) {
                 try {
-                    if (currentPickerBackFocus(automation) == picker) dismissPicker(picker)
+                    val focused = currentPickerBackFocus(automation)
+                    val picker = openWindow ?: focused?.takeIf { awaitingPickerBinding && isExpectedPicker(it) }
+                    if (picker != null && focused == picker) dismissPicker(picker)
                 } catch (cleanupFailure: Throwable) {
                     val failure = primaryFailure ?: throw cleanupFailure
-                    failure.addSuppressed(cleanupFailure)
+                    if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
                 }
             }
         }
@@ -3748,9 +3760,8 @@ class AndroidGifDepartureContractTest {
             } finally { event.recycle() }
         }
 
-        send(MotionEvent.ACTION_DOWN, start)
-        var released = false
         try {
+            send(MotionEvent.ACTION_DOWN, start)
             for (step in 1..12) {
                 SystemClock.sleep(18)
                 lastX = start + direction * travel * step / 12
@@ -3767,12 +3778,13 @@ class AndroidGifDepartureContractTest {
             }
             SystemClock.sleep(18)
             send(MotionEvent.ACTION_UP, lastX)
-            released = true
-        } finally {
-            if (!released) {
-                runCatching { send(MotionEvent.ACTION_CANCEL, lastX) }
-                    .onFailure { Log.w("GzS04PickerFocus", "Failed to release the test pointer after an error.", it) }
+        } catch (failure: Throwable) {
+            try {
+                send(MotionEvent.ACTION_CANCEL, lastX)
+            } catch (cleanupFailure: Throwable) {
+                if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
             }
+            throw failure
         }
     }
 
