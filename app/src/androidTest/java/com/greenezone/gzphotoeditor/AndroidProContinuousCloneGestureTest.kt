@@ -1996,8 +1996,10 @@ class AndroidProContinuousCloneGestureTest {
                 waitForEditableCanvas()
             }
 
-            fun tag(id: String) = rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
-                .performTouchInput { click(center) }
+            fun reachableTag(id: String) = rule.onNodeWithTag(id).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled()
+
+            fun tag(id: String) = reachableTag(id).performTouchInput { click(center) }
 
             fun assertOwned(document: ProDocument, expectedLower: ProLayer = lower) {
                 assertEquals(listOf(targetId, lowerId, upperId), document.layers.map { it.layerId })
@@ -2111,13 +2113,18 @@ class AndroidProContinuousCloneGestureTest {
 
             setClipping("Clip to layer below", clipped)
             openTargetClone()
-            rule.onNodeWithTag("pro-clone-sample-visible").assertIsDisplayed().assertIsEnabled()
+            reachableTag("pro-clone-sample-visible")
             val hiddenDocument = clipped.copy(layers = listOf(target, lower.copy(visible = false), upper))
             val hidden = setBaseVisible(visible = false, expected = hiddenDocument)
             openTargetClone()
+            reachableTag("pro-clone-donor-fixed")
+                .assert(hasAnyAncestor(hasTestTag("pro-active-deck")))
+                .assertTextEquals("Fixed donor")
+            val refused = snapshot(work)
+            assertEquals(hidden.document, refused.document)
+            assertEquals(targetId, refused.document.layers[refused.session.selectedLayer].layerId)
+            assertEquals(hidden.session.history, refused.session.history)
             rule.onAllNodes(hasTestTag("pro-clone-sample-visible") and isEnabled()).assertCountEquals(0)
-            assertEquals(hidden.document, snapshot(work).document)
-            assertEquals(hidden.session.history, snapshot(work).session.history)
             setBaseVisible(visible = true, expected = clipped)
 
             val (repaired, frozen, repairedPng) = capture(clipped, clippedDonor = true, chooseFormat = false)
