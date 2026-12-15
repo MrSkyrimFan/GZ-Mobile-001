@@ -378,7 +378,8 @@ class ProCloneRefreshUiTest {
         waitFor("selected Clone " + first.id + " committed with one history entry") {
             val operation = work.document.value.layers[index].authoredClone?.recipe?.operations?.firstOrNull()
             operation != null && operation.id == first.id && operation.donor.ref.sha256 != first.donor.ref.sha256 &&
-                work.session.value.history.undo.size == before.session.history.undo.size + 1
+                work.session.value.history.undo.size == before.session.history.undo.size + 1 &&
+                work.session.value.isCheckpointReadyFor(work.document.value)
         }
         return snapshot(work).also {
             assertEquals(before.session.history.undo, it.session.history.undo.dropLast(1))
@@ -466,7 +467,9 @@ class ProCloneRefreshUiTest {
         val expectedRedoEntry = historyEntry(after)
         val expectedUndoHistory = ProHistory(before.session.history.undo, listOf(expectedRedoEntry))
         history("Undo")
-        waitFor("Undo restored the previous document") { work.document.value == before.document }
+        waitFor("Undo restored the previous document with its complete session") {
+            work.document.value == before.document && work.session.value.isCheckpointReadyFor(work.document.value)
+        }
         val undone = snapshot(work)
         assertEquals(before.session.history.undo, undone.session.history.undo)
         assertEquals(expectedRedoEntry, undone.session.history.redo.single())
@@ -478,7 +481,9 @@ class ProCloneRefreshUiTest {
             settledContext = null, settledContextDocument = null), undone.checkedSession())
         assertArrayEquals(beforePixels, exportPng(work, owned, chooseFormat = false))
         history("Redo")
-        waitFor("Redo restored the revised document") { work.document.value == after.document }
+        waitFor("Redo restored the revised document with its complete session") {
+            work.document.value == after.document && work.session.value.isCheckpointReadyFor(work.document.value)
+        }
         val redone = snapshot(work)
         val expectedRedoHistory = ProHistory(undo = before.session.history.undo + historyEntry(before))
         assertEquals(expectedRedoHistory, redone.session.history)

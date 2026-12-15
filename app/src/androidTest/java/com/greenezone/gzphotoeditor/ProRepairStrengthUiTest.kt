@@ -335,7 +335,8 @@ class ProRepairStrengthUiTest {
             val layer = work.document.value.layers.firstOrNull()
             val record = if (healing) layer?.authoredHeal else layer?.authoredClone
             record?.recipe?.operations?.getOrNull(operation)?.stroke?.strength == strength &&
-                work.session.value.history.undo.size == before.session.history.undo.size + 1
+                work.session.value.history.undo.size == before.session.history.undo.size + 1 &&
+                work.session.value.isCheckpointReadyFor(work.document.value)
         }
         return snapshot(work).also { after ->
             assertEquals(before.session.history.undo, after.session.history.undo.dropLast(1))
@@ -398,7 +399,9 @@ class ProRepairStrengthUiTest {
         afterPixels: IntArray, owned: MutableList<Uri>
     ) {
         history("Undo")
-        waitFor("Undo restored the previous document") { work.document.value == before.document }
+        waitFor("Undo restored the previous document with its complete session") {
+            work.document.value == before.document && work.session.value.isCheckpointReadyFor(work.document.value)
+        }
         val undone = snapshot(work)
         assertEquals(before.session.history.undo, undone.session.history.undo)
         assertEquals(after.document, undone.session.history.redo.single().document)
@@ -406,7 +409,9 @@ class ProRepairStrengthUiTest {
             contentRevision = after.session.contentRevision + 1L), undone.checkedSession())
         assertArrayEquals(beforePixels, exportPng(work, owned, chooseFormat = false))
         history("Redo")
-        waitFor("Redo restored the adjusted document") { work.document.value == after.document }
+        waitFor("Redo restored the adjusted document with its complete session") {
+            work.document.value == after.document && work.session.value.isCheckpointReadyFor(work.document.value)
+        }
         val redone = snapshot(work)
         assertEquals(after.session.history, redone.session.history)
         assertEquals(after.session.copy(checkpointBinding = null, contentRevision = after.session.contentRevision + 2L), redone.checkedSession())
