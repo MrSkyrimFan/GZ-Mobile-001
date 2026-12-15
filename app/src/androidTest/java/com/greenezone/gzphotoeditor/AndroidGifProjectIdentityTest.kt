@@ -438,8 +438,24 @@ class AndroidGifProjectIdentityTest {
         assertWorkingAndUnrelatedRecords()
 
         requestDelete()
+        // A whitespace-only change preserves the malformed structure while changing the raw digest.
+        val changedMalformedBytes = malformedBytes + "\n".toByteArray(Charsets.UTF_8)
+        assertFalse(JSONObject(changedMalformedBytes.toString(Charsets.UTF_8)).has("frames"))
+        val changedDigest = NamedProjectIdentity.version(changedMalformedBytes)
+        assertNotEquals(NamedProjectIdentity.version(malformedBytes), changedDigest)
+        controlled.writeBytes(changedMalformedBytes)
+        requireDialog("Delete GIF project?")
+        clickDialogAction("Delete")
+        requireShelf(hasControlledRow = true)
+        rule.onNode(dialogText("Could not delete this GIF project.")).assertIsDisplayed()
+        assertArrayEquals(changedMalformedBytes, controlled.readBytes())
+        assertNull(GifStore.loadNamed(storage, brokenName))
+        assertEquals(fullShelf, GifStore.names(storage).toSet())
+        assertWorkingAndUnrelatedRecords()
+
+        requestDelete()
         // Replace binds the still-present, malformed bytes by their exact digest and existing UUID.
-        val stale = acknowledged.copy(version = NamedProjectIdentity.version(malformedBytes))
+        val stale = acknowledged.copy(version = changedDigest)
         val replacement = recipe.copy(delayMs = 790)
         val replaced = GifStore.saveNamed(storage, ProjectSaveIntent.Replace(stale), replacement)
         assertTrue("The same named record must be replaced while confirmation is open", replaced is ProjectSaveResult.Saved)
@@ -472,7 +488,11 @@ class AndroidGifProjectIdentityTest {
         clickDialogAction("Close")
         rule.onAllNodes(isDialog()).assertCountEquals(0)
         waitPhotoColor(Color.RED)
-        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == protected.getValue(editingName) }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == working }
+        assertWorkingAndUnrelatedRecords()
 
         submitNewName()
         rule.waitUntil(15_000) {
