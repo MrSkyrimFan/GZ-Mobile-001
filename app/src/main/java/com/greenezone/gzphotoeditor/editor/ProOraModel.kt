@@ -48,7 +48,12 @@ internal sealed interface ProOraNode {
 
 internal data class ProOraAttribute(val namespace: String, val name: String, val value: String)
 
-internal data class ProOraRecordNote(val recordId: String?, val recordName: String, val detail: String)
+internal data class ProOraRecordNote(
+    val recordId: String?,
+    val recordName: String,
+    val detail: String,
+    val requiresImportConfirmation: Boolean = false
+)
 
 internal class ProOraRejected(message: String, val recordId: String? = null) : IOException(message)
 

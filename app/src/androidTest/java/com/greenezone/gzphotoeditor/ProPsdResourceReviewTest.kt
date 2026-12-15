@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
@@ -113,6 +115,7 @@ class ProPsdResourceReviewTest {
         val generation = mutableIntStateOf(0)
         val live = mutableStateOf(ProDocument())
         val session = mutableStateOf(ProWorkspaceSession())
+        val publications = mutableListOf<ProDocument>()
         val journal = PendingExportJournal(context.filesDir)
         var composed = false
         try {
@@ -160,7 +163,10 @@ class ProPsdResourceReviewTest {
                     CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
                         MaterialTheme {
                             ProWorkspaceScreenContent(
-                                document = live.value, onDocument = { live.value = it },
+                                document = live.value, onDocument = {
+                                    publications += it
+                                    live.value = it
+                                },
                                 onBack = {}, onSwitch = {},
                                 session = session.value, onSession = { session.value = it }
                             )
@@ -174,12 +180,14 @@ class ProPsdResourceReviewTest {
             assertEquals(seededHistory, protected.history)
             assertEquals(1, protected.selectedLayer)
             fun assertOriginals() {
-                assertEquals(prior, ProStore.loadNamed(context, priorName))
+                val retained = requireNotNull(ProStore.loadNamed(context, priorName))
+                // The named reference's version hashes the complete saved payload.
+                assertEquals("Prior named identity and exact stored bytes", prior.project, retained.project)
+                assertEquals(prior.content, retained.content)
                 originals.forEach { (uri, bytes) -> assertArrayEquals(bytes, read(uri)) }
                 assertArrayEquals(goodBytes, read(source))
                 assertArrayEquals(badBytes, read(invalid))
             }
-            // Import details is an after-adoption Done-only surface. Cancel is the real picker result.
             for ((index, input) in listOf<Uri?>(null, invalid).withIndex()) {
                 rule.runOnIdle { picker.input = input }
                 option("Import PSD…")
@@ -199,34 +207,95 @@ class ProPsdResourceReviewTest {
                 assertOriginals()
             }
 
-            rule.runOnIdle { picker.input = source }
-            option("Import PSD…")
-            waitText("Unsaved Pro changes")
-            tapText("Discard")
-            waitText("PSD import details")
-            val imported = rule.runOnIdle { live.value }
+            val initialPublicationCount = rule.runOnIdle { publications.size }
+            val reviewTitle = hasText("Review PSD import", substring = false) and hasAnyAncestor(isDialog())
+            val openAsLayers = hasText("Open as layers", substring = false) and hasClickAction() and
+                hasAnyAncestor(isDialog())
+            val firstRow = label(entries[0].id) + " — " + LOSS
+            val secondRow = label(entries[1].id) + " — " + LOSS
+            val firstLoss = hasText(firstRow, substring = false) and hasAnyAncestor(isDialog())
+            val secondLoss = hasText(secondRow, substring = false) and hasAnyAncestor(isDialog())
+
+            fun assertPriorWork(phase: String, expectedImports: Int) {
+                rule.runOnIdle {
+                    assertEquals("$phase: selected PSD", source, picker.input)
+                    assertEquals("$phase: import launches", expectedImports, picker.imports)
+                    assertEquals("$phase: destination launches", 0, picker.destinations)
+                    assertEquals("$phase: no document publication", initialPublicationCount, publications.size)
+                    assertEquals("$phase: dirty document", dirty, live.value)
+                    assertEquals("$phase: Undo before adoption", seededHistory.undo, session.value.history.undo)
+                    assertEquals("$phase: Redo before adoption", seededHistory.redo, session.value.history.redo)
+                    assertEquals("$phase: settled owner, selection, Reset and revisions", protected, session.value)
+                }
+                assertNull(journal.read(ExportWorkspace.PRO))
+                assertArrayEquals(initialOutput, read(output))
+                assertOriginals()
+            }
+
+            fun openReview(expectedImports: Int) {
+                rule.runOnIdle { picker.input = source }
+                option("Import PSD…")
+                waitText("Unsaved Pro changes")
+                tapText("Discard")
+                lastAction = "wait for pre-adoption PSD loss review after import $expectedImports"
+                await("one visible PSD review and an enabled Open as layers action") {
+                    rule.onAllNodes(reviewTitle).fetchSemanticsNodes().size == 1 &&
+                        rule.onAllNodes(openAsLayers and isEnabled()).fetchSemanticsNodes().size == 1
+                }
+                rule.onNode(reviewTitle).assertIsDisplayed()
+                rule.onNode(firstLoss).performScrollTo().assertIsDisplayed()
+                val visibleOrder = rule.onAllNodes(firstLoss or secondLoss).fetchSemanticsNodes()
+                    .map { it.config[SemanticsProperties.Text].single().text }
+                assertEquals(listOf(firstRow, secondRow), visibleOrder)
+                rule.onNode(secondLoss).performScrollTo().assertIsDisplayed()
+                rule.onNodeWithText("The additional document resources remain with the source PSD.", substring = true)
+                    .assertDoesNotExist()
+                rule.onNode(openAsLayers).assertIsDisplayed().assertIsEnabled()
+                assertPriorWork("Loss review $expectedImports", expectedImports)
+            }
+
+            openReview(expectedImports = 3)
+            lastAction = "system Back dismisses PSD import review"
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            await("Back closes the PSD loss review") {
+                rule.onAllNodes(reviewTitle).fetchSemanticsNodes().isEmpty()
+            }
+            awaitWorkspace()
+            assertPriorWork("After Back from loss review", expectedImports = 3)
+
+            openReview(expectedImports = 4)
+            lastAction = "tap Open as layers in the fresh PSD import review"
+            rule.onNode(openAsLayers).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            await("explicit PSD adoption publishes one new owner and revision") {
+                live.value.layers.map { it.layerId } == listOf(RED_ID, BLUE_ID) &&
+                    session.value.saveTarget.workId != protected.saveTarget.workId
+            }
+            rule.onNode(reviewTitle).assertDoesNotExist()
+            awaitWorkspace()
+            val (imported, importedSession) = rule.runOnIdle {
+                assertEquals(listOf(live.value), publications.drop(initialPublicationCount))
+                live.value to session.value
+            }
             assertEquals(listOf(RED_ID, BLUE_ID), imported.layers.map { it.layerId })
             assertEquals(listOf(RED, BLUE), imported.layers.map { it.name })
             assertEquals(canvas, imported.canvasSize)
-            assertEquals(0, rule.runOnIdle { session.value.selectedLayer })
-            assertEquals(3, picker.imports)
+            assertEquals(0, importedSession.selectedLayer)
+            assertEquals(imported, importedSession.resetDocument)
+            assertEquals(protected.nextWorkId, importedSession.saveTarget.workId)
+            assertEquals(protected.nextWorkId + 1, importedSession.nextWorkId)
+            assertNull(importedSession.saveTarget.savedRef)
+            assertEquals(protected.contentRevision + 1, importedSession.contentRevision)
+            assertEquals(protected.sourceRevision + 1, importedSession.sourceRevision)
+            assertEquals(listOf(ProHistoryEntry(base, resetDocument = base, selectedLayer = 1, saveTarget = target)),
+                importedSession.history.undo)
+            assertTrue(importedSession.history.redo.isEmpty())
+            assertEquals(4, picker.imports)
             val sources = imported.layers.map { Uri.parse(it.uri) }
             for (uri in sources) {
                 assertTrue(ProOraSourceStore.requireSource(context, uri))
                 adoptedFolders += uri.pathSegments[1]
             }
             assertEquals(1, adoptedFolders.size)
-            val firstRow = label(entries[0].id) + " — " + LOSS
-            val secondRow = label(entries[1].id) + " — " + LOSS
-            rule.onNodeWithText(firstRow, substring = false).performScrollTo().assertIsDisplayed()
-            val visibleOrder = rule.onAllNodes(hasText(firstRow, substring = false) or hasText(secondRow, substring = false))
-                .fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].single().text }
-            assertEquals(listOf(firstRow, secondRow), visibleOrder)
-            rule.onNodeWithText(secondRow, substring = false).performScrollTo().assertIsDisplayed()
-            rule.onNodeWithText("The additional document resources remain with the source PSD.", substring = true)
-                .assertDoesNotExist()
-            tapText("Done")
-            awaitWorkspace()
             val frozen = sources.associateWith(::read)
             for ((index, uri) in sources.withIndex()) {
                 val bitmap = requireNotNull(BitmapFactory.decodeByteArray(frozen.getValue(uri), 0, frozen.getValue(uri).size))
@@ -275,6 +344,7 @@ class ProPsdResourceReviewTest {
             assertEquals(savedName, saved.project.name)
             assertEquals(saved.project, rule.runOnIdle { session.value.saveTarget.savedRef })
             assertEquals(edited, saved.content.document)
+            assertEquals(imported, saved.content.resetDocument)
 
             val previousOwner = rule.runOnIdle { session.value.ownerId }
             lastAction = "retire live import state and create fresh keyed composition"
@@ -295,6 +365,7 @@ class ProPsdResourceReviewTest {
             assertNotEquals(previousOwner, rule.runOnIdle { session.value.ownerId })
             assertEquals(0, rule.runOnIdle { session.value.selectedLayer })
             val beforeOutput = rule.runOnIdle { session.value }
+            assertEquals(imported, beforeOutput.resetDocument)
 
             option("Export PSD…")
             waitText("Export PSD")
