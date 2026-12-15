@@ -66,6 +66,7 @@ import com.greenezone.gzphotoeditor.ui.ProSection
 import com.greenezone.gzphotoeditor.ui.ProViewport
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.isCheckpointReadyFor
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
@@ -94,7 +95,12 @@ class ProCloneRefreshUiTest {
         var outputPickers = 0
     }
 
-    private data class Snapshot(val document: ProDocument, val session: ProWorkspaceSession)
+    private data class Snapshot(val document: ProDocument, val session: ProWorkspaceSession) {
+        fun checkedSession(): ProWorkspaceSession {
+            assertTrue("The mounted session must own this exact revision", session.isCheckpointReadyFor(document))
+            return session.copy(checkpointBinding = null)
+        }
+    }
     private data class Custody(
         val live: Snapshot, val named: NamedProject<ProStore.SavedProject>, val wire: ByteArray
     )
@@ -372,7 +378,8 @@ class ProCloneRefreshUiTest {
         waitFor("selected Clone " + first.id + " committed with one history entry") {
             val operation = work.document.value.layers[index].authoredClone?.recipe?.operations?.firstOrNull()
             operation != null && operation.id == first.id && operation.donor.ref.sha256 != first.donor.ref.sha256 &&
-                work.session.value.history.undo.size == before.session.history.undo.size + 1
+                work.session.value.history.undo.size == before.session.history.undo.size + 1 &&
+                work.session.value.isCheckpointReadyFor(work.document.value)
         }
         return snapshot(work).also {
             assertEquals(before.session.history.undo, it.session.history.undo.dropLast(1))
@@ -383,9 +390,9 @@ class ProCloneRefreshUiTest {
             // invalid after this document revision, so its document pair must also clear.
             assertNull(it.session.settledContext)
             assertNull(it.session.settledContextDocument)
-            assertEquals(before.session.copy(history = expectedHistory,
+            assertEquals(before.session.copy(checkpointBinding = null, history = expectedHistory,
                 contentRevision = before.session.contentRevision + 1L,
-                settledContext = null, settledContextDocument = null), it.session)
+                settledContext = null, settledContextDocument = null), it.checkedSession())
             assertEquals(before.session.contentRevision, clones(it.document, index).recipe.operations.first().donor.ref.contentRevision)
         }
     }
@@ -460,26 +467,30 @@ class ProCloneRefreshUiTest {
         val expectedRedoEntry = historyEntry(after)
         val expectedUndoHistory = ProHistory(before.session.history.undo, listOf(expectedRedoEntry))
         history("Undo")
-        waitFor("Undo restored the previous document") { work.document.value == before.document }
+        waitFor("Undo restored the previous document with its complete session") {
+            work.document.value == before.document && work.session.value.isCheckpointReadyFor(work.document.value)
+        }
         val undone = snapshot(work)
         assertEquals(before.session.history.undo, undone.session.history.undo)
         assertEquals(expectedRedoEntry, undone.session.history.redo.single())
         assertEquals(expectedUndoHistory, undone.session.history)
         assertNull(undone.session.settledContext)
         assertNull(undone.session.settledContextDocument)
-        assertEquals(before.session.copy(history = expectedUndoHistory,
+        assertEquals(before.session.copy(checkpointBinding = null, history = expectedUndoHistory,
             contentRevision = after.session.contentRevision + 1L,
-            settledContext = null, settledContextDocument = null), undone.session)
+            settledContext = null, settledContextDocument = null), undone.checkedSession())
         assertArrayEquals(beforePixels, exportPng(work, owned, chooseFormat = false))
         history("Redo")
-        waitFor("Redo restored the revised document") { work.document.value == after.document }
+        waitFor("Redo restored the revised document with its complete session") {
+            work.document.value == after.document && work.session.value.isCheckpointReadyFor(work.document.value)
+        }
         val redone = snapshot(work)
         val expectedRedoHistory = ProHistory(undo = before.session.history.undo + historyEntry(before))
         assertEquals(expectedRedoHistory, redone.session.history)
         assertEquals(after.session.history, redone.session.history)
         assertNull(redone.session.settledContext)
         assertNull(redone.session.settledContextDocument)
-        assertEquals(after.session.copy(contentRevision = after.session.contentRevision + 2L), redone.session)
+        assertEquals(after.session.copy(checkpointBinding = null, contentRevision = after.session.contentRevision + 2L), redone.checkedSession())
         assertArrayEquals(afterPixels, exportPng(work, owned, chooseFormat = false))
     }
 
