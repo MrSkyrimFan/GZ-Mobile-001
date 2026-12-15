@@ -27,21 +27,36 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.Density
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
+import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
+import com.greenezone.gzphotoeditor.editor.GifCaptionTone
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.GifTimedCaption
+import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
+import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.util.Base64
 import java.util.UUID
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -62,6 +77,233 @@ class GifLegacyTimingTest {
     @Test fun legacyOffGridPreviewMatchesOutput() = verifyLegacyTiming(105)
 
     @Test fun onGridPreviewKeepsExactTiming() = verifyLegacyTiming(110)
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun timedPhotoCaptionKeepsOverLimitDraftEditableAndReopensExactCue() {
+        val folder = Files.createTempDirectory(target.cacheDir.toPath(), "gif-timed-caption-").toFile()
+        val storage = object : ContextWrapper(rule.activity) { override fun getFilesDir(): File = folder }
+        val mounted = mutableStateOf(true)
+        val generation = mutableIntStateOf(0)
+        val picker = ExportPicker()
+        var bodyFailure: Throwable? = null
+        try {
+            val originals = listOf(Color.RED, Color.BLUE).mapIndexed { index, color ->
+                val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+                val encoded = try {
+                    bitmap.eraseColor(color)
+                    ByteArrayOutputStream().also { stream ->
+                        assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                    }.toByteArray()
+                } finally { bitmap.recycle() }
+                publish("timed-caption-$index.png", "image/png", encoded) to encoded
+            }
+            val cue = GifTimedCaption(
+                id = UUID.randomUUID().toString(), text = "Starting cue", start = 10L, end = 90L,
+                appearanceKeys = GifCaptionAppearanceKeys(listOf(
+                    GifCaptionAppearanceKey(20L, GifCaptionPlacement.TOP, GifCaptionTone.CYAN)
+                ))
+            )
+            val original = GifDocument(
+                frames = originals.map { it.first.toString() }, delayMs = 600, size = GifSize.SMALL,
+                forever = false, timedCaptions = GifTimedCaptions(listOf(cue))
+            )
+            val name = "Timed text owner"
+            assertTrue(GifStore.save(storage, name, original))
+            val baseline = requireNotNull(GifStore.loadNamed(storage, name))
+            assertEquals(original, baseline.content)
+            val projectKey = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
+            val namedFile = File(storage.filesDir, "gz_gif_projects/$projectKey.gzgif")
+            current = GifDocument()
+            retained = GifWorkspaceSession()
+
+            rule.setContent {
+                if (mounted.value) key(generation.intValue) {
+                    var document by remember { mutableStateOf(GifDocument()) }
+                    var session by remember { mutableStateOf(GifWorkspaceSession()) }
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(
+                        LocalContext provides storage,
+                        LocalDensity provides Density(density.density, fontScale = 2f),
+                        LocalActivityResultRegistryOwner provides picker
+                    ) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            GifMakerScreenContent(document, { document = it; current = it }, {}, {},
+                                session, { session = it; retained = it })
+                        }
+                    }
+                }
+            }
+            openNamed(name, original)
+            awaitPreview(Color.RED)
+            assertEquals(baseline.project, retained.identity?.project)
+
+            val dialog = hasAnyAncestor(isDialog())
+            val input = rule.onNode(hasTestTag("gif-timed-caption-text") and dialog)
+            val apply = rule.onNode(hasTestTag("gif-timed-caption-apply") and dialog)
+            val cancel = rule.onNode(hasText("Cancel", substring = false) and hasClickAction() and dialog)
+
+            fun editCue() {
+                selectTool("Captions")
+                rule.onNodeWithTag("gif-edit-timed-overlay-${cue.id}")
+                    .performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                input.assertIsDisplayed()
+            }
+
+            fun expectDraft(expected: String) {
+                assertEquals("The field must retain the entire draft", expected,
+                    input.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            }
+
+            fun expectBlocked(expected: String, guidance: String) {
+                expectDraft(expected)
+                apply.assertIsNotEnabled()
+                val message = rule.onNode(hasText(guidance, substring = false) and dialog)
+                message.performScrollTo().assertIsDisplayed()
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            }
+
+            fun expectOverLimit(expected: String) {
+                expectBlocked(expected, "Shorten the caption to apply.")
+                rule.onNode(hasText("1 over the 100-unit limit.", substring = false) and dialog)
+                    .performScrollTo().assertIsDisplayed()
+            }
+
+            fun applyText(text: String): GifDocument {
+                expectDraft(text)
+                apply.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val expected = original.copy(timedCaptions = GifTimedCaptions(listOf(cue.copy(text = text))))
+                rule.waitUntil(15_000) {
+                    current == expected && rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+                }
+                return expected
+            }
+
+            fun cancelAndVerify(
+                expected: GifDocument, checkpoint: GifWorkspaceSession, project: NamedProjectRef, recipe: ByteArray
+            ) {
+                cancel.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                rule.waitUntil(15_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+                rule.runOnIdle {
+                    assertEquals(expected, current)
+                    assertEquals(checkpoint.identity, retained.identity)
+                    assertEquals(checkpoint.history, retained.history)
+                    assertEquals(checkpoint.contentRevision, retained.contentRevision)
+                }
+                assertEquals(project, GifStore.loadNamed(storage, name)?.project)
+                assertArrayEquals(recipe, namedFile.readBytes())
+            }
+
+            fun saveAndReopen(expected: GifDocument, previous: NamedProjectRef): NamedProjectRef {
+                val previousOwner = requireNotNull(retained.identity).ownerId
+                option("Save project")
+                rule.waitUntil(20_000) {
+                    val saved = GifStore.loadNamed(storage, name)
+                    saved != null && saved.content == expected && saved.project.id == previous.id &&
+                        saved.project.version != previous.version && retained.identity?.project == saved.project &&
+                        rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+                }
+                val saved = requireNotNull(GifStore.loadNamed(storage, name))
+                val recipe = namedFile.readBytes()
+                assertArrayEquals(GifStore.encode(expected).toByteArray(Charsets.UTF_8), recipe)
+                assertEquals(13, JSONObject(recipe.toString(Charsets.UTF_8)).getInt("version"))
+
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+                rule.runOnIdle {
+                    current = GifDocument()
+                    retained = GifWorkspaceSession()
+                    generation.intValue++
+                    mounted.value = true
+                }
+                openNamed(name, expected)
+                rule.waitUntil(15_000) {
+                    retained.identity?.let { it.ownerId != previousOwner && it.project == saved.project } == true
+                }
+                awaitPreview(Color.RED)
+                rule.runOnIdle {
+                    assertEquals(expected, current)
+                    assertEquals(expected.timedCaptions?.items?.single(), current.timedCaptions?.items?.single())
+                    assertEquals(expected, retained.identity?.baseline)
+                }
+                assertEquals(saved, GifStore.loadNamed(storage, name))
+                assertArrayEquals(recipe, namedFile.readBytes())
+                originals.forEach { (uri, originalBytes) -> assertArrayEquals(originalBytes, bytes(uri)) }
+                return saved.project
+            }
+
+            val emoji = "\uD83D\uDE42"
+            val prefix = "a".repeat(49)
+            val suffix = "z".repeat(49)
+            val exactFit = prefix + suffix + emoji
+            val overLimitPaste = "a".repeat(99) + emoji
+            assertEquals(100, exactFit.length)
+            assertEquals(101, overLimitPaste.length)
+            editCue()
+            input.performTextReplacement(exactFit)
+            val firstDocument = applyText(exactFit)
+            val first = saveAndReopen(firstDocument, baseline.project)
+            val firstRecipe = namedFile.readBytes()
+            val firstSession = rule.runOnIdle { retained }
+
+            editCue()
+            input.performTextClearance()
+            expectDraft("")
+            apply.assertIsNotEnabled()
+            input.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+            val emptyGuidance = rule.onNode(hasText("Enter caption text to apply.", substring = false) and dialog)
+            emptyGuidance.performScrollTo().assertIsDisplayed()
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+
+            val onlySpaces = "   "
+            input.performTextReplacement(onlySpaces)
+            expectBlocked(onlySpaces, "Remove spaces or line breaks from the start or end.")
+
+            val leadingWhitespace = " " + cue.text
+            input.performTextReplacement(leadingWhitespace)
+            expectBlocked(leadingWhitespace, "Remove spaces or line breaks from the start or end.")
+            input.performTextReplacement(overLimitPaste)
+            expectOverLimit(overLimitPaste)
+            cancelAndVerify(firstDocument, firstSession, first, firstRecipe)
+
+            editCue()
+            expectDraft(exactFit)
+            input.performTextInputSelection(TextRange(prefix.length))
+            input.performTextInput("X")
+            val inserted = prefix + "X" + suffix + emoji
+            expectOverLimit(inserted)
+            val firstSuffixIndex = prefix.length + 1
+            input.performTextInputSelection(TextRange(firstSuffixIndex, firstSuffixIndex + 1))
+            input.assertIsFocused().performKeyInput { pressKey(Key.Backspace) }
+            val corrected = prefix + "X" + suffix.drop(1) + emoji
+            assertEquals(100, corrected.length)
+            val correctedDocument = applyText(corrected)
+            val second = saveAndReopen(correctedDocument, first)
+            assertEquals(baseline.project.id, second.id)
+            assertNotEquals(first.version, second.version)
+
+            val correctedSession = rule.runOnIdle { retained }
+            val correctedRecipe = namedFile.readBytes()
+            editCue()
+            expectDraft(corrected)
+            cancelAndVerify(correctedDocument, correctedSession, second, correctedRecipe)
+        } catch (failure: Throwable) {
+            bodyFailure = failure
+            throw failure
+        } finally {
+            try {
+                rule.runOnUiThread {
+                    rule.activityRule.scenario.onActivity { activity ->
+                        activity.setContentView(android.widget.FrameLayout(activity))
+                    }
+                }
+                media.forEach { resolver.delete(it, null, null) }
+                check(folder.deleteRecursively())
+            } catch (cleanupFailure: Throwable) {
+                val primary = bodyFailure ?: throw cleanupFailure
+                primary.addSuppressed(cleanupFailure)
+            }
+        }
+    }
 
     @Suppress("DEPRECATION")
     private fun verifyLegacyTiming(storedDelay: Int) {
