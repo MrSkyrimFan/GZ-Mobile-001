@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.provider.MediaStore
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CurveChannel
 import com.greenezone.gzphotoeditor.editor.CurveMath
 import com.greenezone.gzphotoeditor.editor.ProBackground
@@ -36,6 +38,7 @@ import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.ui.ProSection
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
@@ -406,6 +409,111 @@ class AndroidProInlineDockTest {
         } finally {
             resolver.delete(uri, null, null)
         }
+    }
+
+    @Test fun compactPopulatedStripReachesAndReturnsFromSubjectWithKeyboard() {
+        rule.runOnIdle { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        rule.waitUntil(5_000) {
+            rule.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        }
+        val initial = fixture()
+        val history = ProHistory(
+            undo = listOf(ProHistoryEntry(initial.copy(background = ProBackground.BLACK), selectedLayer = 1)),
+            redo = listOf(ProHistoryEntry(initial.copy(background = ProBackground.TRANSPARENT), selectedLayer = 1))
+        )
+        val (document, session) = mount(initial, narrow = true, startingSession = ProWorkspaceSession(
+            documentEstablished = true, selectedLayer = 1, section = ProSection.PIXEL,
+            entryDocument = initial, resetDocument = initial, history = history, panelExpanded = true
+        ))
+        val stripTag = "pro-tool-strip"
+        val effectsTag = "pro-tool-pixel"
+        val subjectTag = "pro-tool-subject"
+        val strip = rule.onNodeWithTag(stripTag).assertIsDisplayed()
+        val effects = rule.onNodeWithTag(effectsTag)
+        val subject = rule.onNodeWithTag(subjectTag)
+        val tabs = hasAnyAncestor(hasTestTag(stripTag)) and
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        val activity = rule.activity
+        val density = activity.resources.displayMetrics.density
+        val minimum = 48 * density
+
+        fun visibleBounds(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull()
+            ?.let { node ->
+                node.boundsInRoot.intersect(node.touchBoundsInRoot).intersect(strip.fetchSemanticsNode().boundsInRoot)
+            }
+
+        fun fullyReachable(tag: String): Boolean {
+            val node = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull() ?: return false
+            val bounds = visibleBounds(tag) ?: return false
+            return bounds.width + 1 >= maxOf(minimum, node.size.width.toFloat()) &&
+                bounds.height + 1 >= maxOf(minimum, node.size.height.toFloat())
+        }
+
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        rule.waitUntil(5_000) {
+            rule.runOnUiThread { activity.hasWindowFocus() } && fullyReachable(effectsTag)
+        }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        // Put the currently selected tab near the trailing edge using the real LazyRow scroll action.
+        // The 24 dp inset leaves less than a full Subject target beyond Effects.
+        val effectsNode = effects.fetchSemanticsNode()
+        val stripBounds = strip.fetchSemanticsNode().boundsInRoot
+        val effectsRight = effectsNode.positionInRoot.x + effectsNode.size.width
+        val desiredRight = stripBounds.right - 24 * density
+        strip.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
+            assertTrue(scroll(effectsRight - desiredRight, 0f))
+        }
+        rule.waitUntil(5_000) {
+            fullyReachable(effectsTag) && (visibleBounds(subjectTag)?.width ?: 0f) < minimum
+        }
+        effects.requestFocus().assertIsFocused().assertIsSelected()
+        assertTrue("Effects must start fully reachable", fullyReachable(effectsTag))
+        val subjectBefore = visibleBounds(subjectTag)?.width ?: 0f
+        assertTrue("Subject must remain clipped after Effects receives focus, visible width=$subjectBefore",
+            subjectBefore < minimum)
+        val baseline = rule.runOnIdle { session.value }
+        assertEquals(1, baseline.selectedLayer)
+        assertEquals(history, baseline.history)
+
+        fun assertSelection() {
+            rule.onAllNodes(tabs and isFocused()).assertCountEquals(1)
+            rule.onAllNodes(tabs and isSelected()).assertCountEquals(1)
+            rule.onAllNodesWithTag("pro-active-deck").assertCountEquals(1)
+            rule.onAllNodes(isDialog()).assertCountEquals(0)
+            rule.runOnIdle {
+                assertEquals(initial, document.value)
+                assertEquals(baseline.selectedLayer, session.value.selectedLayer)
+                assertEquals(baseline.ownerId, session.value.ownerId)
+                assertEquals(baseline.saveTarget, session.value.saveTarget)
+                assertEquals(baseline.contentRevision, session.value.contentRevision)
+                assertEquals(baseline.sourceRevision, session.value.sourceRevision)
+                assertEquals(baseline.history, session.value.history)
+            }
+        }
+
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.waitUntil(5_000) { fullyReachable(subjectTag) }
+        subject.assertIsFocused().assertIsNotSelected()
+        effects.assertIsSelected()
+        rule.onNodeWithTag("pro-subject-panel").assertDoesNotExist()
+        assertSelection()
+
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        subject.assertIsFocused().assertIsSelected()
+        assertSelection()
+        rule.onNodeWithTag("pro-subject-status").performScrollTo().assertIsDisplayed()
+            .assertTextEquals("Select an image layer to cut out its subject.")
+
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT)
+        effects.assertIsFocused().assertIsNotSelected()
+        assertTrue("Returning focus must keep Effects reachable", fullyReachable(effectsTag))
+        subject.assertIsSelected()
+        assertSelection()
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        effects.assertIsFocused().assertIsSelected()
+        rule.onNodeWithTag("pro-subject-panel").assertDoesNotExist()
+        rule.onNodeWithTag("pro-ordered-effects-open").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        assertSelection()
     }
 
     @Test fun activeProDeckAndInlineRowsRemainReachableInNarrowLargeTextLandscape() {
