@@ -1,6 +1,8 @@
 package com.greenezone.gzphotoeditor
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
@@ -56,7 +58,8 @@ class AndroidRegularDngRetentionTest {
                 assertEquals(before, editor.awaitRegular { it.savedRef == saved.project })
 
                 editor.openDng(unsupported)
-                editor.waitText(REJECTED)
+                editor.waitText(OUTPUT_REFERRED)
+                compose.onNodeWithText(OUTPUT_REFERRED, substring = false).assertIsDisplayed()
                 editor.exposureValue("-1.00")
                 assertEquals(before, editor.awaitRegular { it.savedRef == saved.project })
                 assertEquals(saved, ProjectStore.loadNamed(fixture.storage, PROJECT))
@@ -80,5 +83,7 @@ class AndroidRegularDngRetentionTest {
     private companion object {
         const val PROJECT = "Retained calibrated DNG fixture"
         const val REJECTED = "This DNG is unsupported or unreadable. Your current work is unchanged."
+        const val OUTPUT_REFERRED =
+            "This DNG uses output-referred color. Choose a scene-referred DNG for Regular Develop."
     }
 }

@@ -100,7 +100,10 @@ class AndroidRegularDngPreviewRouteTest {
                 val clean = awaitRegular(fixture.store) { it.uri == raw }
                 waitText("+0.00")
                 chooseRaw(previewDng)
-                waitText("This DNG is unsupported or unreadable. Your current work is unchanged.")
+                val refusal = "This DNG has an unsupported CFA layout. Regular Develop requires rectangular 2 × 2 CFA. " +
+                    "If the file contains a JPEG, use View DNG embedded preview. Your current work is unchanged."
+                waitText(refusal)
+                compose.onNodeWithText(refusal, substring = false).assertIsDisplayed()
                 assertEquals(clean, awaitRegular(fixture.store) { it.ownerId == clean.ownerId })
 
                 compose.onNodeWithContentDescription("Adjust Exposure")
