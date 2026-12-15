@@ -29,7 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -232,6 +235,17 @@ internal fun GifTimedCaptionDeck(
     }
 
     val isBar = current.kind == GifTimedOverlayKind.COLOR_BAR
+    val captionText = current.text
+    val captionUnitsLeft = GifTimedCaption.MAX_TEXT - captionText.length
+    val captionTextError = when {
+        isBar -> null
+        captionUnitsLeft < 0 -> "Shorten the caption to apply."
+        captionText.isEmpty() -> null
+        captionText.any(Char::isISOControl) -> "Remove line breaks or other control characters to apply."
+        captionText != captionText.trim() -> "Remove spaces or line breaks from the start or end."
+        !Charsets.UTF_8.newEncoder().canEncode(captionText) -> "Replace the incomplete character to apply."
+        else -> null
+    }
     val start = runCatching { parseSeconds(current.start) }.getOrNull()
     val end = runCatching { parseSeconds(current.end) }.getOrNull()
     val keySizes = current.keys.map { key ->
@@ -268,8 +282,8 @@ internal fun GifTimedCaptionDeck(
             else GifColorBarSize(width, height)
         }
     }
-    val cue = runCatching {
-        GifTimedCaption(current.id, current.text.trim(), requireNotNull(start), requireNotNull(end),
+    val cue = if (captionTextError != null) null else runCatching {
+        GifTimedCaption(current.id, captionText, requireNotNull(start), requireNotNull(end),
             current.placement, keys.getOrThrow(), current.kind,
             aboveCaption = stackOrder == null && isBar && current.inFront,
             frontTextLayer = stackOrder == null && !isBar && current.inFront,
@@ -346,11 +360,32 @@ internal fun GifTimedCaptionDeck(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (!isBar) {
-                    OutlinedTextField(current.text, { value ->
-                        updateDraft { it.copy(text = value.take(GifTimedCaption.MAX_TEXT)) }
-                    },
-                        modifier = Modifier.fillMaxWidth().testTag("gif-timed-caption-text"),
-                        singleLine = true, label = { Text("Caption text") })
+                    OutlinedTextField(
+                        value = current.text,
+                        onValueChange = { value -> updateDraft { it.copy(text = value) } },
+                        modifier = Modifier.fillMaxWidth().testTag("gif-timed-caption-text")
+                            .then(if (captionTextError != null) {
+                                Modifier.semantics { error(captionTextError) }
+                            } else Modifier),
+                        singleLine = true,
+                        label = { Text("Caption text") },
+                        isError = captionTextError != null,
+                        supportingText = {
+                            Column {
+                                Text(if (captionUnitsLeft >= 0) {
+                                    "$captionUnitsLeft of ${GifTimedCaption.MAX_TEXT} text units left."
+                                } else {
+                                    "${-captionUnitsLeft} over the ${GifTimedCaption.MAX_TEXT}-unit limit."
+                                })
+                                when {
+                                    captionTextError != null -> Text(captionTextError,
+                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                    captionText.isEmpty() -> Text("Enter caption text to apply.")
+                                    else -> Text("Emoji can use more than one text unit.")
+                                }
+                            }
+                        }
+                    )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(current.start, { value -> updateDraft { it.copy(start = value.take(9)) } },
