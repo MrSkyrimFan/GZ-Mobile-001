@@ -145,6 +145,7 @@ internal class RegularRawCameraSource private constructor(
                 identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
                 neutral = sensor.asShotNeutral
                 writeRow = sensor::writeCameraRow
+                writePreviewRow = sensor::writePreviewCameraRow
             } else {
                 val sensor = NikonPackedNefSensor.open(source, variant, checkActive)
                 identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
