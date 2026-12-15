@@ -178,6 +178,21 @@ class GifLegacyTimingTest {
                 return expected
             }
 
+            fun cancelAndVerify(
+                expected: GifDocument, checkpoint: GifWorkspaceSession, project: NamedProjectRef, recipe: ByteArray
+            ) {
+                cancel.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                rule.waitUntil(15_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+                rule.runOnIdle {
+                    assertEquals(expected, current)
+                    assertEquals(checkpoint.identity, retained.identity)
+                    assertEquals(checkpoint.history, retained.history)
+                    assertEquals(checkpoint.contentRevision, retained.contentRevision)
+                }
+                assertEquals(project, GifStore.loadNamed(storage, name)?.project)
+                assertArrayEquals(recipe, namedFile.readBytes())
+            }
+
             fun saveAndReopen(expected: GifDocument, previous: NamedProjectRef): NamedProjectRef {
                 val previousOwner = requireNotNull(retained.identity).ownerId
                 option("Save project")
@@ -248,15 +263,7 @@ class GifLegacyTimingTest {
             expectBlocked(leadingWhitespace, "Remove spaces or line breaks from the start or end.")
             input.performTextReplacement(overLimitPaste)
             expectOverLimit(overLimitPaste)
-            cancel.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-            rule.waitUntil(15_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
-            rule.runOnIdle {
-                assertEquals(firstDocument, current)
-                assertEquals(firstSession.identity, retained.identity)
-                assertEquals(firstSession.history, retained.history)
-            }
-            assertEquals(first, GifStore.loadNamed(storage, name)?.project)
-            assertArrayEquals(firstRecipe, namedFile.readBytes())
+            cancelAndVerify(firstDocument, firstSession, first, firstRecipe)
 
             editCue()
             expectDraft(exactFit)
@@ -269,9 +276,16 @@ class GifLegacyTimingTest {
             input.assertIsFocused().performKeyInput { pressKey(Key.Backspace) }
             val corrected = prefix + "X" + suffix.drop(1) + emoji
             assertEquals(100, corrected.length)
-            val second = saveAndReopen(applyText(corrected), first)
+            val correctedDocument = applyText(corrected)
+            val second = saveAndReopen(correctedDocument, first)
             assertEquals(baseline.project.id, second.id)
             assertNotEquals(first.version, second.version)
+
+            val correctedSession = rule.runOnIdle { retained }
+            val correctedRecipe = namedFile.readBytes()
+            editCue()
+            expectDraft(corrected)
+            cancelAndVerify(correctedDocument, correctedSession, second, correctedRecipe)
         } catch (failure: Throwable) {
             bodyFailure = failure
             throw failure
