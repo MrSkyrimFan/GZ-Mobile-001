@@ -21,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -123,6 +125,7 @@ internal fun VideoGifScreenContent(
     var seek by remember { mutableIntStateOf(session.videoSeek) }
     var position by remember { mutableIntStateOf(session.videoPosition) }
     var busy by remember { mutableStateOf(false) }
+    val sourceOpen = remember(scope) { GifSourceCheck(scope) }
     var sourceCheck by remember { mutableStateOf<Job?>(null) }
     var verifiedPreview by remember(clip?.uri, clip?.fingerprint) {
         mutableStateOf<GifVerifiedVideo.Snapshot?>(null)
@@ -567,7 +570,11 @@ internal fun VideoGifScreenContent(
         busy = true
         pauseAt(position)
         notice = ""
-        sourceCheck = scope.launch {
+        sourceOpen.start(onSettled = { canceled ->
+            busy = false
+            departure.cancel()
+            if (canceled) notice = GIF_SOURCE_CHECK_CANCELED
+        }) {
             try {
                 try {
                     resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -599,18 +606,20 @@ internal fun VideoGifScreenContent(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                ensureActive()
                 GifPreviewDiagnostics.record(openingOperation,
                     stage = GifDiagnosticStage.G1_SOURCE_OPEN,
                     kind = GifDiagnosticKind.SOURCE_OPEN_FAILED,
                     failure = error)
                 notice = error.message ?: "Cannot open this source."
             } catch (error: OutOfMemoryError) {
+                ensureActive()
                 GifPreviewDiagnostics.record(openingOperation,
                     stage = GifDiagnosticStage.G1_SOURCE_OPEN,
                     kind = GifDiagnosticKind.SOURCE_OPEN_FAILED,
                     failure = error)
                 notice = "There is not enough memory to open this source."
-            } finally { sourceCheck = null; busy = false; departure.cancel() }
+            }
         }
     }
     fun checkRememberedSource(request: WorkspaceOperationToken, uri: Uri, relink: Boolean) {
@@ -944,6 +953,7 @@ internal fun VideoGifScreenContent(
         }
         if (committingExport) { notice = "Saving GIF; keep this workspace open until copying finishes."; return }
         if (exporting) { notice = "Finish or cancel the GIF export before leaving."; return }
+        if (sourceOpen.cancel()) return
         sourceCheck?.let { it.cancel(); notice = "Source check canceled."; return }
         if (busy) { notice = "Wait for the source to finish opening."; return }
         requestCommand { leave(onBack) }
@@ -1330,9 +1340,15 @@ internal fun VideoGifScreenContent(
             } else CircularProgressIndicator(color = EditorMint)
             Text(when {
                 exporting -> gifExport.progress
-                sourceCheck != null || verificationVisible -> "Checking source…"
+                sourceOpen.cancelRequested -> GIF_SOURCE_CHECK_CANCELING
+                sourceOpen.job != null || sourceCheck != null || verificationVisible -> "Checking source…"
                 else -> "Opening source…"
-            }, color = EditorWhite)
+            }, color = EditorWhite, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            sourceOpen.job?.let { checking ->
+                TextButton(onClick = { sourceOpen.cancel(checking) }, enabled = !sourceOpen.cancelRequested) {
+                    Text("Cancel source check", color = if (sourceOpen.cancelRequested) EditorMuted else EditorMint)
+                }
+            }
             sourceCheck?.let { checking ->
                 TextButton(onClick = { checking.cancel(); notice = "Source check canceled." }) {
                     Text("Cancel source check", color = EditorMint)
