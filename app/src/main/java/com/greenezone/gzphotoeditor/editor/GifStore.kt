@@ -548,7 +548,8 @@ object GifStore {
             // verify the acknowledged payload without removing the obstruction.
             val obstructedStage = staging.exists() && !staging.isFile
             val blocked = (file.exists() && !file.isFile) || (backup.exists() && !backup.isFile) ||
-                (obstructedStage && (backup.exists() || !file.isFile))
+                (obstructedStage && (backup.exists() || !file.isFile ||
+                    NamedProjectIdentity.hasPendingPublication(file)))
             if (blocked) null else NamedProjectIdentity.readPayload(file, MAX_BYTES.toLong()) { stream, _ ->
                 readProject(stream.bufferedReader(Charsets.UTF_8).readText(), context)
             }?.let { loaded ->

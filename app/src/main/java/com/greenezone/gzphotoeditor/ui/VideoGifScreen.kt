@@ -1343,7 +1343,9 @@ internal fun VideoGifScreenContent(
                 sourceOpen.cancelRequested -> GIF_SOURCE_CHECK_CANCELING
                 sourceOpen.job != null || sourceCheck != null || verificationVisible -> "Checking source…"
                 else -> "Opening source…"
-            }, color = EditorWhite, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }, color = EditorWhite, modifier = if (sourceOpen.job != null) {
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            } else Modifier)
             sourceOpen.job?.let { checking ->
                 TextButton(onClick = { sourceOpen.cancel(checking) }, enabled = !sourceOpen.cancelRequested) {
                     Text("Cancel source check", color = if (sourceOpen.cancelRequested) EditorMuted else EditorMint)
