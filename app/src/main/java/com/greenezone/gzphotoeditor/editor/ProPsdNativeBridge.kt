@@ -17,7 +17,8 @@ internal class ProPsdPreparedImport internal constructor(
     review: List<ProOraRecordNote>,
     private val masks: Map<String, ProPsdImportedMask> = emptyMap(),
     private val clippingBases: Map<String, String> = emptyMap(),
-    private val groupMasks: Map<String, ProGroupMask> = emptyMap()
+    private val groupMasks: Map<String, ProGroupMask> = emptyMap(),
+    private val copyright: ProPsdCopyright? = null
 ) {
     val assets: List<ProOraImportAsset> get() = delegate.assets
     val selectedLayerId: String? get() = delegate.selectedLayerId
@@ -25,9 +26,10 @@ internal class ProPsdPreparedImport internal constructor(
 
     /** Uses the same verified app-private layer PNG custody as OpenRaster. */
     fun materialize(context: Context, sources: Map<String, Uri>, checkActive: () -> Unit = {}): ProDocument {
-        val original = try { delegate.materialize(context, sources, checkActive) }
-        catch (failure: ProOraRejected) { throw ProPsdRejected(bridgeMessage(failure)) }
-        if (masks.isEmpty() && clippingBases.isEmpty() && groupMasks.isEmpty()) return original
+        val original = try {
+            delegate.materialize(context, sources, checkActive).copy(psdCopyright = copyright)
+        } catch (failure: ProOraRejected) { throw ProPsdRejected(bridgeMessage(failure)) }
+        if (masks.isEmpty() && clippingBases.isEmpty() && groupMasks.isEmpty() && copyright == null) return original
         val byPath = assets.associateBy { it.path }
         val pathsByUri = sources.entries.associate { (path, uri) -> uri.toString() to path }
         val clipParticipants = clippingBases.keys + clippingBases.values
@@ -181,8 +183,15 @@ internal object ProPsdNativeBridge {
         val selected = leaves.filter { it.selected }.map { ids.getValue(it.id) }
         val profile = ProPsdImageResource(ProPsdLimits.ICC_RESOURCE, byteArrayOf(),
             PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB))
+        val resources = mutableListOf(profile)
+        document.psdCopyright?.let { copyright ->
+            resources += ProPsdImageResource(ProPsdCopyright.RESOURCE_ID, copyright.copyNameBytes(),
+                byteArrayOf((if (copyright.copyrighted) 1 else 0).toByte()))
+            review += ProOraRecordNote(null, "PSD resource 0x040A",
+                "PSD includes the retained copyright flag and its original resource name.")
+        }
         return ProPsdPreparedExport(ProPsdDocument(isolatedSnapshots.size, layers, composite, selected,
-            resources = listOf(profile), roots = encodeNodes(isolatedSnapshots.roots)), review.toList())
+            resources = resources, roots = encodeNodes(isolatedSnapshots.roots)), review.toList())
     }
 
     fun prepareImport(
@@ -226,12 +235,25 @@ internal object ProPsdNativeBridge {
         } else {
             "The embedded sRGB profile is recognized. The native project keeps its sRGB samples."
         })
+        val copyright = source.resources.firstOrNull { it.id == ProPsdCopyright.RESOURCE_ID }
+            ?.takeIf { it.byteCount == 1 }?.let { resource ->
+                val flag = resource.dataBytes().single().toInt()
+                if (flag == 0 || flag == 1) ProPsdCopyright.fromBytes(resource.nameBytes(), flag == 1) else null
+            }
         for (resource in source.resources) {
             if (resource.id == ProPsdLimits.ICC_RESOURCE) continue
             checkActive()
             val number = resource.id.toString(16).uppercase().padStart(4, '0')
-            notes += ProOraRecordNote(null, "PSD resource 0x$number",
-                "The original bytes remain only in the source PSD. Saving this project or exporting a new PSD does not include this resource.")
+            val detail = if (resource.id == ProPsdCopyright.RESOURCE_ID) {
+                if (copyright != null) {
+                    "The copyright flag and its original resource name are retained with the native project and included in new PSD exports."
+                } else {
+                    "This copyright flag uses an unsupported encoding. The original bytes remain only in the source PSD. Saving this project or exporting a new PSD does not include this resource."
+                }
+            } else {
+                "The original bytes remain only in the source PSD. Saving this project or exporting a new PSD does not include this resource."
+            }
+            notes += ProOraRecordNote(null, "PSD resource 0x$number", detail)
         }
         val assets = linkedMapOf<String, ProOraPng>()
         val masks = linkedMapOf<String, ProPsdImportedMask>()
@@ -281,7 +303,7 @@ internal object ProPsdNativeBridge {
         }.toMap()
         return ProPsdPreparedImport(prepared,
             prepared.notes.map { it.copy(detail = it.detail.replace("OpenRaster", "PSD")) },
-            masks.toMap(), clippingBases, groupMasks.toMap())
+            masks.toMap(), clippingBases, groupMasks.toMap(), copyright = copyright)
     }
 
     private fun importFolderMask(groupId: String, size: ProPixelSize, mask: ProPsdFolderMask): ProGroupMask {
