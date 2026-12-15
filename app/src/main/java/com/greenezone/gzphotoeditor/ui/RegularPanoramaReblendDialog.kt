@@ -71,6 +71,9 @@ internal fun RegularPanoramaReblendDialog(
     val retained = RegularPanoramaDevelop.retainedShotIndices(previous.inputs.size, excluded)
     val retainedSeams = RegularPanoramaDevelop.retainedSeamPairs(retained).keys
     var placements by remember(source.identity) { mutableStateOf<Map<Int, RegularPanoramaSource.Position>>(emptyMap()) }
+    var placementsBeforeRepair by remember(source.identity) {
+        mutableStateOf<Map<Int, RegularPanoramaSource.Position>?>(null)
+    }
     var preview by remember(source.identity) { mutableStateOf<PanoramaPreparation?>(null) }
     var working by remember(source.identity) { mutableStateOf(false) }
     var status by remember(source.identity) { mutableStateOf<String?>(null) }
@@ -78,7 +81,20 @@ internal fun RegularPanoramaReblendDialog(
     fun changesIn(positions: Map<Int, RegularPanoramaSource.Position>) =
         positions.toSortedMap().map { (index, position) -> RegularPanoramaDevelop.Placement(index, position) }
 
+    fun placementFits(positions: Map<Int, RegularPanoramaSource.Position>, exclusion: Int?): Boolean =
+        try {
+            RegularPanoramaDevelop.revisedRecipe(previous, previous.feather, changesIn(positions), seams, exclusion)
+            true
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+
+    fun needsPlacementRepair(): Boolean = excluded?.let {
+        it in 1 until previous.inputs.lastIndex && !placementFits(placements, it)
+    } == true
+
     fun request(): PanoramaReblendRequest? {
+        if (needsPlacementRepair()) return null
         val feather = text.toIntOrNull()?.takeIf { it in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS }
             ?: return null
         val changedTurn = turn.takeIf { turning && it != recordedTurn }
@@ -89,15 +105,13 @@ internal fun RegularPanoramaReblendDialog(
     }
 
     fun updatePosition(index: Int, position: RegularPanoramaSource.Position): Map<Int, RegularPanoramaSource.Position>? {
+        if (index !in RegularPanoramaDevelop.retainedShotIndices(previous.inputs.size, excluded).drop(1)) return null
+        val edge = RegularPanoramaSource.MAX_EDGE
+        if (position.x !in -edge..edge || position.y !in -edge..edge) return null
         val next = if (position == previous.inputs[index].position) placements - index
             else placements + (index to position)
-        return try {
-            RegularPanoramaDevelop.revisedRecipe(previous, previous.feather, changesIn(next),
-                excluded = excluded)
-            next
-        } catch (_: IllegalArgumentException) {
-            null
-        }
+        // An invalid gap can take multiple one-pixel moves to close. Only the preview needs a valid recipe.
+        return next.takeIf { needsPlacementRepair() || placementFits(it, excluded) }
     }
 
     fun shiftedPlacements(dx: Int, dy: Int): Map<Int, RegularPanoramaSource.Position>? {
@@ -114,20 +128,18 @@ internal fun RegularPanoramaReblendDialog(
     fun toggleExclusion(shot: Int, displayed: Int?) {
         if (working || excluded != displayed) return
         val next = shot.takeUnless { it == displayed }
-        if (next != null && next in 1 until previous.inputs.lastIndex) {
-            try {
-                RegularPanoramaDevelop.revisedRecipe(previous, previous.feather, changesIn(placements), seams, next)
-            } catch (problem: IllegalArgumentException) {
-                status = problem.message ?: "Keep enough overlap between neighboring panorama shots."
-                return
-            }
-        }
+        val startingPlacements = placementsBeforeRepair ?: placements
+        val needsRepair = next != null && next in 1 until previous.inputs.lastIndex &&
+            !placementFits(startingPlacements, next)
         val remaining = RegularPanoramaDevelop.retainedShotIndices(previous.inputs.size, next)
         val seamPairs = RegularPanoramaDevelop.retainedSeamPairs(remaining).keys
         focus.clearFocus()
         clearPreview()
         status = null
-        selectedShot = selectedShot?.let { selected -> remaining.drop(1).minByOrNull { abs(it - selected) } }
+        placements = startingPlacements
+        placementsBeforeRepair = startingPlacements.takeIf { needsRepair }
+        selectedShot = if (needsRepair) remaining.firstOrNull { it > requireNotNull(next) }
+            else selectedShot?.let { selected -> remaining.drop(1).minByOrNull { abs(it - selected) } }
         selectedSeamPair = selectedSeamPair.takeIf { it in seamPairs } ?: seamPairs.firstOrNull() ?: -1
         excluded = next
     }
@@ -373,7 +385,9 @@ internal fun RegularPanoramaReblendDialog(
                     }
                 }
                 if (working) Text("Verifying and reblending retained shots…")
-                status?.let { Text(it, modifier = Modifier.testTag("regular-panorama-reblend-status")) }
+                val visibleStatus = if (needsPlacementRepair()) "Keep enough overlap between neighboring panorama shots."
+                    else status
+                visibleStatus?.let { Text(it, modifier = Modifier.testTag("regular-panorama-reblend-status")) }
                 preview?.preview?.let { image ->
                     val description = if (turning) "Turned panorama preview" else "Reblended panorama seam preview"
                     Image(image, contentDescription = description,

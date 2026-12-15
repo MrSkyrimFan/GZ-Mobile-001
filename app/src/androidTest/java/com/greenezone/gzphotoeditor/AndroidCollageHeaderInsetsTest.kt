@@ -3,17 +3,24 @@ package com.greenezone.gzphotoeditor
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.util.Log
+import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -23,17 +30,26 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollageHistory
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageStore
+import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageSection
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.FrameControl
 import java.io.Closeable
 import java.io.File
 import java.nio.file.Files
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -163,6 +179,204 @@ class AndroidCollageHeaderInsetsTest {
                 assertTrue(original.contentEquals(requireNotNull(activity.contentResolver.openInputStream(source)).use {
                     it.readBytes()
                 }))
+            }
+        }
+
+    @Test fun compactParentOutsideMarginBackCancelsHeldDragWithoutAnotherEdit() =
+        withCollageTestImage(rule.activity) { source ->
+            val activity = rule.activity
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val resolver = activity.contentResolver
+            val original = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
+            val sourceIdentity = ProMaskSourceRef(
+                NamedProjectIdentity.version(original), original.size.toLong(), ProPixelSize(32, 32))
+            val initial = CollageDocument(List(2) {
+                CollagePhoto(source.toString(), sourceIdentity = sourceIdentity)
+            })
+            val selectedTile = initial.photos[1]
+            check(initial.photos[0].id != selectedTile.id)
+            val initialSession = CollageWorkspaceSession(entryDocument = initial)
+            val document = mutableStateOf(initial)
+            val session = mutableStateOf(initialSession)
+            val mounted = mutableStateOf(true)
+            var fontScale = 0f
+            var departures = 0
+            var pointerDown = false
+            val hostTag = "compact-collage-margin"
+            val density = activity.resources.displayMetrics.density
+            val minimumTouch = 48f * density
+            val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-margin-back-").toFile()
+            Closeable { check(folder.deleteRecursively()) }.use {
+                val storage = object : ContextWrapper(activity) { override fun getFilesDir(): File = folder }
+                val host = rule.onNodeWithTag(hostTag)
+                val dock = rule.onNodeWithTag("collage-controls-dock")
+                val margin = rule.onNode(hasContentDescription("Adjust Outside margin", substring = false) and
+                    hasAnyAncestor(hasTestTag("collage-controls-dock")))
+
+                fun chooseChip(rowTag: String, index: Int, label: String): SemanticsNodeInteraction {
+                    rule.onNodeWithTag(rowTag).performScrollTo().performScrollToIndex(index)
+                    return rule.onNode(hasText(label, substring = false) and hasClickAction() and
+                        hasAnyAncestor(hasTestTag(rowTag))).performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                }
+
+                fun appliedMargin(): Float = margin.fetchSemanticsNode()
+                    .config[SemanticsProperties.ProgressBarRangeInfo].current
+
+                fun awaitCheckpoint(
+                    label: String,
+                    expected: CollageRootRecoveryStore.Draft
+                ): CollageRootRecoveryStore.Snapshot {
+                    rule.waitUntil(label, 30_000) {
+                        val revision = CollageRootRecoveryStore.read(storage).draft?.session?.contentRevision
+                        revision != null && revision >= expected.session.contentRevision
+                    }
+                    val acknowledged = CollageRootRecoveryStore.read(storage)
+                    assertNotNull("$label version", acknowledged.version)
+                    assertEquals(label, expected, acknowledged.draft)
+                    return acknowledged
+                }
+
+                Closeable {
+                    try {
+                        if (pointerDown) host.performTouchInput { cancel() }
+                    } finally {
+                        rule.runOnIdle { mounted.value = false }
+                        rule.waitForIdle()
+                    }
+                }.use {
+                    rule.runOnIdle {
+                        activity.setContent {
+                            if (mounted.value) {
+                                val platformDensity = LocalDensity.current
+                                CompositionLocalProvider(LocalContext provides storage,
+                                    LocalDensity provides Density(platformDensity.density, fontScale = 2f)) {
+                                    val currentFontScale = LocalDensity.current.fontScale
+                                    SideEffect { fontScale = currentFontScale }
+                                    MaterialTheme(colorScheme = darkColorScheme()) {
+                                        Box(Modifier.requiredSize(320.dp, 360.dp).testTag(hostTag)) {
+                                            CollageWorkspaceScreenContent(
+                                                document.value, { document.value = it }, { departures++ },
+                                                {}, session.value, { session.value = it })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    rule.waitUntil("Populated compact Collage preview", 15_000) {
+                        rule.onAllNodesWithContentDescription("Photo collage preview")
+                            .fetchSemanticsNodes().isNotEmpty()
+                    }
+                    val hostNode = host.fetchSemanticsNode()
+                    val viewport = hostNode.boundsInRoot
+                    assertEquals("Compact width", 320f * density, viewport.width, 1f)
+                    assertEquals("Compact height", 360f * density, viewport.height, 1f)
+                    assertEquals("Mounted font scale", 2f, rule.runOnIdle { fontScale }, 0f)
+
+                    chooseChip("collage-sections", CollageSection.TILES.ordinal, "Photos").assertIsSelected()
+                    chooseChip("collage-photos", 1, "Photo 2").assertIsSelected()
+                    chooseChip("collage-sections", CollageSection.FRAME.ordinal, "Spacing").assertIsSelected()
+                    chooseChip("collage-frame-controls", FrameControl.MARGIN.ordinal, "Outside margin")
+                        .assertIsSelected()
+                    val slider = margin.performScrollTo().assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+                    assertTrue("Outside margin must expose an accessible progress action",
+                        SemanticsActions.SetProgress in slider.config)
+                    val range = slider.config[SemanticsProperties.ProgressBarRangeInfo]
+                    assertEquals(0f..0.10f, range.range)
+                    assertEquals(initial.layout.margin, range.current, 0f)
+
+                    val position = slider.positionInRoot
+                    val measured = Rect(position.x, position.y,
+                        position.x + slider.size.width, position.y + slider.size.height)
+                    val dockNode = dock.fetchSemanticsNode()
+                    assertTrue(SemanticsProperties.VerticalScrollAxisRange in dockNode.config)
+                    val reachable = measured.intersect(slider.boundsInRoot).intersect(slider.touchBoundsInRoot)
+                        .intersect(dockNode.boundsInRoot).intersect(viewport)
+                    assertTrue("Outside margin needs 48dp of visible touch area. measured=$measured " +
+                        "clipped=${slider.boundsInRoot} touch=${slider.touchBoundsInRoot} reachable=$reachable",
+                        reachable.width + 1f >= minimumTouch && reachable.height + 1f >= minimumTouch)
+
+                    fun point(xFraction: Float, yFraction: Float): Offset {
+                        val inRoot = Offset(measured.left + measured.width * xFraction,
+                            measured.top + measured.height * yFraction)
+                        assertTrue("Outside margin gesture point $inRoot must be reachable in $reachable",
+                            reachable.contains(inRoot))
+                        return inRoot - hostNode.positionInRoot
+                    }
+
+                    val releaseStart = point(.28f, .25f)
+                    val releaseEnd = point(.68f, .25f)
+                    host.performTouchInput { swipe(releaseStart, releaseEnd) }
+                    val releasedMargin = appliedMargin()
+                    assertTrue("Released touch must move Outside margin into the expected part of its range: $releasedMargin",
+                        releasedMargin in .055f..0.080f)
+                    val edited = initial.copy(layout = initial.layout.copy(margin = releasedMargin))
+                    val editedSession = initialSession.copy(selectedPhoto = 1, section = CollageSection.FRAME,
+                        control = FrameControl.MARGIN, contentRevision = 1L,
+                        history = CollageHistory(undo = listOf(initial)))
+                    val applied = awaitCheckpoint("Released touch produces one acknowledged edit",
+                        CollageRootRecoveryStore.Draft(edited, editedSession))
+                    assertEquals(edited, rule.runOnIdle { document.value })
+                    assertEquals(selectedTile.id, applied.draft?.document?.photos?.get(1)?.id)
+                    Log.i("GzCompactCollageMargin", "released=$releasedMargin viewport=$viewport reachable=$reachable " +
+                        "owner=${editedSession.documentId} selected=${selectedTile.id} checkpoint=${applied.version}")
+
+                    val holdStart = point(.68f, .5f)
+                    val holdEnd = point(.92f, .5f)
+                    val retiredEnd = point(.38f, .5f)
+                    pointerDown = true
+                    host.performTouchInput {
+                        down(holdStart)
+                        moveTo(holdEnd)
+                    }
+                    rule.waitUntil("Held drag changes the mounted margin", 15_000) {
+                        appliedMargin() > releasedMargin + .01f
+                    }
+                    val heldMargin = appliedMargin()
+                    assertEquals(edited.copy(layout = edited.layout.copy(margin = heldMargin)),
+                        rule.runOnIdle { document.value })
+                    assertEquals("Held touch must leave the acknowledged edit intact", applied,
+                        CollageRootRecoveryStore.read(storage))
+                    Log.i("GzCompactCollageMargin", "held=$heldMargin committed=$releasedMargin " +
+                        "checkpoint=${applied.version}")
+                    rule.waitUntil("Collage window has focus for Android Back", 15_000) {
+                        rule.runOnIdle { activity.window.decorView.hasWindowFocus() }
+                    }
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    rule.waitUntil("Android Back cancels just the held adjustment", 15_000) {
+                        rule.onAllNodesWithText("Unfinished adjustment canceled.", substring = false)
+                            .fetchSemanticsNodes().size == 1
+                    }
+                    rule.onAllNodes(isDialog()).assertCountEquals(0)
+                    assertEquals(0, rule.runOnIdle { departures })
+                    assertEquals(edited, rule.runOnIdle { document.value })
+                    assertEquals(releasedMargin, appliedMargin(), 0f)
+                    assertEquals(applied, CollageRootRecoveryStore.read(storage))
+
+                    // Continue the original pointer stream from the same compact root after Back.
+                    host.performTouchInput {
+                        moveTo(retiredEnd)
+                        up()
+                    }
+                    pointerDown = false
+                    assertEquals("The retired pointer must not change the visible margin",
+                        releasedMargin, appliedMargin(), 0f)
+                    assertEquals(edited, rule.runOnIdle { document.value })
+                    assertEquals("Continuing and releasing the retired pointer must leave one exact edit", applied,
+                        CollageRootRecoveryStore.read(storage))
+
+                    rule.onNodeWithContentDescription("Undo", substring = false).performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    val undoneSession = editedSession.copy(contentRevision = 2L,
+                        history = CollageHistory(redo = listOf(edited)))
+                    val undone = awaitCheckpoint("One Undo restores the original layout and retains Photo 2",
+                        CollageRootRecoveryStore.Draft(initial, undoneSession))
+                    assertEquals(initial, rule.runOnIdle { document.value })
+                    assertArrayEquals(original, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+                    Log.i("GzCompactCollageMargin", "backRestored=$releasedMargin oldPointerReleased=$releasedMargin " +
+                        "undoRestored=${initial.layout.margin} checkpoint=${undone.version}")
+                }
             }
         }
 
