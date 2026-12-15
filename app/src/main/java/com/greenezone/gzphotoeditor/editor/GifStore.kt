@@ -233,10 +233,16 @@ object GifStore {
             if (version < 8 && v?.has("pingPong") == true) return null
             if (version == 8 && v?.optBoolean("pingPong", false) != true) return null
             val clip = if (v != null && obj.optInt("version") >= 2) {
-                val times = v.optJSONArray("times")
+                val times = if (v.has("times")) v.getJSONArray("times") else null
                 if (times != null && times.length() > GifVideoMath.MAX_OUTPUT_FRAMES) return null
                 val duration = v.optLong("durationMs", 0)
-                val stamps = if (times == null) emptyList() else (0 until times.length()).map { times.getLong(it) }
+                val stamps = if (times == null) emptyList() else (0 until times.length()).map { index ->
+                    when (val stamp = times.get(index)) {
+                        is Int -> stamp.toLong()
+                        is Long -> stamp
+                        else -> return null
+                    }
+                }
                 if (!validSourceTimes(stamps, duration)) return null
                 GifVideoClip(
                     uri = v.optString("uri", ""),
