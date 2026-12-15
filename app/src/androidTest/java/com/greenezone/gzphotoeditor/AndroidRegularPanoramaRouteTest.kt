@@ -622,6 +622,193 @@ class AndroidRegularPanoramaRouteTest {
         }
     }
 
+    @Test fun parallaxPanoramaRefusesConflictingDepthsThenReopensAlignedShots() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.applicationContext.filesDir, "regular-panorama-v1")
+        fun stages() = directory.listFiles().orEmpty().filter {
+            it.extension == "gzpano" || (it.name.startsWith("stage-") && it.extension == "part")
+        }.toSet()
+        val inherited = stages()
+        val shotWidth = 72
+        val height = 60
+        val split = 30
+        val nearShift = 43
+        val farShift = 51
+        val width = shotWidth + nearShift
+        val priorName = "Before parallax"
+        val panoramaName = "Aligned depth panorama"
+        val panelTag = "regular-panorama-stitch-panel"
+        val previewTag = "regular-panorama-seam-preview"
+        val previewAction = "regular-panorama-seam-preview-action"
+        val openAction = "regular-panorama-stitch-submit"
+        val sentinel = byteArrayOf(27, 44, 83)
+
+        // Different seeded textures make each plane uniquely alignable within the 35% guide.
+        // The parallax pair's best whole-frame score is about .185, beyond the .08 limit.
+        fun texture(worldX: Int, y: Int): Float {
+            val seed = if (y < split) 0x17ac61d1 else 0x39de27bf
+            var bits = ((worldX + 1) * 73_856_093) xor ((y + 1) * 19_349_663) xor seed
+            bits = (bits xor (bits ushr 16)) * 0x45d9f3b
+            bits = (bits xor (bits ushr 16)) * 0x45d9f3b
+            return .08f + ((bits xor (bits ushr 16)) and 255) * (.68f / 255f)
+        }
+
+        fun shot(near: Int, far: Int, right: Boolean): ByteArray =
+            ByteArrayOutputStream().also { output ->
+                PrecisionPng16.writeLinearSrgb(shotWidth, height, output) { y, row ->
+                    val offset = if (y < split) near else far
+                    for (x in 0 until shotWidth) {
+                        val channel = x * 3
+                        if (y == 0) {
+                            // The top row is outside alignment scoring and marks the rendered seam.
+                            row[channel] = if (right) 0f else 1f
+                            row[channel + 1] = 0f
+                            row[channel + 2] = if (right) 1f else 0f
+                        } else {
+                            val value = texture(offset + x, y)
+                            row[channel] = value
+                            row[channel + 1] = value
+                            row[channel + 2] = value
+                        }
+                    }
+                }
+            }.toByteArray()
+
+        fun touchAction(tag: String, label: String) {
+            val action = compose.onNode(hasTestTag(tag) and isEnabled())
+            compose.waitUntil(15_000) { action.isDisplayed() }
+            action.assertIsDisplayed().assertIsEnabled().assertTextContains(label)
+                .performTouchInput { click(center) }
+        }
+
+        try {
+            RegularDngWorkspace(context).use { workspace ->
+                val priorBytes = source(0, 0)
+                val firstBytes = shot(0, 0, right = false)
+                val parallaxBytes = shot(nearShift, farShift, right = true)
+                val alignedBytes = shot(nearShift, nearShift, right = true)
+                val priorUri = workspace.png("before-parallax", priorBytes)
+                val first = workspace.png("depth-reference", firstBytes)
+                val parallax = workspace.png("depth-conflicting-shifts", parallaxBytes)
+                val aligned = workspace.png("depth-matching-shift", alignedBytes)
+                val output = workspace.pngInDownloads("depth-panorama-export", sentinel)
+                fun assertOriginals() {
+                    assertArrayEquals(priorBytes, workspace.read(priorUri))
+                    assertArrayEquals(firstBytes, workspace.read(first))
+                    assertArrayEquals(parallaxBytes, workspace.read(parallax))
+                    assertArrayEquals(alignedBytes, workspace.read(aligned))
+                }
+                lateinit var prior: NativeRegularState
+                lateinit var panorama: NativeRegularState
+                lateinit var panoramaBytes: ByteArray
+
+                workspace.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                    editor.openPrecisionPng(priorUri, scrollToCommand = true)
+                    val initial = editor.awaitRegular {
+                        it.uri == priorUri && it.precisionFormat == RegularPrecisionFormat.PNG16
+                    }
+                    editor.saveProject(priorName, scrollToCommand = true)
+                    val priorRef = requireNotNull(ProjectStore.loadNamed(workspace.storage, priorName)).project
+                    assertEquals(priorName, priorRef.name)
+                    prior = editor.awaitRegular {
+                        it.ownerId == initial.ownerId && it.savedRef == priorRef && it.viewport == null
+                    }
+                    val beforePreview = stages()
+
+                    editor.choosePanoramaShots(listOf(first, parallax))
+                    val secondReady = hasTestTag("regular-panorama-move-up-1") and isEnabled()
+                    compose.waitUntil(15_000) { compose.onAllNodes(secondReady).fetchSemanticsNodes().isNotEmpty() }
+                    compose.onNode(hasSetTextAction() and isEnabled() and
+                        !hasTestTag("regular-panorama-seam-feather") and hasAnyAncestor(hasTestTag(panelTag)))
+                        .performScrollTo().assertIsDisplayed().assertTextContains("35")
+                    touchAction(previewAction, "Preview seam blend")
+                    val refusal = "The overlap could not be aligned confidently. Check shot order and adjust the overlap guide."
+                    waitText(refusal)
+                    compose.onNodeWithTag("regular-panorama-status").assertIsDisplayed().assertTextContains(refusal)
+                    compose.onNodeWithTag(previewTag).assertDoesNotExist()
+                    assertEquals("Conflicting depth shifts must publish no preview", beforePreview, stages())
+                    assertEquals(prior, editor.awaitRegular { true })
+                    assertEquals(priorRef, ProjectStore.loadNamed(workspace.storage, priorName)?.project)
+                    assertArrayEquals(sentinel, workspace.read(output))
+                    assertOriginals()
+
+                    compose.onNodeWithText("Cancel", substring = false).assertIsDisplayed().assertIsEnabled()
+                        .performTouchInput { click(center) }
+                    compose.onNodeWithTag(panelTag).assertDoesNotExist()
+                    assertEquals(prior, editor.awaitRegular { true })
+
+                    editor.choosePanoramaShots(listOf(first, aligned))
+                    touchAction(previewAction, "Preview seam blend")
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithTag(previewTag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    compose.onNodeWithTag(previewTag).performScrollTo().assertIsDisplayed()
+                    val reviewed = (stages() - beforePreview).single().readBytes()
+                    assertEquals(prior, editor.awaitRegular { true })
+                    touchAction(openAction, "Open previewed panorama")
+
+                    val opened = editor.awaitRegular {
+                        it.ownerId != prior.ownerId && it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT
+                    }
+                    assertNull(opened.savedRef)
+                    panoramaBytes = workspace.read(opened.uri)
+                    assertArrayEquals(reviewed, panoramaBytes)
+                    val native = RegularPanoramaSource.open(panoramaBytes.inputStream(), opened.precision)
+                    assertEquals(RegularPanoramaSource.Direction.HORIZONTAL, native.recipe.direction)
+                    assertEquals(35, native.recipe.overlapGuide)
+                    assertEquals(16, native.recipe.feather)
+                    assertEquals(RegularPanoramaMerge.Bounds(0, 0, width, height), native.recipe.bounds)
+                    assertEquals(listOf(RegularPanoramaSource.Position(0, 0), RegularPanoramaSource.Position(nearShift, 0)),
+                        native.recipe.inputs.map { it.position })
+                    assertEquals(listOf(first.toString(), aligned.toString()), native.recipe.inputs.map { it.uri })
+                    assertEquals(listOf(sha(firstBytes), sha(alignedBytes)), native.recipe.inputs.map { it.identity.sha256 })
+                    assertEquals((shotWidth - nearShift) * height, native.overlapPixels)
+                    assertEquals(0, native.uncoveredPixels)
+
+                    editor.saveProject(panoramaName, scrollToCommand = true)
+                    val panoramaRef = requireNotNull(ProjectStore.loadNamed(workspace.storage, panoramaName)).project
+                    assertEquals(panoramaName, panoramaRef.name)
+                    assertNotEquals(priorRef, panoramaRef)
+                    panorama = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == panoramaRef }
+                }, afterRecreate = { editor ->
+                    editor.awaitRecreatedPrecisionPhoto()
+                    editor.openProject(priorName, restoredPhoto = true)
+                    val original = editor.awaitRegular { it.ownerId != prior.ownerId && it.savedRef == prior.savedRef }
+                    assertEquals(prior.precision, original.precision)
+                    assertEquals(prior.document, original.document)
+                    assertEquals(prior.history, original.history)
+                    assertArrayEquals(priorBytes, workspace.read(original.uri))
+                    editor.openProject(panoramaName, restoredPhoto = true)
+                    val reopened = editor.awaitRegular {
+                        it.ownerId != panorama.ownerId && it.savedRef == panorama.savedRef
+                    }
+                    assertEquals(panorama.precision, reopened.precision)
+                    assertEquals(panorama.document, reopened.document)
+                    assertEquals(panorama.history, reopened.history)
+                    assertArrayEquals(panoramaBytes, workspace.read(reopened.uri))
+
+                    editor.openMountedPhotoOption("Export image…")
+                    editor.deliverPngExport(output) { assertArrayEquals(sentinel, workspace.read(output)) }
+                    editor.waitText("Saved $width × $height · 16-bit PNG", substring = true)
+                    val rows = ByteBuffer.wrap(independentRgba16(workspace.read(output), width, height))
+                    fun topPixel(x: Int) = List(4) { channel ->
+                        rows.getShort(1 + x * 8 + channel * 2).toInt() and 65_535
+                    }
+                    val seam = listOf(48_192, 0, 48_192, 65_535)
+                    assertEquals("Before the donor begins", listOf(65_535, 0, 0, 65_535), topPixel(nearShift - 1))
+                    assertEquals("First shared column at X = 43", seam, topPixel(nearShift))
+                    assertEquals("Last shared column", seam, topPixel(shotWidth - 1))
+                    assertEquals("After the reference ends", listOf(0, 0, 65_535, 65_535), topPixel(shotWidth))
+                    assertEquals(prior.savedRef, ProjectStore.loadNamed(workspace.storage, priorName)?.project)
+                    assertEquals(panorama.savedRef, ProjectStore.loadNamed(workspace.storage, panoramaName)?.project)
+                    assertOriginals()
+                })
+            }
+        } finally {
+            (stages() - inherited).forEach { it.delete() }
+        }
+    }
+
     @Test fun completePanoramaPackageReopensEveryShotAndTheExactTransparentOutput() = verifyPortablePanoramaPackage(linked = false)
 
     @Test fun linkedPanoramaRebindsSeparatelyNamedOriginalsAndKeepsTransparentOutput() = verifyPortablePanoramaPackage(linked = true)
