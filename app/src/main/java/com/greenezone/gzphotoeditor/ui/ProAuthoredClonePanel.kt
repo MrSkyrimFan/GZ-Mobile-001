@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProAuthoredClone
 import com.greenezone.gzphotoeditor.editor.ProCloneOperation
+import com.greenezone.gzphotoeditor.editor.ProCloneOperationKind
 import com.greenezone.gzphotoeditor.editor.ProCloneSampling
 import kotlin.math.roundToInt
 
@@ -187,12 +188,20 @@ internal fun ProFillReviewPanel(
     onApply: () -> Unit,
     onCancelSelection: () -> Unit,
     onClose: () -> Unit,
-    kind: ProAuthoredRepairKind = ProAuthoredRepairKind.FILL
+    kind: ProAuthoredRepairKind = ProAuthoredRepairKind.FILL,
+    hardness: Float? = null,
+    onAdjustHardness: (() -> Unit)? = null,
+    onHardness: ((Float) -> Unit)? = null
 ) {
     val filling = kind == ProAuthoredRepairKind.FILL
     val noun = if (filling) "Fill" else if (kind == ProAuthoredRepairKind.HEAL) "Heal" else "Repair"
     val selectedIndex = fills.indexOfFirst { it.id == selected?.id }
-    val canPreview = strength == null || strength != selected?.stroke?.strength
+    val adjustingHardness = !filling && selected?.kind == ProCloneOperationKind.DONOR && hardness != null
+    val validHardness = hardness?.takeIf { it.isFinite() && it in 0f..1f }
+    val removing = strength == null && !adjustingHardness
+    val canPreview = if (adjustingHardness) {
+        validHardness != null && validHardness != selected?.stroke?.destination?.hardness
+    } else strength == null || strength != selected?.stroke?.strength
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(if (filling) "Earlier fills · $layerName" else "Earlier repairs · $layerName",
@@ -201,6 +210,7 @@ internal fun ProFillReviewPanel(
             .testTag("pro-fill-review-close")) { Text("Back to ${kind.title}") }
         if (selectedIndex < 0) {
             Text(if (filling) "Choose a fill to adjust its strength or remove it."
+                else if (onAdjustHardness != null) "Choose a repair to adjust its strength or hardness while keeping its captured pixels."
                 else "Choose a repair to adjust its strength while keeping its captured pixels.",
                 color = EditorMuted, fontSize = 13.sp)
             fills.forEachIndexed { index, operation ->
@@ -211,26 +221,41 @@ internal fun ProFillReviewPanel(
             }
         } else {
             Text("$noun ${selectedIndex + 1}", color = EditorWhite, fontSize = 13.sp)
-            if (strength == null) {
+            if (strength == null || adjustingHardness) {
                 TextButton(enabled = enabled && !verifying, onClick = onAdjustStrength,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-fill-review-adjust-strength")) {
                     Text("Adjust strength")
                 }
-            } else {
+            }
+            if (adjustingHardness) {
+                val value = hardness?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+                    ?: selected?.stroke?.destination?.hardness ?: 1f
+                CloneBrushSlider("Repair hardness", "${(value * 100).roundToInt()}%",
+                    value, 0f..1f, enabled && !verifying && onHardness != null) {
+                    if (it.isFinite()) onHardness?.invoke(it.coerceIn(0f, 1f))
+                }
+            } else if (strength != null) {
                 CloneBrushSlider(if (filling) "Fill strength" else "Repair strength",
                     "${(strength * 100 / 255f).roundToInt()}%",
                     strength.toFloat(), 1f..255f, enabled && !verifying) {
                     onStrength(it.roundToInt())
                 }
             }
+            if (!filling && !adjustingHardness && strength != null &&
+                selected?.kind == ProCloneOperationKind.DONOR && onAdjustHardness != null) {
+                TextButton(enabled = enabled && !verifying, onClick = onAdjustHardness,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-fill-review-adjust-hardness")) {
+                    Text("Adjust hardness")
+                }
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !after, enabled = enabled && canPreview && !verifying,
                     onClick = { onCompare(false) },
-                    label = { Text(if (strength == null) "Before removal" else "Before adjustment") },
+                    label = { Text(if (removing) "Before removal" else "Before adjustment") },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-fill-review-before"))
                 FilterChip(selected = after, enabled = enabled && canPreview && !verifying,
                     onClick = { onCompare(true) },
-                    label = { Text(if (strength == null) "Preview removal" else "Preview adjustment") },
+                    label = { Text(if (removing) "Preview removal" else "Preview adjustment") },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-fill-review-after"))
             }
             if (verifying || canPreview && after && !ready) {
@@ -240,11 +265,15 @@ internal fun ProFillReviewPanel(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(enabled = enabled && after && ready && !verifying, onClick = onApply,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-fill-review-apply")) {
-                    Text(if (strength == null) "Remove fill" else "Apply strength")
+                    Text(when {
+                        adjustingHardness -> "Apply hardness"
+                        removing -> "Remove fill"
+                        else -> "Apply strength"
+                    })
                 }
                 TextButton(onClick = onCancelSelection, modifier = Modifier.heightIn(min = 48.dp)
                     .testTag("pro-fill-review-cancel")) {
-                    Text(if (strength == null) "Keep fill" else "Cancel adjustment")
+                    Text(if (removing) "Keep fill" else "Cancel adjustment")
                 }
             }
         }

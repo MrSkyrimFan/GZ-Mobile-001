@@ -718,6 +718,7 @@ private data class ProFillReview(
     val draft: ProLayerEditDraft? = null,
     val after: Boolean = false,
     val strength: Int? = null,
+    val hardness: Float? = null,
     val kind: ProAuthoredRepairKind = ProAuthoredRepairKind.FILL
 )
 
@@ -2300,7 +2301,16 @@ internal fun ProWorkspaceScreenContent(
             review.original.recipe.operations.none { it === operation }) return
         if (layerEditDraft === review.draft) layerEditDraft = null
         fillReview = review.copy(operation = operation, draft = null, after = true,
-            strength = operation.stroke.strength)
+            strength = operation.stroke.strength, hardness = null)
+    }
+
+    fun selectRepairHardness(review: ProFillReview, operation: ProCloneOperation) {
+        if (!ownsDocumentDeck() || !ownsFillReview(review) || fillApplication != null ||
+            review.kind == ProAuthoredRepairKind.FILL || operation.kind != ProCloneOperationKind.DONOR ||
+            review.original.recipe.operations.none { it === operation }) return
+        if (layerEditDraft === review.draft) layerEditDraft = null
+        fillReview = review.copy(operation = operation, draft = null, after = true,
+            strength = null, hardness = operation.stroke.destination.hardness)
     }
 
     fun previewFillRemoval(review: ProFillReview, operation: ProCloneOperation) {
@@ -2320,7 +2330,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun previewFillStrength(review: ProFillReview, strength: Int) {
         if (!ownsDocumentDeck() || !ownsFillReview(review) || fillApplication != null ||
-            strength !in 1..255 || review.strength == strength) return
+            review.hardness != null || strength !in 1..255 || review.strength == strength) return
         val operation = review.operation ?: return
         val draft = if (strength == operation.stroke.strength) null else {
             val record = ProRepairStrength.preview(review.original, operation, strength) ?: return
@@ -2331,6 +2341,22 @@ internal fun ProWorkspaceScreenContent(
         }
         layerEditDraft = draft
         fillReview = review.copy(draft = draft, after = true, strength = strength)
+    }
+
+    fun previewRepairHardness(review: ProFillReview, hardness: Float) {
+        if (!ownsDocumentDeck() || !ownsFillReview(review) || fillApplication != null ||
+            review.kind == ProAuthoredRepairKind.FILL || review.hardness == null ||
+            !hardness.isFinite() || hardness !in 0f..1f || review.hardness == hardness) return
+        val operation = review.operation ?: return
+        val draft = if (hardness == operation.stroke.destination.hardness) null else {
+            val record = ProRepairHardness.preview(review.original, operation, hardness) ?: return
+            val updated = if (review.kind == ProAuthoredRepairKind.HEAL) {
+                review.owner.layer.copy(authoredHeal = record)
+            } else review.owner.layer.copy(authoredClone = record)
+            ProLayerEditDraft(review.owner, updated)
+        }
+        layerEditDraft = draft
+        fillReview = review.copy(draft = draft, after = true, hardness = hardness)
     }
 
     fun compareFillPreview(review: ProFillReview, after: Boolean) {
@@ -2360,7 +2386,8 @@ internal fun ProWorkspaceScreenContent(
                 commit(withEditedLayer(review.owner, draft.layer))) {
                 preview = frame.bitmap
                 closeFillReview()
-                notice = if (review.kind != ProAuthoredRepairKind.FILL) "Repair strength updated."
+                notice = if (review.hardness != null) "Repair hardness updated."
+                    else if (review.kind != ProAuthoredRepairKind.FILL) "Repair strength updated."
                     else if (review.strength == null) "Fill removed." else "Fill strength updated."
             }
         } catch (canceled: CancellationException) {
@@ -10057,7 +10084,10 @@ internal fun ProWorkspaceScreenContent(
                                             else selectRepairStrength(review, it)
                                         },
                                         onAdjustStrength = {
-                                            review.operation?.let { previewFillStrength(review, it.stroke.strength) }
+                                            review.operation?.let {
+                                                if (review.kind == ProAuthoredRepairKind.FILL) previewFillStrength(review, it.stroke.strength)
+                                                else selectRepairStrength(review, it)
+                                            }
                                         },
                                         onStrength = { previewFillStrength(review, it) },
                                         onCompare = { compareFillPreview(review, it) },
@@ -10069,7 +10099,14 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         onCancelSelection = { if (ownsFillReview(review)) clearFillSelection() },
                                         onClose = { if (ownsFillReview(review)) closeFillReview() },
-                                        kind = review.kind
+                                        kind = review.kind,
+                                        hardness = review.hardness,
+                                        onAdjustHardness = if (review.kind == ProAuthoredRepairKind.FILL) null else {
+                                            { review.operation?.let { selectRepairHardness(review, it) } }
+                                        },
+                                        onHardness = if (review.kind == ProAuthoredRepairKind.FILL) null else {
+                                            { previewRepairHardness(review, it) }
+                                        }
                                     )
                                 } else if (shownCloneDonorReview != null) {
                                     val review = shownCloneDonorReview
