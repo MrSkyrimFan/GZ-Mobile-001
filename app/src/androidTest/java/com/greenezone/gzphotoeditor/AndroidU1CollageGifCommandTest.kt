@@ -19,19 +19,28 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.CollageAspect
@@ -42,6 +51,7 @@ import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GifAspect
@@ -435,6 +445,199 @@ class AndroidU1CollageGifCommandTest {
                 assertArrayEquals(original, bytes(source))
             } finally {
                 releaseSave.countDown()
+            }
+        }
+    }
+
+    @Test fun compactRegularResetRefusesEmptyAndHeldSaveThenCommitsOneUndoableEdit() {
+        RegularDngWorkspace(rule.activity).use { media ->
+            val original = RegularDngTestBytes.regularPng()
+            val source = media.png("compact-regular-reset", original)
+            isolated { storage, mounted ->
+                val context = storageContext(rule.activity, storage)
+                val name = "Reset availability"
+                val edited = EditDocument(quarterTurns = 1)
+                val neutral = EditDocument()
+                assertTrue(ProjectStore.save(context, name, source, edited))
+                val named = requireNotNull(ProjectStore.loadNamed(context, name))
+                assertEquals(source, named.content.image)
+                assertEquals(edited, named.content.document)
+                assertArrayEquals(original, media.read(source))
+
+                val nativeStore = NativeWorkStore(context)
+                val saveStarted = CountDownLatch(1)
+                val releaseSave = CountDownLatch(1)
+                val saves = CopyOnWriteArrayList<Triple<ProjectSaveIntent, Uri, EditDocument>>()
+                val hostTag = "compact-regular-reset-owner"
+                val resetTag = "workspace-command-reset"
+                val emptyReason = "Open a photo first."
+                val busyReason = "Wait for the current operation."
+                val resetTitle = "Reset all edits?"
+                val density = rule.activity.resources.displayMetrics.density
+                val minimumTouch = 48f * density
+                var measuredFontScale = 0f
+
+                fun awaitRegular(label: String, matches: (NativeRegularState) -> Boolean): NativeRegularState {
+                    var latest: NativeRegularState? = null
+                    try {
+                        rule.waitUntil(label, 15_000) {
+                            latest = runBlocking {
+                                val catalog = when (val result = nativeStore.recover()) {
+                                    is NativeWorkResult.Ok -> result.value
+                                    is NativeWorkResult.Failed -> error("Cannot read Regular work: ${result.reason}")
+                                }
+                                val active = catalog.active ?: return@runBlocking null
+                                when (val loaded = nativeStore.load(active.ref)) {
+                                    is NativeWorkResult.Ok -> loaded.value.state.regular
+                                    is NativeWorkResult.Failed -> {
+                                        // A newer acknowledgement can replace the selected ref before the read.
+                                        assertEquals(NativeWorkFailure.STALE, loaded.reason)
+                                        null
+                                    }
+                                }
+                            } ?: latest
+                            latest?.let(matches) == true
+                        }
+                    } catch (timeout: ComposeTimeoutException) {
+                        val last = latest
+                        timeout.addSuppressed(AssertionError(
+                            "$label: owner=${last?.ownerId}, revision=${last?.contentRevision}, " +
+                                "turns=${last?.document?.quarterTurns}, undo=${last?.history?.undo?.size}, " +
+                                "redo=${last?.history?.redo?.size}, viewport=${last?.viewport}, saved=${last?.savedRef}"
+                        ))
+                        throw timeout
+                    }
+                    return requireNotNull(latest)
+                }
+
+                fun openOption(tag: String): SemanticsNodeInteraction {
+                    rule.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
+                        .performTouchInput { click(center) }
+                    rule.waitUntil("Options exposes $tag", 15_000) {
+                        rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    rule.onAllNodesWithTag(tag).assertCountEquals(1)
+                    return rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+                }
+
+                fun assertVisibleReset(action: SemanticsNodeInteraction) {
+                    action.assert(hasText("Reset all edits…", substring = false))
+                    val node = action.fetchSemanticsNode()
+                    val scroll = requireNotNull(generateSequence(node.parent) { it.parent }.firstOrNull {
+                        SemanticsProperties.VerticalScrollAxisRange in it.config
+                    }) { "Reset is not mounted in the scrollable Options popup" }
+                    val position = node.positionInRoot
+                    val measured = Rect(position.x, position.y, position.x + node.size.width, position.y + node.size.height)
+                    val clipped = node.boundsInRoot
+                    val reachable = measured.intersect(clipped).intersect(node.touchBoundsInRoot)
+                        .intersect(scroll.boundsInRoot)
+                    assertTrue("Reset needs 48dp of visible touch area. " +
+                        "measured=$measured clipped=$clipped parent=${scroll.boundsInRoot} reachable=$reachable",
+                        reachable.width + 1f >= minimumTouch && reachable.height + 1f >= minimumTouch &&
+                            reachable.contains(clipped.center))
+                }
+
+                fun assertResetUnavailable(action: SemanticsNodeInteraction, reason: String, otherReason: String) {
+                    assertVisibleReset(action)
+                    action.assertIsNotEnabled().assert(hasText(reason, substring = false))
+                        .assert(!hasText(otherReason, substring = false))
+                        .performTouchInput { click(center) }
+                    rule.onNodeWithText(resetTitle, substring = false).assertDoesNotExist()
+                    action.assertIsDisplayed().assertIsNotEnabled()
+                }
+
+                try {
+                    rule.setContent {
+                        if (mounted.value) Workspace(storage) {
+                            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
+                                val currentScale = LocalDensity.current.fontScale
+                                SideEffect { measuredFontScale = currentScale }
+                                Box(Modifier.requiredSize(320.dp, 360.dp).testTag(hostTag)) {
+                                    PhotoEditorScreen(recoverStandaloneRegular = true,
+                                        savePhotoProject = { owner, intent, image, document ->
+                                            saves += Triple(intent, image, document)
+                                            saveStarted.countDown()
+                                            check(releaseSave.await(30, TimeUnit.SECONDS)) { "Fixture Save was not released" }
+                                            ProjectStore.saveNamed(owner, intent, image, document)
+                                        })
+                                }
+                            }
+                        }
+                    }
+
+                    waitText("Choose Options → New Photo to begin.")
+                    val viewport = rule.onNodeWithTag(hostTag).fetchSemanticsNode().boundsInRoot
+                    assertEquals("Compact width", 320f * density, viewport.width, 1f)
+                    assertEquals("Compact height", 360f * density, viewport.height, 1f)
+                    assertEquals("Mounted font scale", 2f, rule.runOnIdle { measuredFontScale }, 0f)
+
+                    assertResetUnavailable(openOption(resetTag), emptyReason, busyReason)
+                    assertTrue("No Save starts from an empty Reset attempt", saves.isEmpty())
+                    assertEquals(named, ProjectStore.loadNamed(context, name))
+                    rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+                    rule.waitUntil("Empty Options dismisses", 15_000) {
+                        rule.onAllNodesWithTag(resetTag).fetchSemanticsNodes().isEmpty()
+                    }
+
+                    openOption("workspace-command-open_project").assertIsEnabled().performTouchInput { click(center) }
+                    waitText(named.project.name)
+                    tapDialog(named.project.name)
+                    tapDialog("Open project")
+                    waitText("Project restored")
+                    val baseline = awaitRegular("The named, edited Regular owner is acknowledged") {
+                        it.uri == source && it.savedRef == named.project && it.document == edited
+                    }
+                    assertNull("The default Looks viewport is neutral", baseline.viewport)
+                    assertEquals("The opened edit has no pending history", EditHistory(), baseline.history)
+                    rule.onNodeWithContentDescription("Undo", substring = false).assertIsNotEnabled()
+
+                    openOption("workspace-command-save").assertIsEnabled().performTouchInput { click(center) }
+                    rule.waitUntil("The real named Save reaches its held write", 15_000) { saveStarted.count == 0L }
+                    assertEquals(listOf(Triple(ProjectSaveIntent.Update(named.project), source, edited)), saves.toList())
+                    val busyReset = openOption(resetTag)
+                    assertResetUnavailable(busyReset, busyReason, emptyReason)
+                    assertEquals("A busy touch must preserve the full acknowledged Regular state",
+                        baseline, awaitRegular("Regular owner during the held Save") { it.ownerId == baseline.ownerId })
+                    assertEquals("The held write has not modified the saved project", named, ProjectStore.loadNamed(context, name))
+                    assertArrayEquals(original, media.read(source))
+
+                    releaseSave.countDown()
+                    waitText("Project saved on your phone")
+                    rule.waitUntil("Reset becomes enabled in the existing Options popup", 15_000) {
+                        rule.onAllNodes(hasTestTag(resetTag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    val readyReset = busyReset.performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    assertVisibleReset(readyReset)
+                    readyReset.assert(hasClickAction()).assert(!hasText(busyReason, substring = false))
+                    assertEquals("Save must leave the mounted edit and history intact",
+                        baseline, awaitRegular("Regular owner after the Save acknowledgement") { it.ownerId == baseline.ownerId })
+
+                    readyReset.performTouchInput { click(center) }
+                    rule.onNodeWithText(resetTitle, substring = false).assertIsDisplayed()
+                    assertEquals("Opening Reset confirmation does not edit the document",
+                        baseline, awaitRegular("Regular owner before confirming Reset") { it.ownerId == baseline.ownerId })
+                    tapDialog("Reset")
+                    val resetRevision = baseline.contentRevision + 1
+                    val reset = awaitRegular("One confirmed Reset is acknowledged") { it.contentRevision >= resetRevision }
+                    assertEquals("Confirmation commits one exact Reset and preserves the owner and viewport",
+                        baseline.copy(contentRevision = resetRevision, document = neutral,
+                            history = EditHistory(undo = listOf(edited))), reset)
+
+                    tapHistory("Undo")
+                    val undoRevision = resetRevision + 1
+                    val undone = awaitRegular("One physical Undo after Reset is acknowledged") {
+                        it.contentRevision >= undoRevision
+                    }
+                    assertEquals("One Undo restores the exact prior edit and does not save or replace the photo",
+                        baseline.copy(contentRevision = undoRevision, history = EditHistory(redo = listOf(neutral))), undone)
+                    rule.onNodeWithContentDescription("Undo", substring = false).assertIsNotEnabled()
+                    assertEquals("Reset and Undo do not write another named version", 1, saves.size)
+                    assertEquals("The saved project retains its exact version, photo and edits",
+                        named, ProjectStore.loadNamed(context, named.project))
+                    assertArrayEquals("The provider original is byte-identical", original, media.read(source))
+                } finally {
+                    releaseSave.countDown()
+                }
             }
         }
     }
