@@ -35,6 +35,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.isCheckpointReadyFor
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
@@ -63,7 +64,12 @@ class ProRepairStrengthUiTest {
         var outputPickers = 0
     }
 
-    private data class Snapshot(val document: ProDocument, val session: ProWorkspaceSession)
+    private data class Snapshot(val document: ProDocument, val session: ProWorkspaceSession) {
+        fun checkedSession(): ProWorkspaceSession {
+            assertTrue("The mounted session must own this exact revision", session.isCheckpointReadyFor(document))
+            return session.copy(checkpointBinding = null)
+        }
+    }
     private data class Custody(
         val live: Snapshot, val named: NamedProject<ProStore.SavedProject>, val wire: ByteArray
     )
@@ -335,8 +341,8 @@ class ProRepairStrengthUiTest {
             assertEquals(before.session.history.undo, after.session.history.undo.dropLast(1))
             assertEquals(before.document, after.session.history.undo.last().document)
             assertTrue(after.session.history.redo.isEmpty())
-            assertEquals(before.session.copy(history = after.session.history,
-                contentRevision = before.session.contentRevision + 1L), after.session)
+            assertEquals(before.session.copy(checkpointBinding = null, history = after.session.history,
+                contentRevision = before.session.contentRevision + 1L), after.checkedSession())
         }
     }
 
@@ -396,14 +402,14 @@ class ProRepairStrengthUiTest {
         val undone = snapshot(work)
         assertEquals(before.session.history.undo, undone.session.history.undo)
         assertEquals(after.document, undone.session.history.redo.single().document)
-        assertEquals(after.session.copy(history = undone.session.history,
-            contentRevision = after.session.contentRevision + 1L), undone.session)
+        assertEquals(after.session.copy(checkpointBinding = null, history = undone.session.history,
+            contentRevision = after.session.contentRevision + 1L), undone.checkedSession())
         assertArrayEquals(beforePixels, exportPng(work, owned, chooseFormat = false))
         history("Redo")
         waitFor("Redo restored the adjusted document") { work.document.value == after.document }
         val redone = snapshot(work)
         assertEquals(after.session.history, redone.session.history)
-        assertEquals(after.session.copy(contentRevision = after.session.contentRevision + 2L), redone.session)
+        assertEquals(after.session.copy(checkpointBinding = null, contentRevision = after.session.contentRevision + 2L), redone.checkedSession())
         assertArrayEquals(afterPixels, exportPng(work, owned, chooseFormat = false))
     }
 
