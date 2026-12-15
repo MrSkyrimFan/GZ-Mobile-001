@@ -1157,12 +1157,12 @@ internal class NativeWorkCodec(
     private fun emptyPro(doc: ProDocument): JSONObject = JSONObject().put("empty", true)
         .put("canvas", canvasJson(ProCanvasSetup.from(doc))).apply {
             require(doc.linkedFinishes.isEmpty() && doc.layerTree == null && doc.savedSelections.channels.isEmpty())
-            require(doc.oraExternalText == null)
+            require(doc.oraExternalText == null && doc.psdCopyright == null)
             doc.sourceCanvasSetup?.let { put("setup", canvasJson(it)) }
         }
 
     private fun decodeEmptyPro(json: JSONObject): ProDocument {
-        require(!json.has("oraExternalText") && !json.has("version"))
+        require(!json.has("oraExternalText") && !json.has("psdCopyright") && !json.has("version"))
         val canvas = readCanvas(json.getJSONObject("canvas"))
         return ProDocument(aspect = canvas.aspect, background = canvas.background,
             sourceAspectRatio = canvas.sourceAspectRatio, canvasSize = canvas.canvasSize,
