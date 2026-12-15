@@ -138,14 +138,17 @@ internal class DngGainMap private constructor(
                     val stageTwoVignette = stage == 2 && imagePlanes == 3 && operation == VIGNETTE_RADIAL_OPCODE
                     val supported = operation in MAP_TABLE_OPCODE..SCALE_PER_COLUMN_OPCODE ||
                         stageTwoVignette || (stage == 3 && operation == VIGNETTE_RADIAL_OPCODE) || warpModel != null
-                    if (!supported) {
-                        if (flags and 1 != 0) return@repeat
-                        throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.")
-                    }
                     val optional = flags and 1 != 0
+                    if (!supported) {
+                        if (optional) return@repeat
+                        throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.",
+                            DngSensor.Unsupported.Reason.REQUIRED_OPCODE)
+                    }
                     if (version != DNG_1_3) {
                         if (optional && (warpModel != null || stageTwoVignette)) return@repeat
-                        throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.")
+                        val reason = if (optional) DngSensor.Unsupported.Reason.OTHER
+                            else DngSensor.Unsupported.Reason.REQUIRED_OPCODE
+                        throw DngSensor.Unsupported("The DNG Stage $stage opcode or version is unsupported.", reason)
                     }
                     val correction = when {
                         warpModel != null -> try {

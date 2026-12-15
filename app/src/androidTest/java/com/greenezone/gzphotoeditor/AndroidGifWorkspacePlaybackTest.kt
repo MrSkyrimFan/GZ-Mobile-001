@@ -30,12 +30,15 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -67,6 +70,7 @@ class AndroidGifWorkspacePlaybackTest {
         initial: GifDocument,
         destination: Uri? = null,
         pausedPresentation: (suspend (Int) -> Unit)? = null,
+        fontScale: Float? = null,
         changed: (GifDocument) -> Unit = {}
     ) {
         val owner = object : ActivityResultRegistryOwner {
@@ -82,9 +86,11 @@ class AndroidGifWorkspacePlaybackTest {
         }
         rule.setContent {
             var doc by remember { mutableStateOf(initial) }
+            val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalActivityResultRegistryOwner provides owner,
-                LocalGifPausedFramePresentationGate provides pausedPresentation
+                LocalGifPausedFramePresentationGate provides pausedPresentation,
+                LocalDensity provides (fontScale?.let { Density(density.density, it) } ?: density)
             ) {
                 VideoGifScreen(doc, { doc = it; changed(it) }, {}, {}, {})
             }
@@ -585,6 +591,129 @@ class AndroidGifWorkspacePlaybackTest {
                 PendingGifRecipe.decode(it.recipe)?.document?.video?.uri == source.toString()
             }?.let { journal.discard(it) }
             resolver.delete(destination, null, null)
+            resolver.delete(source, null, null)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun staticCaptionKeepsOverLimitTextEditableThroughNamedSave() {
+        val suffix = UUID.randomUUID().toString().take(8)
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-caption-$suffix.gif", "image/gif") { out ->
+            val colors = listOf(Color.RED, Color.BLUE)
+            val recipe = GifDocument(frames = colors.indices.map { "content://photo/$it" },
+                delayMs = 200, size = GifSize.SMALL, forever = false)
+            GifEncoder.write(out, recipe) { index ->
+                Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+            }
+        }
+        val name = "Caption $suffix"
+        try {
+            val originalBytes = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
+            val original = VideoGifSource.document(context, source)
+            val originalClip = requireNotNull(original.video)
+            var latest = original
+            var publications = 0
+            show(original, fontScale = 2f) { latest = it; publications++ }
+            waitFrame(1)
+            val dialog = hasAnyAncestor(isDialog())
+            val input = rule.onNode(hasSetTextAction() and dialog)
+            val apply = rule.onNode(hasText("Apply", substring = false) and dialog)
+            val guidance = rule.onNode(hasText("Shorten the caption to apply.", substring = true) and dialog)
+
+            fun openCaption(label: String) {
+                rule.onNode(hasText("Caption", substring = false) and hasClickAction())
+                    .performScrollTo().assertIsEnabled().performClick()
+                rule.onNode(hasText(label, substring = false) and hasClickAction())
+                    .performScrollTo().assertIsEnabled().performClick()
+                input.assertIsDisplayed()
+            }
+
+            fun expectText(expected: String) {
+                assertEquals("The caption field must keep the entire editable draft", expected,
+                    input.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            }
+
+            fun expectOverLimit(expected: String) {
+                expectText(expected)
+                apply.assertIsNotEnabled()
+                guidance.assertIsDisplayed()
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            }
+
+            fun applyCaption(expected: String): GifDocument {
+                expectText(expected)
+                guidance.assertDoesNotExist()
+                apply.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val edited = rule.runOnIdle { latest }
+                assertEquals(expected, edited.edits.creative.text.single().content)
+                assertEquals(originalClip, edited.video)
+                return edited
+            }
+
+            fun saveAndReopen(expected: GifDocument, first: Boolean): NamedProjectRef {
+                rule.onNodeWithText("Options", substring = false).performClick()
+                rule.onNodeWithText("Save project", substring = false).performClick()
+                if (first) {
+                    rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+                    rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsEnabled().performClick()
+                }
+                rule.waitUntil(15_000) {
+                    GifStore.loadNamed(context, name)?.content == expected &&
+                        rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+                }
+                val saved = requireNotNull(GifStore.loadNamed(context, name))
+                val beforeOpen = rule.runOnIdle { publications }
+                rule.onNodeWithText("Options", substring = false).performClick()
+                rule.onNodeWithText("Open project…", substring = false).performClick()
+                rule.onNode(hasText(name, substring = false) and hasAnyAncestor(isDialog()))
+                    .performScrollTo().assertIsEnabled().performClick()
+                rule.waitUntil(15_000) { rule.runOnIdle { publications > beforeOpen && latest == expected } }
+                waitFrame(1)
+                assertEquals(expected.edits.creative.text.single().content,
+                    rule.runOnIdle { latest.edits.creative.text.single().content })
+                assertEquals(originalClip.schedule, rule.runOnIdle { requireNotNull(latest.video).schedule })
+                assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+                return saved.project
+            }
+
+            val emoji = "\uD83D\uDE42"
+            val prefix = " " + "a".repeat(77)
+            val suffixText = "z".repeat(79) + " "
+            val fits = prefix + suffixText + emoji
+            val crosses = prefix + suffixText + "z" + emoji
+            assertEquals(160, fits.length)
+            assertEquals(161, crosses.length)
+
+            openCaption("Add caption")
+            input.performTextReplacement(fits)
+            val firstDocument = applyCaption(fits)
+            val first = saveAndReopen(firstDocument, first = true)
+
+            openCaption("Edit caption")
+            input.performTextReplacement(crosses)
+            expectOverLimit(crosses)
+            rule.onNode(hasText("Cancel", substring = false) and dialog)
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            assertEquals(firstDocument, rule.runOnIdle { latest })
+            assertEquals(first, GifStore.loadNamed(context, name)?.project)
+
+            openCaption("Edit caption")
+            expectText(fits)
+            input.performTextInputSelection(TextRange(prefix.length))
+            input.performTextInput(emoji)
+            val inserted = prefix + emoji + suffixText + emoji
+            expectOverLimit(inserted)
+            input.performTextInputSelection(TextRange(inserted.length - emoji.length, inserted.length))
+            input.assertIsFocused().performKeyInput { pressKey(Key.Backspace) }
+            val corrected = prefix + emoji + suffixText
+            assertEquals(160, corrected.length)
+            val second = saveAndReopen(applyCaption(corrected), first = false)
+            assertEquals(first.id, second.id)
+            assertNotEquals(first.version, second.version)
+        } finally {
+            GifStore.deleteProject(context, name)
             resolver.delete(source, null, null)
         }
     }
