@@ -1888,7 +1888,7 @@ internal fun ProWorkspaceScreenContent(
             if (reduced.roots.isEmpty()) document.copy(layers = remaining, layerTree = null)
             else document.copy(layers = remaining).withLayerTree(reduced)
         } else document.copy(layers = remaining)
-        val result = if (remaining.isEmpty()) next.copy(oraExternalText = null) else next
+        val result = if (remaining.isEmpty()) next.copy(oraExternalText = null, psdCopyright = null) else next
         if (commit(result)) {
             clearToolDrafts()
             selected = index.coerceAtMost(remaining.lastIndex).coerceAtLeast(0)
