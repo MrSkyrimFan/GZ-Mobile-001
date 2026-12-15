@@ -505,6 +505,18 @@ class RegularInkOrderUiTest {
                 }
             }
 
+            fun windowStatus(): String = compose.runOnIdle {
+                val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                    .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)
+                    .filterIsInstance<MainActivity>().singleOrNull()
+                    ?: return@runOnIdle "no unique resumed editor"
+                val view = activity.window.decorView
+                val insets = androidx.core.view.ViewCompat.getRootWindowInsets(view)
+                val ime = androidx.core.view.WindowInsetsCompat.Type.ime()
+                "ime=${insets?.isVisible(ime)}/${insets?.getInsets(ime)?.bottom}px " +
+                    "window=${view.width}x${view.height} focus=${view.hasWindowFocus()}"
+            }
+
             fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
                 editor.openProject(oldName, scrollToCommand = true)
                 val opened = editor.awaitRegular { it.uri == source && it.savedRef == baseline.project && it.document == entry }
@@ -539,12 +551,15 @@ class RegularInkOrderUiTest {
                     .assertIsDisplayed()
                 compose.onNode(rotation).performScrollTo().assertIsDisplayed().assertIsEnabled()
                     .performTextReplacement("90")
+                val editingRotationWindow = windowStatus()
                 assertEquals(before, editor.awaitRegular { it.ownerId == before.ownerId })
                 dialogAction("Apply")
                 val turned = checkpoint(editor, "Quarter-turn of the selected hand-placed stroke", before.ownerId,
                     transformed, before.contentRevision + 1L, "DRAW")
                 assertCommit(before, turned, transformed)
                 assertEquals(before.viewport, turned.viewport)
+                compose.onNode(rotation).assertDoesNotExist()
+                val afterApplyWindow = windowStatus()
 
                 if (!tools.isDisplayed()) {
                     canvas.assert(hasStateDescription("Editing controls hidden"))
@@ -565,18 +580,64 @@ class RegularInkOrderUiTest {
                 val cropStart = checkpoint(editor, "The Crop tool owns the unchanged mixed order", before.ownerId,
                     transformed, redone.contentRevision, "CROP")
                 assertEquals(redone.copy(viewport = cropStart.viewport), cropStart)
+                val cropNodes = compose.onAllNodesWithTag("crop-frame", useUnmergedTree = true)
+                val beforePresetCount = cropNodes.fetchSemanticsNodes().size
+                val enteringCropWindow = windowStatus()
                 tap("1:1")
                 val preset = checkpoint(editor, "Centered square preset", before.ownerId, centered,
                     cropStart.contentRevision + 1L, "CROP")
                 assertCommit(cropStart, preset, centered)
+                compose.onNodeWithText("1:1", substring = false).assertIsDisplayed().assertIsSelected()
                 val cropFrame = compose.onNodeWithTag("crop-frame")
-                await("A visible movable Crop frame") { cropFrame.isDisplayed() }
+                val previewErrors = compose.onAllNodesWithText("Preview error:", substring = true, useUnmergedTree = true)
+                var firstPreviewError: String? = null
+                try {
+                    await("A visible movable Crop frame") {
+                        if (cropFrame.isDisplayed()) {
+                            true
+                        } else {
+                            if (firstPreviewError == null) {
+                                val text = androidx.compose.ui.semantics.SemanticsProperties.Text
+                                val config = previewErrors.fetchSemanticsNodes().firstOrNull()?.config
+                                if (config != null && text in config) {
+                                    firstPreviewError = config[text].joinToString(" ") { it.text }.take(160)
+                                }
+                            }
+                            false
+                        }
+                    }
+                } catch (failure: ComposeTimeoutException) {
+                    fun geometry(nodes: List<androidx.compose.ui.semantics.SemanticsNode>): String {
+                        val first = nodes.firstOrNull() ?: return "0"
+                        return "${nodes.size} measured=${first.size} at ${first.positionInRoot} " +
+                            "clipped=${first.boundsInRoot} touch=${first.touchBoundsInRoot}"
+                    }
+                    val snapshot = runCatching {
+                        val overlay = geometry(cropNodes.fetchSemanticsNodes())
+                        val image = geometry(compose.onAllNodesWithContentDescription(description,
+                            substring = false, useUnmergedTree = true).fetchSemanticsNodes())
+                        val processing = compose.onAllNodesWithText("Processing…", substring = false)
+                            .fetchSemanticsNodes().size
+                        "overlay before 1:1=$beforePresetCount after 1:1=$overlay; canvas=$image; " +
+                            "processing=$processing; viewport=${preset.viewport}; current ${windowStatus()}"
+                    }.getOrElse { "Crop diagnostics unavailable: ${it.message}" }
+                    failure.addSuppressed(AssertionError("Rotation field $editingRotationWindow; " +
+                        "Apply closed $afterApplyWindow; Crop entered $enteringCropWindow; " +
+                        "$snapshot; preview error=${firstPreviewError ?: "none observed"}"))
+                    throw failure
+                }
+                val overlay = cropFrame.assertIsDisplayed().fetchSemanticsNode()
+                val reachable = overlay.boundsInRoot.intersect(overlay.touchBoundsInRoot)
                 val inset = (16f * context.resources.displayMetrics.density).roundToInt()
                 cropFrame.performTouchInput {
                     val fit = min((width - 2f * inset) / sourceWidth, (height - 2f * inset) / sourceHeight)
+                    val dragEnd = center + Offset(sourceWidth * fit * .32f, 0f)
+                    assertTrue("Both real Crop drag points must be visible in $reachable; fit=$fit",
+                        fit > 0f && reachable.contains(overlay.positionInRoot + center) &&
+                            reachable.contains(overlay.positionInRoot + dragEnd))
                     down(center)
                     try {
-                        moveTo(center + Offset(sourceWidth * fit * .32f, 0f))
+                        moveTo(dragEnd)
                     } finally { up() }
                 }
                 val moved = checkpoint(editor, "Rightmost off-center square after physical drag", before.ownerId,
