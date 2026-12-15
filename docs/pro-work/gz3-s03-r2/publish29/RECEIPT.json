@@ -1,0 +1,66 @@
+{
+  "api": 29,
+  "app": "45735b14a29b6b7ea40fb2f271d2f2ca7078c9b3",
+  "archive": "560e28ef254248817db189abd333269e6cef39b151e269b7a479d75bf26b5ce1",
+  "attempt": 1,
+  "check": "61a3f018053958f5af2ddba46375a94246c10e99",
+  "files": {
+    "pro-publication/publish-reopen/instrumentation.txt": "ec8323602dc08f6191696dbb6e5f53506929c6a0dc8a769357e1dd164b67107e",
+    "pro-publication/publish-reopen/junit/TEST-pro-context.xml": "05d30d401883063c581da22627867160339391d4f5ed427019a86ef173a123a5",
+    "pro-publication/publish-seed/before-stop-instrumentation.txt": "a232ed432f54c92e8d4860eea4887ca0bbb1bf2054f30e5eca18563109178c36",
+    "pro-publication/publish-seed/instrumentation.txt": "a6631c7770b69ba407b0a9831da13d848dd39a4508b501c5ee91f219dd401d20"
+  },
+  "heap": "256m",
+  "run": 49631791813,
+  "signed_sha256": [
+    "27149da0c47776e9151986e87f0d60620d40b98ee2c23e232503550c4ad350fa",
+    "a4e1bf36b2d28d44af5e339349978f4278a9a1948e302ab1025348ae330eb044"
+  ],
+  "verified": {
+    "api": 29,
+    "api35_durable_terminal_zero": false,
+    "catalog_revisions": {
+      "a": 1,
+      "b": 2
+    },
+    "duration_seconds": 21.97075088,
+    "emitterAudit": {
+      "boundaryLine": 191,
+      "finishLine": 619,
+      "proofLine": 550,
+      "rawSHA256": "ce931f7afe95674a43f86b6bb383d48aeefcec73ffb581b5f26b18a313ad3e32",
+      "receipt": {
+        "boundary": "gz3-publish-reopen-8b4506fd97b6400c8f99ccec61a3f759",
+        "freshPid": 8262,
+        "matchedStartProofFinish": true,
+        "phase": "publish-reopen",
+        "rootId": "pc-root-338a1834-9a84-44ed-b660-4f4c22bfced1",
+        "seedPid": 8078,
+        "verifiedEarlierRows": 68
+      },
+      "startLine": 252,
+      "timedSHA256": "9bd613ae85270218c27a2f97d94eea4e7378ec8ee5e692f370dbb80cbad11331"
+    },
+    "external_phase_invocations": 2,
+    "final_revision": 3,
+    "fresh_junit_passes": 1,
+    "fresh_raw_passes": 1,
+    "held_proof_sha256": "e5f4fa144b79aaa45134df05be40e4c28d7a2c9d0077cda1954d99f3162efc71",
+    "ordinary_methods": 0,
+    "pids": {
+      "fresh": 8262,
+      "held_and_stopped": 8078
+    },
+    "restored_revision": 1,
+    "root_id": "pc-root-338a1834-9a84-44ed-b660-4f4c22bfced1",
+    "seed": {
+      "actual_guest_shell_exit": 0,
+      "interruption_reasons": [
+        "INSTRUMENTATION_RESULT: shortMsg=Process crashed."
+      ],
+      "raw_completions": 0,
+      "raw_starts": 1,
+      "result": "expected-external-abort"
+    }
+  }
+}

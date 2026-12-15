@@ -1,0 +1,117 @@
+{
+  "api": 29,
+  "app": "45735b14a29b6b7ea40fb2f271d2f2ca7078c9b3",
+  "archive": "ef6aa50d7d078ca8da6872e5ef4cd6a4d6f0c005a3c026e9e7280f739ef6f0f3",
+  "attempt": 1,
+  "check": "61a3f018053958f5af2ddba46375a94246c10e99",
+  "files": {
+    "ordinary.instrumentation.txt": "487d4c29332690f14cd3d4c470ec0236c838fa889b5e9c5c29ad248cedebb010",
+    "ordinary/TEST-android-shard.xml": "e25b19892a9ce5d0666da792563e57bf88a145ed03aaee62d915348c3890bc5b",
+    "pro-context/reopen/instrumentation.txt": "3e431042b2fe7c2ab7a30431282f966fbbf9c82e1e26a58af423eb329da4a160",
+    "pro-context/seed/instrumentation.txt": "532d63b6b9c5719dd1a50a5043e31d97ef502f79154ce3bbb83e0e37963530e9"
+  },
+  "heap": "256m",
+  "run": 49631791813,
+  "signed_sha256": [
+    "27149da0c47776e9151986e87f0d60620d40b98ee2c23e232503550c4ad350fa",
+    "a4e1bf36b2d28d44af5e339349978f4278a9a1948e302ab1025348ae330eb044"
+  ],
+  "verified": {
+    "chain": {
+      "externalPhaseInvocations": 2,
+      "ordinaryMethods": 2,
+      "reopenPid": 8498,
+      "restoredRevision": 12,
+      "result": "passed",
+      "rootId": "pc-root-e27727b2-d2e0-4c02-bd64-dc5c81fa0b38",
+      "seedPid": 8284,
+      "seedRevision": 12,
+      "stoppedHostPid": 8419,
+      "targetId": "68000000-0000-4000-8000-000000000005"
+    },
+    "emitterAudit": {
+      "boundaryLine": 279,
+      "finishLine": 822,
+      "proofLine": 715,
+      "rawSHA256": "41172813d1ac60ba5fd57d2f596dc900c990857cdf818c9b148d285614c656bc",
+      "receipt": {
+        "boundary": "gz3-reopen-c7ac062ec36e48af9725c869f3b60e5c",
+        "freshPid": 8498,
+        "matchedStartProofFinish": true,
+        "phase": "reopen",
+        "rootId": "pc-root-e27727b2-d2e0-4c02-bd64-dc5c81fa0b38",
+        "seedPid": 8284,
+        "verifiedEarlierRows": 0
+      },
+      "startLine": 457,
+      "timedSHA256": "6d4f9b3086cef1bcefc76cbea5d380c9e056bd1c29658b91fc4146a8c27c9de4"
+    },
+    "junit": {
+      "passes": [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength",
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery"
+      ],
+      "seconds": null
+    },
+    "raw_events": [
+      [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength",
+        1,
+        1
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#cloneAndMatchPatchDecksEditSelectedFrozenDonorStrength",
+        1,
+        0
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery",
+        2,
+        1
+      ],
+      [
+        "com.greenezone.gzphotoeditor.ProRepairStrengthUiTest#selectedHealStrengthKeepsFrozenPixelsThroughRefusalAndRecovery",
+        2,
+        0
+      ]
+    ],
+    "reopen": {
+      "passes": [
+        "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext"
+      ],
+      "seconds": null
+    },
+    "reopen_proof": {
+      "finalRevision": 14,
+      "firstEditWithoutReselection": true,
+      "originalsVerified": true,
+      "pngVerified": true,
+      "reopenPid": 8498,
+      "restoredRevision": 12,
+      "rootId": "pc-root-e27727b2-d2e0-4c02-bd64-dc5c81fa0b38",
+      "seedPid": 8284,
+      "targetId": "68000000-0000-4000-8000-000000000005",
+      "undoRestored": true
+    },
+    "seed": {
+      "passes": [
+        "com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext"
+      ],
+      "seconds": null
+    },
+    "seed_proof": {
+      "rootId": "pc-root-e27727b2-d2e0-4c02-bd64-dc5c81fa0b38",
+      "rootRevision": 12,
+      "seedPid": 8284
+    },
+    "times": [
+      "2026-12-15T20:00:34Z",
+      "2026-12-15T20:00:49Z",
+      "2026-12-15T20:00:50Z",
+      "2026-12-15T20:00:52Z",
+      "2026-12-15T20:00:52Z",
+      "2026-12-15T20:00:52Z",
+      "2026-12-15T20:01:05Z"
+    ]
+  }
+}

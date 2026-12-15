@@ -260,6 +260,20 @@ def verify_cell(label,api,summary):
         if p.endswith((".txt",".xml",".json")) and (p.endswith(("-code.txt","terminal.txt","capture-status.txt","proof.txt","status.txt",
              "result.json","pid-chain.txt","invocation.txt","-utc.txt","/TEST-pro-context.xml","/aborted-proof.json"))):
             phase_data[p]=a.text(p)
+    base="pro-context/" if completed else "pro-publication/"
+    phase=base+("reopen/" if completed else "publish-reopen/")
+    for p in ("emitter.json","boundary.txt","success-log.full.txt","success-log.txt","pro-context-result.json"):
+        phase_data[phase+p]=a.text(phase+p)
+    timing=a.read(phase+"logcat.txt").decode("utf-8","replace").splitlines()
+    phase_data[phase+"logcat.txt selected lines"]={str(i):line for i,line in enumerate(timing,1)
+        if " GzProContext:" in line or (" TestRunner:" in line and "verifyProContext(" in line)}
+    if completed:
+        for p in ("seed/pro-context-receipt.json","seed/success-log.txt","host-resumed.txt","force-stop.txt"):
+            phase_data[base+p]=a.text(base+p)
+    else:
+        for p in ("chronology.json","publish-seed/held-proof.raw.json","publish-seed/held-log.txt",
+                  "publish-seed/host-resumed.txt","force-stop.txt"):
+            phase_data[base+p]=a.text(base+p)
     save(label+"/PHASES.json",phase_data)
     save(label+"/RECEIPT.json",result)
     print(label, "verified", a.sha256)
