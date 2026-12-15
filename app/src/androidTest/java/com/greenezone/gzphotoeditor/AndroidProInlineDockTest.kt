@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -449,10 +450,38 @@ class AndroidProInlineDockTest {
                 bounds.height + 1 >= maxOf(minimum, node.size.height.toFloat())
         }
 
+        fun isClippedSubject(width: Float, height: Float): Boolean =
+            width > 0f && width < minimum && height > 0f
+
+        fun assertClippedSubject(phase: String) {
+            val bounds = visibleBounds(subjectTag)
+            assertTrue("Expected one positively visible, clipped Subject $phase, bounds=$bounds",
+                bounds != null && isClippedSubject(bounds.width, bounds.height))
+            assertTrue("Effects must be fully reachable $phase", fullyReachable(effectsTag))
+        }
+
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         rule.waitUntil(5_000) {
             rule.runOnUiThread { activity.hasWindowFocus() } && fullyReachable(effectsTag)
         }
+        effects.assertIsSelected()
+        assertEquals("This directional-key fixture requires a left-to-right strip",
+            LayoutDirection.Ltr, strip.fetchSemanticsNode().layoutInfo.layoutDirection)
+        val (baselineDocument, baseline) = rule.runOnIdle { document.value to session.value }
+        assertEquals(initial, baselineDocument)
+        assertEquals(1, baseline.selectedLayer)
+        assertEquals(history, baseline.history)
+
+        fun assertCustody() = rule.runOnIdle {
+            assertEquals(baselineDocument, document.value)
+            assertEquals(baseline.selectedLayer, session.value.selectedLayer)
+            assertEquals(baseline.ownerId, session.value.ownerId)
+            assertEquals(baseline.saveTarget, session.value.saveTarget)
+            assertEquals(baseline.contentRevision, session.value.contentRevision)
+            assertEquals(baseline.sourceRevision, session.value.sourceRevision)
+            assertEquals(baseline.history, session.value.history)
+        }
+
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
         // Put the currently selected tab near the trailing edge using the real LazyRow scroll action.
         // The 24 dp inset leaves less than a full Subject target beyond Effects.
@@ -463,32 +492,21 @@ class AndroidProInlineDockTest {
         strip.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
             assertTrue(scroll(effectsRight - desiredRight, 0f))
         }
-        rule.waitUntil(5_000) {
-            fullyReachable(effectsTag) && (visibleBounds(subjectTag)?.width ?: 0f) < minimum
+        rule.waitUntil("reachable Effects and one positively visible, clipped Subject", 5_000) {
+            fullyReachable(effectsTag) &&
+                visibleBounds(subjectTag)?.let { isClippedSubject(it.width, it.height) } == true
         }
+        assertClippedSubject("before Effects receives focus")
         effects.requestFocus().assertIsFocused().assertIsSelected()
-        assertTrue("Effects must start fully reachable", fullyReachable(effectsTag))
-        val subjectBefore = visibleBounds(subjectTag)?.width ?: 0f
-        assertTrue("Subject must remain clipped after Effects receives focus, visible width=$subjectBefore",
-            subjectBefore < minimum)
-        val baseline = rule.runOnIdle { session.value }
-        assertEquals(1, baseline.selectedLayer)
-        assertEquals(history, baseline.history)
+        assertClippedSubject("after Effects receives focus")
+        assertCustody()
 
         fun assertSelection() {
             rule.onAllNodes(tabs and isFocused()).assertCountEquals(1)
             rule.onAllNodes(tabs and isSelected()).assertCountEquals(1)
             rule.onAllNodesWithTag("pro-active-deck").assertCountEquals(1)
             rule.onAllNodes(isDialog()).assertCountEquals(0)
-            rule.runOnIdle {
-                assertEquals(initial, document.value)
-                assertEquals(baseline.selectedLayer, session.value.selectedLayer)
-                assertEquals(baseline.ownerId, session.value.ownerId)
-                assertEquals(baseline.saveTarget, session.value.saveTarget)
-                assertEquals(baseline.contentRevision, session.value.contentRevision)
-                assertEquals(baseline.sourceRevision, session.value.sourceRevision)
-                assertEquals(baseline.history, session.value.history)
-            }
+            assertCustody()
         }
 
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -503,6 +521,8 @@ class AndroidProInlineDockTest {
         assertSelection()
         rule.onNodeWithTag("pro-subject-status").performScrollTo().assertIsDisplayed()
             .assertTextEquals("Select an image layer to cut out its subject.")
+        assertSelection()
+        subject.assertIsFocused().assertIsSelected()
 
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT)
         effects.assertIsFocused().assertIsNotSelected()
