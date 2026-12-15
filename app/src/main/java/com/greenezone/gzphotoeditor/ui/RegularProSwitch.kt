@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import com.greenezone.gzphotoeditor.editor.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -248,6 +249,122 @@ internal fun NativeWorkState.relinkTypedOriginal(layer: ProLayer, alias: Uri): N
         )
     )
     return copy(regular = companion, pro = relocatedPro)
+}
+
+/**
+ * Reconstruct a validated continuation using the host's authenticated original. The caller owns
+ * the prepared handle after success and must acknowledge or release it.
+ */
+internal suspend fun prepareLinkedProContinuation(
+    store: NativeWorkStore,
+    archive: LinkedProProjectFile.Continuation,
+    verifiedOriginal: Uri,
+    relocatedParent: ProDocument
+): NativeWorkResult<NativeWorkPrepared> {
+    val invalid = NativeWorkResult.Failed(NativeWorkFailure.INVALID)
+    val archivedLayer = archive.opacityParent.layers.singleOrNull() ?: return invalid
+    val placement = archivedLayer.nativePlacementId ?: return invalid
+    val layerId = archivedLayer.layerId ?: return invalid
+    val selectedLayerId = archive.selectedLayerId
+    val neutral = EditDocument()
+    val exposure = archive.exposure
+    if (verifiedOriginal.scheme != "content" || verifiedOriginal.authority.isNullOrEmpty() ||
+        verifiedOriginal.authority == Uri.parse(archivedLayer.uri).authority ||
+        archivedLayer.precisionPng16 == null ||
+        relocatedParent != ProPrecisionBridge.rebindTypedPhoto(archive.opacityParent, archivedLayer, verifiedOriginal) ||
+        relocatedParent.linkedFinishes.isNotEmpty() || !ProPrecisionBridge.supportsExposure(exposure) ||
+        exposure == neutral || (selectedLayerId != null && selectedLayerId != layerId)
+    ) return invalid
+
+    val reset = ProPrecisionBridge.rebindTypedPhoto(archive.reset, archivedLayer, verifiedOriginal)
+    val origin = ProPrecisionBridge.rebindTypedPhoto(archive.originPro, archivedLayer, verifiedOriginal)
+    val sourceUri = verifiedOriginal.toString()
+    if (reset.layers.singleOrNull()?.uri != sourceUri || origin.layers.singleOrNull()?.uri != sourceUri)
+        return invalid
+
+    var undelivered: NativeWorkPrepared? = null
+    try {
+        // Take ownership of every handle on IO before returning across a dispatcher boundary.
+        val result = withContext<NativeWorkResult<NativeWorkPrepared>>(Dispatchers.IO) {
+            val derivative = when (val staged = store.stageDerivative(
+                relocatedParent, requiredPrecisionProfile = RegularWorkingProfile.SRGB
+            )) {
+                is NativeWorkResult.Ok -> staged.value
+                is NativeWorkResult.Failed -> return@withContext staged
+            }
+            var stagedFinish: ProLinkedFinishRef? = null
+            try {
+                val expected = archive.expectedDerivative
+                if (derivative.sha != expected.source.sha256 || derivative.bytes != expected.source.bytes ||
+                    derivative.size != expected.source.size || derivative.hasAlpha != archive.expectedDerivativeHasAlpha ||
+                    derivative.precisionPng16 != expected
+                ) return@withContext invalid
+
+                val finish = when (val staged = store.stageFinish(relocatedParent, derivative, exposure)) {
+                    is NativeWorkResult.Ok -> staged.value
+                    is NativeWorkResult.Failed -> return@withContext staged
+                }
+                stagedFinish = finish
+                val current = relocatedParent.copy(linkedFinishes = listOf(finish))
+                val ownerId = UUID.randomUUID().toString()
+                val target = selectedLayerId?.let { NativeProViewTarget.Leaf(it) } ?: NativeProViewTarget.None
+                val state = NativeWorkState(
+                    id = UUID.randomUUID().toString(),
+                    mode = NativeWorkMode.PRO,
+                    regular = NativeRegularState(
+                        ownerId = UUID.randomUUID().toString(),
+                        sourceId = derivative.sha,
+                        sourceRevision = 0,
+                        contentRevision = 0,
+                        uri = derivative.uri,
+                        document = exposure,
+                        entry = exposure,
+                        clean = exposure,
+                        reset = neutral,
+                        history = EditHistory(),
+                        savedRef = null,
+                        precision = ProPrecisionBridge.typedIdentity(expected)
+                    ),
+                    pro = NativeProState(
+                        ownerId = ownerId,
+                        document = current,
+                        documentEstablished = true,
+                        contentRevision = 0,
+                        sourceRevision = 0,
+                        selectedLayer = 0,
+                        saveTarget = ProSaveTarget().withNativeOwner(ownerId),
+                        nextWorkId = 1,
+                        entry = current,
+                        reset = reset,
+                        baselines = mapOf(0L to ProWorkBaseline(current)),
+                        history = ProHistory(),
+                        settledContext = NativeProViewContext(0, 0, 0, target, NativeProContextTool.LAYERS)
+                    ),
+                    link = NativeWorkLink(
+                        ownedPlacementId = placement,
+                        derivative = derivative,
+                        regularInput = derivative.size,
+                        precisionProfile = RegularWorkingProfile.SRGB
+                    )
+                )
+                store.prepareLinkedProContinuation(state, origin).also {
+                    if (it is NativeWorkResult.Ok) undelivered = it.value
+                }
+            } finally {
+                withContext(NonCancellable) {
+                    stagedFinish?.let { store.release(it) }
+                    store.release(derivative)
+                }
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        undelivered = null
+        return result
+    } finally {
+        undelivered?.let { prepared ->
+            withContext(NonCancellable) { store.release(prepared) }
+        }
+    }
 }
 
 /** Only stages immutable inputs. The host acknowledges the route after rechecking both owners. */
