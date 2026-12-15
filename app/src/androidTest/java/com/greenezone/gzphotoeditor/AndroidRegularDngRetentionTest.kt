@@ -37,6 +37,7 @@ class AndroidRegularDngRetentionTest {
                 editor.setExposure(-1f, "-1.00")
                 editor.saveProject(PROJECT)
                 val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, PROJECT))
+                assertEquals(PROJECT, saved.project.name)
                 val savedOwner = editor.awaitRegular { it.savedRef == saved.project && it.clean == reduced }
                 editor.setExposure(1f, "+1.00")
                 editor.undo()
@@ -81,7 +82,7 @@ class AndroidRegularDngRetentionTest {
     }
 
     private companion object {
-        const val PROJECT = "Retained calibrated DNG fixture"
+        const val PROJECT = "Retained calibrated DNG"
         const val REJECTED = "This DNG is unsupported or unreadable. Your current work is unchanged."
         const val OUTPUT_REFERRED =
             "This DNG uses output-referred color. Choose a scene-referred DNG for Regular Develop."
