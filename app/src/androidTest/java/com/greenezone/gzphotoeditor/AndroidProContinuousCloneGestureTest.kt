@@ -1941,6 +1941,244 @@ class AndroidProContinuousCloneGestureTest {
             originals.forEach { (uri, content) -> assertArrayEquals(content, bytes(uri)) }
         }
 
+    @Test fun visibleFixedCloneSamplesOneClippedPhotoRunAndReopensExactRepair() =
+        withWork(sourcePixels = { IntArray(EDGE * EDGE) { Color.RED } }, useOwnedPngs = true) { work, owned ->
+            val size = ProPixelSize(EDGE, EDGE)
+            val donorSize = ProPixelSize(EDGE / 2, EDGE)
+            val alphaEdge = EDGE / 2
+
+            fun donorPhoto(name: String, colorAtRow: (Int) -> Int): ProLayer {
+                val uri = fixturePng(work.ownedPngDir, name, owned) { output ->
+                    val bitmap = Bitmap.createBitmap(donorSize.width, donorSize.height, Bitmap.Config.ARGB_8888)
+                    try {
+                        val colors = IntArray(donorSize.width * donorSize.height) { colorAtRow(it / donorSize.width) }
+                        bitmap.setPixels(colors, 0, donorSize.width, 0, 0, donorSize.width, donorSize.height)
+                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
+                return ProImageGeometry.recordImport(
+                    ProLayer(uri.toString(), name = name, x = .25f).withNewLayerId(), donorSize
+                )
+            }
+
+            val target = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Root Repair Photo").withNewLayerId(), size
+            )
+            val lower = donorPhoto("Cyan Clip Base") { y -> if (y < alphaEdge) Color.CYAN else Color.TRANSPARENT }
+            val upper = donorPhoto("Blue Upper Photo") { Color.BLUE }
+            val targetId = requireNotNull(target.layerId)
+            val lowerId = requireNotNull(lower.layerId)
+            val upperId = requireNotNull(upper.layerId)
+            val group = ProLayerNode.Group(
+                UUID.randomUUID().toString(), "Isolated Donor",
+                listOf(ProLayerNode.Layer(lowerId), ProLayerNode.Layer(upperId)),
+                compositing = ProGroupCompositing.ISOLATED
+            )
+            val structure = ProLayerTree(listOf(ProLayerNode.Layer(targetId), group))
+            val unclipped = ProDocument(
+                listOf(target, lower, upper), background = ProBackground.TRANSPARENT,
+                canvasSize = size, layerTree = structure
+            )
+            val clipped = unclipped.copy(layerTree = requireNotNull(structure.clipTo(upperId, lowerId)))
+            val originals = unclipped.layers.map { Uri.parse(it.uri) }.associateWith(::bytes)
+            assertTrue(ProStore.save(work.context, work.name, unclipped))
+            val seedRef = requireNotNull(ProStore.loadNamed(work.context, work.name)).project
+
+            fun openNamed(expected: ProDocument) {
+                val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+                assertEquals(expected, saved.content.document)
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.saveTarget.savedRef == saved.project
+                }
+                waitForEditableCanvas()
+            }
+
+            fun reachableTag(id: String) = rule.onNodeWithTag(id).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled()
+
+            fun tag(id: String) = reachableTag(id).performTouchInput { click(center) }
+
+            fun assertOwned(document: ProDocument, expectedLower: ProLayer = lower) {
+                assertEquals(listOf(targetId, lowerId, upperId), document.layers.map { it.layerId })
+                assertEquals(listOf(expectedLower, upper), document.layers.drop(1))
+                assertEquals(target, document.layers.first().copy(authoredClone = null))
+                originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+            }
+
+            fun assertEdit(before: Snapshot, after: Snapshot, selectedId: String, expectedLower: ProLayer = lower) {
+                assertEquals(selectedId, after.document.layers[after.session.selectedLayer].layerId)
+                assertEquals(before.session.ownerId, after.session.ownerId)
+                assertEquals(before.session.saveTarget, after.session.saveTarget)
+                assertEquals(before.session.sourceRevision, after.session.sourceRevision)
+                assertEquals(before.session.contentRevision + 1, after.session.contentRevision)
+                assertEquals(before.session.history.undo, after.session.history.undo.dropLast(1))
+                assertEquals(before.document, after.session.history.undo.last().document)
+                assertTrue(after.session.history.redo.isEmpty())
+                assertOwned(after.document, expectedLower)
+            }
+
+            fun setClipping(label: String, expected: ProDocument): Snapshot {
+                rule.openProTool("Layers")
+                tag("pro-layer-2")
+                rule.onNodeWithTag("pro-layer-2").assertIsSelected()
+                val before = snapshot(work)
+                val action = rule.onNode(hasTestTag("pro-layer-clip") and hasText(label, substring = false))
+                action.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                rule.waitUntil(15_000) { work.document.value == expected }
+                val after = snapshot(work)
+                assertEdit(before, after, upperId)
+                return after
+            }
+
+            fun openTargetClone() {
+                rule.openProTool("Layers")
+                tag("pro-layer-0")
+                rule.onNodeWithTag("pro-layer-0").assertIsSelected()
+                rule.openProTool("Repair")
+                tag("pro-continuous-clone")
+            }
+
+            fun setBaseVisible(visible: Boolean, expected: ProDocument): Snapshot {
+                rule.openProTool("Layers")
+                val before = snapshot(work)
+                assertEquals(targetId, before.document.layers[before.session.selectedLayer].layerId)
+                val label = if (visible) "Show ${lower.name}" else "Hide ${lower.name}"
+                val action = rule.onNode(hasTestTag("pro-layer-visibility-1") and
+                    hasContentDescription(label, substring = false))
+                action.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                rule.waitUntil(15_000) { work.document.value == expected }
+                val after = snapshot(work)
+                assertEdit(before, after, targetId, expectedLower = expected.layers[1])
+                return after
+            }
+
+            fun compositeColor(x: Int, y: Int, clippedDonor: Boolean): Int =
+                if (x < donorSize.width && (!clippedDonor || y < alphaEdge)) Color.BLUE else Color.RED
+
+            fun capture(
+                expected: ProDocument, clippedDonor: Boolean, chooseFormat: Boolean
+            ): Triple<Snapshot, ProCloneOperation, IntArray> {
+                openTargetClone()
+                tag("pro-clone-sample-visible")
+                rule.onNodeWithTag("pro-clone-sample-visible").assertIsSelected()
+                tag("pro-clone-donor-fixed")
+                rule.onNodeWithTag("pro-clone-donor-fixed").assertIsSelected()
+                val before = snapshot(work)
+                assertEquals(expected, before.document)
+                pickDonor(16.5f / EDGE, 30.5f / EDGE)
+                drawStroke(42.5f / EDGE, 20.5f / EDGE, 52.5f / EDGE, 20.5f / EDGE)
+                waitText("1 clone stroke")
+                val after = snapshot(work)
+                assertEdit(before, after, targetId)
+                assertEquals(expected.copy(layers = after.document.layers), after.document)
+                val operation = requireNotNull(after.document.layers.first().authoredClone).recipe.operations.single()
+                assertEquals(ProCloneOperationKind.DONOR, operation.kind)
+                assertEquals(ProCloneSampling.VISIBLE, operation.sampling)
+                assertNull(operation.stroke.alignedDestination)
+                assertEquals(16.5f / EDGE, operation.stroke.donor.x, .02f)
+                assertEquals(30.5f / EDGE, operation.stroke.donor.y, .02f)
+                val firstDestination = operation.stroke.destination.points.first()
+                assertEquals(42.5f / EDGE, firstDestination.x, .02f)
+                assertEquals(20.5f / EDGE, firstDestination.y, .02f)
+                assertEquals(ProAuthoredClone.basisFor(target), operation.donor.ref.target)
+                assertEquals(before.session.contentRevision, operation.donor.ref.contentRevision)
+
+                val png = exportPng(work, owned, chooseFormat = chooseFormat)
+                val region = operation.donor.ref.region
+                assertTrue(region.top < alphaEdge && region.top + region.height > alphaEdge)
+                assertTrue(region.left >= 0 && region.left + region.width <= donorSize.width)
+                val expectedDonor = IntArray(region.width * region.height) { index ->
+                    compositeColor(region.left + index % region.width, region.top + index / region.width, clippedDonor)
+                }
+                assertTrue(expectedDonor.any { it == Color.BLUE })
+                assertEquals(clippedDonor, expectedDonor.any { it == Color.RED })
+                assertArrayEquals(expectedDonor, operation.donor.copyPixels())
+                assertEquals(Color.BLUE, png[20 * EDGE + 49])
+                png.forEachIndexed { index, pixel ->
+                    val x = index % EDGE
+                    val y = index / EDGE
+                    if (x !in 39..58 || y !in 17..23) {
+                        assertEquals("Outside repair support at ($x, $y)", compositeColor(x, y, clippedDonor), pixel)
+                    }
+                }
+                return Triple(after, operation, png)
+            }
+
+            openNamed(unclipped)
+            setClipping("Clip to layer below", clipped)
+            setClipping("Release clipping", unclipped)
+            val (control, _, _) = capture(unclipped, clippedDonor = false, chooseFormat = true)
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == unclipped }
+            assertEquals(control.document, snapshot(work).session.history.redo.last().document)
+            assertOwned(snapshot(work).document)
+
+            setClipping("Clip to layer below", clipped)
+            openTargetClone()
+            reachableTag("pro-clone-sample-visible")
+            val hiddenDocument = clipped.copy(layers = listOf(target, lower.copy(visible = false), upper))
+            val hidden = setBaseVisible(visible = false, expected = hiddenDocument)
+            openTargetClone()
+            reachableTag("pro-clone-donor-fixed")
+                .assert(hasAnyAncestor(hasTestTag("pro-active-deck")))
+                .assertTextEquals("Fixed donor")
+            val refused = snapshot(work)
+            assertEquals(hidden.document, refused.document)
+            assertEquals(targetId, refused.document.layers[refused.session.selectedLayer].layerId)
+            assertEquals(hidden.session.history, refused.session.history)
+            rule.onAllNodes(hasTestTag("pro-clone-sample-visible") and isEnabled()).assertCountEquals(0)
+            setBaseVisible(visible = true, expected = clipped)
+
+            val (repaired, frozen, repairedPng) = capture(clipped, clippedDonor = true, chooseFormat = false)
+            val released = setClipping("Release clipping", repaired.document.copy(layerTree = structure))
+            assertEquals(frozen, requireNotNull(released.document.layers.first().authoredClone).recipe.operations.single())
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == repaired.document }
+            val restored = snapshot(work)
+            assertEquals(released.document, restored.session.history.redo.last().document)
+            assertEquals(frozen, requireNotNull(restored.document.layers.first().authoredClone).recipe.operations.single())
+            assertOwned(restored.document)
+            rule.openProTool("Layers")
+            tag("pro-layer-0")
+            rule.onNodeWithTag("pro-layer-0").assertIsSelected()
+            val readyToSave = snapshot(work)
+            assertEquals(restored.document, readyToSave.document)
+            assertEquals(restored.session.history, readyToSave.session.history)
+            assertEquals(targetId, readyToSave.document.layers[readyToSave.session.selectedLayer].layerId)
+
+            option("Save project")
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(seedRef.id, saved.project.id)
+            assertEquals(seedRef.name, saved.project.name)
+            assertNotEquals(seedRef.version, saved.project.version)
+            assertEquals(restored.document, saved.content.document)
+            val priorOwner = snapshot(work).session.ownerId
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession(selectedLayer = 0)
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            openNamed(saved.content.document)
+            rule.openProTool("Layers")
+            rule.onNodeWithTag("pro-layer-0").assertIsSelected()
+            val reopened = snapshot(work)
+            assertNotEquals(priorOwner, reopened.session.ownerId)
+            assertEquals(saved.project, reopened.session.saveTarget.savedRef)
+            assertEquals(targetId, reopened.document.layers[reopened.session.selectedLayer].layerId)
+            assertEquals(clipped.layerTree, reopened.document.layerTree)
+            val replayed = requireNotNull(reopened.document.layers.first().authoredClone).recipe.operations.single()
+            assertEquals(frozen, replayed)
+            assertArrayEquals(frozen.donor.copyPixels(), replayed.donor.copyPixels())
+            assertArrayEquals(repairedPng, exportPng(work, owned, chooseFormat = true))
+            assertOwned(reopened.document)
+        }
+
     @Test fun nonSquareAlignedNativeAnchorsReplayByExactSourceOffsetsAlongsideLegacyCloneAndBlur() {
         val size = ProPixelSize(91, 47)
         val source = ProMaskSourceRef("e".repeat(64), 501L, size)
