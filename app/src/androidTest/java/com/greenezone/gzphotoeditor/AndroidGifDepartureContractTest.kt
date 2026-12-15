@@ -17,6 +17,7 @@ import android.graphics.Color
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -493,7 +494,10 @@ class AndroidGifDepartureContractTest {
         val navModeId = resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
         assertTrue("The framework navigation-mode resource must be readable", navModeId != 0)
         assertEquals("The guest must be using gestural navigation", 2, resources.getInteger(navModeId))
-        Log.i("GzS04Picker", "NAV_READY mode=2 editor=" + editor.component.flattenToShortString())
+        assertEquals("The secure guest navigation mode must be gestural",
+            2, Settings.Secure.getInt(activity.contentResolver, "navigation_mode", -1))
+        Log.i("GzS04Picker", "NAV_READY")
+        Log.i("GzS04PickerFocus", "Guest navigation mode=2, editor=$editor")
 
         val discard = hasText("Discard", substring = false) and hasAnyAncestor(isDialog())
         fun assertCustody() {
@@ -536,13 +540,14 @@ class AndroidGifDepartureContractTest {
 
         fun injectForPicker(
             picker: PickerBackWindow, edge: PickerBackEdge,
-            whileHeld: ((downTime: Long) -> Unit)? = null
+            whileHeld: ((downTime: Long) -> Unit)? = null,
+            afterReversal: ((downTime: Long) -> Unit)? = null
         ) {
             assertEquals("The expected picker must own focus before the $edge gesture",
                 picker, currentPickerBackFocus(automation))
             assertEquals("Secure navigation_mode must be gestural before the $edge gesture",
                 2, Settings.Secure.getInt(activity.contentResolver, "navigation_mode", -1))
-            injectPickerBackGesture(automation, displaySize, edge, whileHeld)
+            injectPickerBackGesture(automation, displaySize, edge, whileHeld, afterReversal)
         }
 
         fun dismissPicker(picker: PickerBackWindow) {
@@ -564,19 +569,43 @@ class AndroidGifDepartureContractTest {
                 injectForPicker(picker, edge)
                 val returned = awaitEditor("editor after $edge edge commit")
                 openWindow = null
-                Log.i("GzS04Picker", "$marker picker=$picker editor=$returned")
+                Log.i("GzS04Picker", marker)
+                Log.i("GzS04PickerFocus", "$edge committed, picker=$picker editor=$returned")
                 assertCustody()
             }
 
+            check(Build.VERSION.SDK_INT == 35) {
+                "API ${Build.VERSION.SDK_INT} has no bound stock screenshot witness for half-Back. " +
+                    "The unique display-0 edge panel, held chevron and retraction still need calibration."
+            }
             val thirdPicker = openPicker()
-            injectForPicker(thirdPicker, PickerBackEdge.LEFT, whileHeld = { downTime ->
-                val witness = requirePickerHalfBackRecognition(automation, thirdPicker, downTime)
-                Log.i("GzS04Picker", "HALF_RECOGNIZED picker=$thirdPicker witness=$witness")
-            })
+            awaitPickerBackPanel(automation, thirdPicker, PickerBackPanelState.GONE)
+            injectForPicker(
+                thirdPicker, PickerBackEdge.LEFT,
+                whileHeld = { downTime ->
+                    val active = awaitPickerBackPanel(
+                        automation, thirdPicker, PickerBackPanelState.ACTIVE, requireLeft = true
+                    )
+                    Log.i("GzS04Picker", "HALF_RECOGNIZED")
+                    Log.i("GzS04PickerFocus", "Left held: downTime=$downTime picker=$thirdPicker panel=$active")
+                    // Stock BackPanelController only enters INACTIVE on a reverse MOVE after
+                    // more than 300 ms since ENTRY. ACTIVE was observed after ENTRY.
+                    SystemClock.sleep(301L)
+                },
+                afterReversal = { downTime ->
+                    val inactive = awaitPickerBackPanel(
+                        automation, thirdPicker, PickerBackPanelState.INACTIVE, requireLeft = true
+                    )
+                    Log.i("GzS04PickerFocus",
+                        "Left reversed before UP: downTime=$downTime picker=$thirdPicker panel=$inactive")
+                }
+            )
+            val gone = awaitPickerBackPanel(automation, thirdPicker, PickerBackPanelState.GONE)
             val retainedPicker = awaitPickerBackFocus(automation, "same picker after half-gesture reversal") {
                 it == thirdPicker
             }
-            Log.i("GzS04Picker", "HALF_REVERSED picker=$retainedPicker")
+            Log.i("GzS04Picker", "HALF_REVERSED")
+            Log.i("GzS04PickerFocus", "Left reversed and released: picker=$retainedPicker panel=$gone")
             dismissPicker(thirdPicker)
             assertCustody()
 
@@ -3753,9 +3782,11 @@ class AndroidGifDepartureContractTest {
 
     private fun injectPickerBackGesture(
         automation: UiAutomation, size: Point, edge: PickerBackEdge,
-        whileHeld: ((downTime: Long) -> Unit)? = null
+        whileHeld: ((downTime: Long) -> Unit)? = null,
+        afterReversal: ((downTime: Long) -> Unit)? = null
     ) {
         require(size.x > 100 && size.y > 100)
+        require(afterReversal == null || whileHeld != null)
         val start = if (edge == PickerBackEdge.LEFT) 1f else size.x - 2f
         val direction = if (edge == PickerBackEdge.LEFT) 1f else -1f
         val travel = size.x * if (whileHeld == null) 0.40f else 0.20f
@@ -3787,6 +3818,7 @@ class AndroidGifDepartureContractTest {
                     send(MotionEvent.ACTION_MOVE, lastX)
                 }
                 SystemClock.sleep(120)
+                afterReversal?.invoke(downTime)
             }
             SystemClock.sleep(18)
             send(MotionEvent.ACTION_UP, lastX)
@@ -3800,12 +3832,62 @@ class AndroidGifDepartureContractTest {
         }
     }
 
-    private fun requirePickerHalfBackRecognition(
-        automation: UiAutomation, picker: PickerBackWindow, downTime: Long
-    ): String {
-        assertEquals(picker, currentPickerBackFocus(automation))
-        throw AssertionError("Positive stock SystemUI half-back recognition is not bound for " +
-            "picker=$picker downTime=$downTime. A simulated or absent witness cannot settle this case.")
+    private enum class PickerBackPanelState { GONE, ENTRY, ACTIVE, INACTIVE, FLUNG, COMMITTED, CANCELLED }
+
+    private data class PickerBackPanel(val state: PickerBackPanelState, val isLeft: Boolean)
+
+    private fun readPickerBackPanel(automation: UiAutomation): PickerBackPanel {
+        val command = "dumpsys -t 2 activity service com.android.systemui/.SystemUIService " +
+            "com.android.systemui.navigationbar.NavigationBarControllerImpl"
+        val lines = pickerBackShell(automation, command).lineSequence().map { it.trim() }.toList()
+        val displayHeader = Regex("""^NavigationBar \(displayId=(\d+)\):$""")
+        val displaySections = lines.indices.filter { displayHeader.matches(lines[it]) }
+        val defaultDisplay = checkNotNull(displaySections.singleOrNull {
+            displayHeader.matchEntire(lines[it])?.groupValues?.get(1) == "0"
+        }) { "Stock SystemUI did not report a unique display-0 NavigationBar." }
+        val end = displaySections.firstOrNull { it > defaultDisplay } ?: lines.size
+        val display = lines.subList(defaultDisplay, end)
+        val handler = checkNotNull(display.indices.singleOrNull { display[it] == "EdgeBackGestureHandler:" }) {
+            "Stock display-0 NavigationBar did not report a unique EdgeBackGestureHandler."
+        }
+        val plugin = "mEdgeBackPlugin=com.android.systemui.navigationbar.gestural.BackPanelController"
+        val pluginIndex = checkNotNull(display.indices.singleOrNull {
+            display[it].substringBefore('@') == plugin
+        }) { "Stock display-0 EdgeBackGestureHandler did not identify a unique BackPanelController plugin." }
+        val controller = checkNotNull(display.indices.singleOrNull { display[it] == "BackPanelController:" }) {
+            "Stock display-0 NavigationBar did not report a unique BackPanelController state."
+        }
+        check(pluginIndex > handler && controller == pluginIndex + 1) {
+            "Stock BackPanelController dump is not bound to the display-0 EdgeBackGestureHandler plugin."
+        }
+        val state = checkNotNull(display.getOrNull(controller + 1)
+            ?.takeIf { it.startsWith("currentState=") }?.removePrefix("currentState=")?.let { value ->
+                PickerBackPanelState.entries.singleOrNull { it.name == value }
+            }) { "Stock BackPanelController has no recognized currentState." }
+        val isLeft = when (display.getOrNull(controller + 2)) {
+            "isLeftPanel=true" -> true
+            "isLeftPanel=false" -> false
+            else -> error("Stock BackPanelController has no exact isLeftPanel value.")
+        }
+        return PickerBackPanel(state, isLeft)
+    }
+
+    private fun awaitPickerBackPanel(
+        automation: UiAutomation, picker: PickerBackWindow, expected: PickerBackPanelState,
+        requireLeft: Boolean = false
+    ): PickerBackPanel {
+        val deadline = SystemClock.uptimeMillis() + 5_000L
+        var last: PickerBackPanel? = null
+        while (SystemClock.uptimeMillis() < deadline) {
+            assertEquals("The same picker must own focus during the stock Back witness",
+                picker, currentPickerBackFocus(automation))
+            val panel = readPickerBackPanel(automation)
+            if (panel.state == expected && (!requireLeft || panel.isLeft)) return panel
+            last = panel
+            SystemClock.sleep(80L)
+        }
+        throw AssertionError("Missing stock display-0 Back state $expected for $picker; " +
+            "requireLeft=$requireLeft, last=$last")
     }
 
     private fun option(label: String) {
