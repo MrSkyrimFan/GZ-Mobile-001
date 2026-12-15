@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
@@ -9,13 +10,16 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Movie
+import android.graphics.Rect
 import android.graphics.Color
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -34,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -87,6 +92,7 @@ import java.io.IOException
 import java.util.Locale
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.Base64
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -138,6 +144,128 @@ class AndroidGifDepartureContractTest {
         assertArrayEquals(originalBytes[0], bytes(red))
         assertArrayEquals(originalBytes[1], bytes(blue))
         assertTrue(GifStore.names(context).isEmpty())
+    }
+
+    @Test fun softImeBackThenNamingBackKeepsDirtyNamedPhotoGif() = isolated { context ->
+        val owner = dirtyCompressionHeaderOwner(context, DelayedPicker())
+        val originalProject = requireNotNull(owner.checkpoint.identity?.project)
+        val originalName = originalProject.name
+        val saved = requireNotNull(GifStore.loadNamed(context, originalName))
+        assertEquals(originalProject, saved.project)
+        assertEquals(owner.original, saved.content)
+        val copyName = "GIF IME copy"
+        val projectKey = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(originalName.toByteArray(Charsets.UTF_8))
+        val namedFile = File(context.filesDir, "gz_gif_projects/$projectKey.gzgif")
+        val savedBytes = namedFile.readBytes()
+
+        fun assertExactOwner() {
+            assertCompressionHeaderOwner(owner)
+            assertEquals(listOf(originalName), GifStore.names(context))
+            assertEquals(saved, GifStore.loadNamed(context, originalName))
+            assertNull(GifStore.loadNamed(context, copyName))
+            assertArrayEquals(savedBytes, namedFile.readBytes())
+            owner.photos.zip(owner.originalBytes).forEach { (uri, original) ->
+                assertArrayEquals(original, bytes(uri))
+            }
+        }
+        assertExactOwner()
+
+        compressionHeaderOption("Save project as…")
+        val dialog = hasAnyAncestor(isDialog())
+        val title = rule.onNode(hasText("Save GIF project as", substring = false) and dialog)
+        title.assertIsDisplayed()
+        val nameMatcher = hasSetTextAction() and isEnabled() and dialog
+        val name = rule.onNode(nameMatcher)
+        val dialogView = (checkNotNull(name.assertIsDisplayed().fetchSemanticsNode().root)
+            as ViewRootForTest).view
+        rule.waitUntil("focused GIF naming dialog before touching Name", 8_000) {
+            rule.runOnUiThread { dialogView.isAttachedToWindow && dialogView.hasWindowFocus() }
+        }
+        name.performTouchInput { click(center) }
+        name.assertIsFocused().performTextReplacement(copyName)
+        assertEquals(copyName, name.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = checkNotNull(instrumentation.uiAutomation)
+        val service = checkNotNull(automation.serviceInfo)
+        val oldFlags = service.flags
+        service.flags = oldFlags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        automation.serviceInfo = service
+        try {
+            fun awaitIme(visible: Boolean, description: String) {
+                var settledBounds: Rect? = null
+                var settledSince = 0L
+                rule.waitUntil(description, 10_000) {
+                    val windows = automation.windows
+                    val bounds = windows.asSequence()
+                        .filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+                        .map { window -> Rect().also(window::getBoundsInScreen) }
+                        .firstOrNull { !it.isEmpty }
+                    val windowMatches = windows.any { it.type == AccessibilityWindowInfo.TYPE_APPLICATION } &&
+                        (bounds != null) == visible &&
+                        rule.runOnUiThread { dialogView.isAttachedToWindow && dialogView.hasWindowFocus() }
+                    val nameNode = if (windowMatches) {
+                        rule.onAllNodes(nameMatcher).fetchSemanticsNodes().singleOrNull()
+                    } else null
+                    val sameDialog = (nameNode?.root as? ViewRootForTest)?.view === dialogView
+                    val observed = sameDialog &&
+                        (!visible || nameNode?.config?.getOrNull(SemanticsProperties.Focused) == true)
+                    if (!observed) {
+                        settledSince = 0L
+                        return@waitUntil false
+                    }
+                    val now = SystemClock.uptimeMillis()
+                    if (settledSince == 0L || bounds != settledBounds) {
+                        settledBounds = bounds
+                        settledSince = now
+                    }
+                    now - settledSince >= 300L
+                }
+                Log.i("GzGifImeBack", "$description, IME bounds=$settledBounds")
+            }
+
+            awaitIme(true, "Guest prerequisite: focused GIF Name with a settled visible soft IME")
+            name.assertIsFocused()
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            awaitIme(false, "First Android Back hides the visible soft IME")
+            title.assertIsDisplayed()
+            val retainedDialogView = (checkNotNull(name.assertIsDisplayed().fetchSemanticsNode().root)
+                as ViewRootForTest).view
+            assertSame("First Back must retain the same naming dialog", dialogView, retainedDialogView)
+            assertEquals(copyName, name.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            rule.onNode(hasText("Save", substring = false) and dialog).assertIsEnabled()
+            assertExactOwner()
+
+            awaitIme(false, "Same GIF naming window with no visible soft IME before second Android Back")
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            rule.waitUntil("Second Android Back closes only the GIF naming dialog", 10_000) {
+                rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+            }
+        } finally {
+            service.flags = oldFlags
+            automation.serviceInfo = service
+        }
+
+        compressionHeaderReady("Animated GIF frame preview")
+        assertExactOwner()
+        rule.waitUntil("mounted GIF editor focused for fresh Android Back", 8_000) {
+            rule.runOnUiThread { rule.activity.window.decorView.hasWindowFocus() }
+        }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        val message = hasText("Save the current photo GIF project before leaving these edits?",
+            substring = false) and dialog
+        rule.waitUntil("one fresh dirty GIF departure decision", 15_000) {
+            rule.onAllNodes(message).fetchSemanticsNodes().size == 1 &&
+                rule.onAllNodes(isDialog()).fetchSemanticsNodes().size == 1
+        }
+        rule.onNode(hasText("Discard", substring = false) and dialog).assertIsEnabled()
+        rule.onNode(hasText("Cancel", substring = false) and hasClickAction() and dialog)
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil("Cancel closes the fresh departure decision", 8_000) {
+            rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+        }
+        assertExactOwner()
     }
 
     @Test fun rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput() = isolated { context ->
