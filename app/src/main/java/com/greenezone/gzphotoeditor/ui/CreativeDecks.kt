@@ -401,13 +401,11 @@ fun DrawDeck(
         } }
         item { DockChip("Remove last stroke", false,
             enabled && document.creative.strokes.isNotEmpty(), bindAccessibilityAction = true) {
-            onCommit(document.copy(creative = document.creative.copy(
-                strokes = document.creative.strokes.dropLast(1)
-            )))
+            onCommit(document.copy(creative = document.creative.withStrokes(document.creative.strokes.dropLast(1))))
         } }
         item { DockChip("Clear drawing", false,
             enabled && document.creative.strokes.isNotEmpty(), bindAccessibilityAction = true) {
-            onCommit(document.copy(creative = document.creative.copy(strokes = emptyList())))
+            onCommit(document.copy(creative = document.creative.withStrokes(emptyList())))
         } }
         item { DockChip("Move stroke", tool.moveInk, enabled && document.creative.strokes.isNotEmpty()) {
             onTool(tool.copy(erase = false, moveInk = true, transformInk = false))

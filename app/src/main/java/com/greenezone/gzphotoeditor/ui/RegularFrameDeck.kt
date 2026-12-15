@@ -110,7 +110,7 @@ internal fun RegularFrameDeck(
                             }
                             DropdownMenu(expanded = request != null && request.document === document && enabled,
                                 onDismissRequest = { if (frameOrder === request) frameOrder = null }) {
-                                val front = beforeShape == null
+                                val front = !creative.frameIsInline
                                 DropdownMenuItem(
                                     text = { Text("Bring frame to front") },
                                     enabled = !front,

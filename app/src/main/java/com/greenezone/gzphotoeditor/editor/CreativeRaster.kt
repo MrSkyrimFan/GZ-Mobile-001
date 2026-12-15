@@ -73,14 +73,28 @@ object CreativeRaster {
             }
         }
         val nextShape = creative.shapeInFrontOfFrame
-        for (item in creative.shapes.take(MAX_SHAPES)) {
-            cancel?.invoke()
-            if (nextShape != null && item.id == nextShape) drawFrame()
-            drawShape(canvas, item, width, height, shorter)
-        }
-        for (item in creative.strokes.take(MAX_INK)) {
-            cancel?.invoke()
-            drawStroke(canvas, item, width, height, shorter)
+        if (creative.hasInkOrder) {
+            val shapes = creative.shapes.associateBy { requireNotNull(it.id) }
+            val ink = creative.strokes.associateBy { requireNotNull(it.id) }
+            for (entry in requireNotNull(creative.frameShapeOrder)) {
+                cancel?.invoke()
+                when (entry.kind) {
+                    FrameShapeKind.SHAPE -> drawShape(canvas, shapes.getValue(entry.id), width, height, shorter)
+                    FrameShapeKind.INK -> drawStroke(canvas, ink.getValue(entry.id), width, height, shorter)
+                    FrameShapeKind.FRAME -> if (creative.frameIsInline) drawFrame()
+                }
+            }
+        } else {
+            // Keep legacy CLEAR and the exact v27 Shape/Frame paint sequence.
+            for (item in creative.shapes.take(MAX_SHAPES)) {
+                cancel?.invoke()
+                if (nextShape != null && item.id == nextShape) drawFrame()
+                drawShape(canvas, item, width, height, shorter)
+            }
+            for (item in creative.strokes.take(MAX_INK)) {
+                cancel?.invoke()
+                drawStroke(canvas, item, width, height, shorter)
+            }
         }
         for (item in creative.text.take(MAX_TEXT)) {
             cancel?.invoke()
@@ -93,7 +107,7 @@ object CreativeRaster {
                 if (layer.opacity > 0f) drawSticker(canvas, layer, bitmap, width, height)
             }
         }
-        if (nextShape == null) drawFrame()
+        if (!creative.frameIsInline) drawFrame()
     }
 
     private fun drawSticker(canvas: Canvas, layer: StickerOverlay, bitmap: Bitmap, width: Int, height: Int) {

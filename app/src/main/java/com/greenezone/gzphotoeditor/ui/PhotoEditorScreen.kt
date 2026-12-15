@@ -85,6 +85,7 @@ import com.greenezone.gzphotoeditor.editor.AutoEnhanceMath
 import com.greenezone.gzphotoeditor.editor.BrushPoint
 import com.greenezone.gzphotoeditor.editor.BrushStroke
 import com.greenezone.gzphotoeditor.editor.DevelopControl
+import com.greenezone.gzphotoeditor.editor.DngSensor
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
@@ -1052,6 +1053,10 @@ fun PhotoEditorScreen(
             { _, _, install -> install() }
     ) {
         val request = ++loadingToken
+        val pickedDng = pendingDeparture?.takeIf {
+            it.kind == PhotoDepartureKind.PICK_DNG && recoverStandaloneRegular &&
+                precisionFormat == RegularPrecisionFormat.DNG && expectedPrecision == null && !restoringExport
+        }
         scope.launch {
             operationBusy = true
             if (!restoringExport) notice = "Opening photo…"
@@ -1150,8 +1155,20 @@ fun PhotoEditorScreen(
                         RegularPrecisionFormat.TIFF16 -> "TIFF"
                         else -> null
                     } else null
-                    notice = if (sourceName != null) "This $sourceName is unsupported or unreadable. Your current work is unchanged."
-                    else "Could not open photo: " + (error.message ?: "file missing or permission revoked")
+                    val pickedDngNotice = when ((error as? DngSensor.Unsupported)?.reason) {
+                        DngSensor.Unsupported.Reason.CFA_LAYOUT ->
+                            "This DNG has an unsupported CFA layout. Regular Develop requires rectangular 2 × 2 CFA. " +
+                                "If the file contains a JPEG, use View DNG embedded preview. Your current work is unchanged."
+                        DngSensor.Unsupported.Reason.OUTPUT_REFERRED_CALIBRATION ->
+                            "This DNG uses output-referred color. Choose a scene-referred DNG for Regular Develop."
+                        else -> null
+                    }
+                    notice = when {
+                        pickedDngNotice != null && unownedPhoto == null && pickedDng != null &&
+                            pendingDeparture === pickedDng && beforePublish() -> pickedDngNotice
+                        sourceName != null -> "This $sourceName is unsupported or unreadable. Your current work is unchanged."
+                        else -> "Could not open photo: " + (error.message ?: "file missing or permission revoked")
+                    }
                 }
             } finally {
                 unownedPhoto?.discard()
@@ -1817,7 +1834,7 @@ fun PhotoEditorScreen(
             notice = "Erasing would exceed the drawing limit. Your drawing is unchanged."
         } else {
             if (result.strokes != document.creative.strokes) {
-                document = document.copy(creative = document.creative.copy(strokes = result.strokes))
+                document = document.copy(creative = document.creative.withErasedStrokes(result))
             }
             previousInkErasePoint = point
         }
@@ -1859,7 +1876,7 @@ fun PhotoEditorScreen(
             if (translated != strokes[moving.index]) {
                 val updated = strokes.toMutableList()
                 updated[moving.index] = translated
-                document = document.copy(creative = document.creative.copy(strokes = updated))
+                document = document.copy(creative = document.creative.withStrokes(updated))
             }
         } else if (creativeTools.erase) {
             applyInkErase(point)
@@ -1876,9 +1893,7 @@ fun PhotoEditorScreen(
         if (selectedTab == EditTab.DRAW && !creativeTools.erase && inkMove == null) {
             val ink = currentInk
             if (ink != null && ink.points.isNotEmpty()) {
-                document = document.copy(creative = document.creative.copy(
-                    strokes = document.creative.strokes + ink
-                ))
+                document = document.copy(creative = document.creative.appendInk(ink))
             }
         }
         currentInk = null
@@ -1908,7 +1923,7 @@ fun PhotoEditorScreen(
     }
 
     fun saveWords() {
-        val text = textDraft.trim().take(500)
+        val text = textDraft.take(500)
         if (text.isBlank()) return
         val layers = document.creative.text.toMutableList()
         if (editingTextIndex >= 0 && editingTextIndex in layers.indices) {
@@ -6681,7 +6696,8 @@ fun PhotoEditorScreen(
                                 removeAt(request.index)
                                 add(request.index + orderOffset, updated)
                             }
-                            if (!commit(document.copy(creative = document.creative.copy(strokes = next)))) {
+                            if (!commit(document.copy(creative = document.creative.withStrokes(next,
+                                    movedIndex = request.index.takeIf { orderOffset != 0 })))) {
                                 return@applyTransform "Could not apply the stroke transform. Try again."
                             }
                             inkTransform = null

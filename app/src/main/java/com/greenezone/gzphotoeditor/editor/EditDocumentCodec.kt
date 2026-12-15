@@ -45,6 +45,7 @@ object EditDocumentCodec {
     private const val HORIZONTAL_UPRIGHT_VERSION = "25"
     private const val EDGE_LIGHTENING_VERSION = "26"
     private const val FRAME_SHAPE_ORDER_VERSION = "27"
+    private const val FRAME_SHAPE_INK_ORDER_VERSION = "28"
     private const val FRAME_SHAPE_ORDER_KEY = "creative.frameShapeOrder"
     private const val FRAME_SHAPE_LAYOUT_KEY = "creative.frameShapeOrder.layout"
     private const val EDGE_LIGHTENING_LAYOUT_KEY = "edgeLightening.layout"
@@ -259,11 +260,25 @@ object EditDocumentCodec {
         document.creative.frameShapeOrder?.let { order ->
             val baseVersion = if (document.edgeLightening != 0f) EDGE_LIGHTENING_VERSION else recipeVersion
             require(baseVersion in edgeLighteningLayouts || baseVersion == EDGE_LIGHTENING_VERSION)
-            require(order.size <= CreativeRaster.MAX_SHAPES + 1)
-            fields["version"] = FRAME_SHAPE_ORDER_VERSION
+            val orderedInk = order.any { it.kind == FrameShapeKind.INK }
+            val maxOrder = CreativeRaster.MAX_SHAPES + 1 + if (orderedInk) CreativeRaster.MAX_INK else 0
+            require(order.size <= maxOrder)
+            if (orderedInk) {
+                require(document.creative.shapes.size <= CreativeRaster.MAX_SHAPES)
+                require(document.creative.strokes.all { stroke ->
+                    !stroke.erase && stroke.points.isNotEmpty() && stroke.points.size <= MAX_INK_POINTS &&
+                        stroke.points.all { it.x.isFinite() && it.y.isFinite() && it.x in 0f..1f && it.y in 0f..1f } &&
+                        stroke.thickness in .0015f..0.16f && stroke.opacity in 0f..1f
+                }) { "Invalid ordered ink recipe." }
+            }
+            fields["version"] = if (orderedInk) FRAME_SHAPE_INK_ORDER_VERSION else FRAME_SHAPE_ORDER_VERSION
             fields[FRAME_SHAPE_LAYOUT_KEY] = baseVersion
             fields[FRAME_SHAPE_ORDER_KEY] = order.joinToString(",") {
-                val prefix = if (it.kind == FrameShapeKind.FRAME) "F" else "S"
+                val prefix = when (it.kind) {
+                    FrameShapeKind.FRAME -> "F"
+                    FrameShapeKind.SHAPE -> "S"
+                    FrameShapeKind.INK -> "I"
+                }
                 "$prefix:${it.id}"
             }
         }
@@ -571,7 +586,8 @@ object EditDocumentCodec {
             return count
         }
 
-        val orderedCreative = fields["version"] == FRAME_SHAPE_ORDER_VERSION
+        val orderedInk = fields["version"] == FRAME_SHAPE_INK_ORDER_VERSION
+        val orderedCreative = orderedInk || fields["version"] == FRAME_SHAPE_ORDER_VERSION
         val storedVersion = if (orderedCreative) {
             fields[FRAME_SHAPE_LAYOUT_KEY]?.takeIf { it in edgeLighteningLayouts || it == EDGE_LIGHTENING_VERSION }
                 ?: return null
@@ -982,13 +998,15 @@ object EditDocumentCodec {
 
         val creative = if (orderedCreative) {
             val value = fields[FRAME_SHAPE_ORDER_KEY] ?: return null
-            val entries = value.split(',', limit = CreativeRaster.MAX_SHAPES + 2)
-            if (entries.size > CreativeRaster.MAX_SHAPES + 1) return null
+            val maxOrder = CreativeRaster.MAX_SHAPES + 1 + if (orderedInk) CreativeRaster.MAX_INK else 0
+            val entries = value.split(',', limit = maxOrder + 1)
+            if (entries.size > maxOrder) return null
             val order = entries.map { entry ->
                 if (entry.length != 38 || entry[1] != ':') return null
                 val kind = when (entry[0]) {
                     'F' -> FrameShapeKind.FRAME
                     'S' -> FrameShapeKind.SHAPE
+                    'I' -> if (orderedInk) FrameShapeKind.INK else return null
                     else -> return null
                 }
                 val id = runCatching { UUID.fromString(entry.substring(2)) }.getOrNull() ?: return null
@@ -996,9 +1014,13 @@ object EditDocumentCodec {
             }
             val shapeIds = order.filter { it.kind == FrameShapeKind.SHAPE }.map { it.id }
             val frameIds = order.filter { it.kind == FrameShapeKind.FRAME }.map { it.id }
+            val inkIds = order.filter { it.kind == FrameShapeKind.INK }.map { it.id }
             if (shapeIds.size != shapes.size || frameIds.size != (if (photoFrame == null) 0 else 1)) return null
+            if (orderedInk && (inkIds.isEmpty() || inkIds.size != ink.size || ink.any { it.erase })) return null
             runCatching {
-                CreativeDocument(texts, ink, shapes.mapIndexed { index, shape -> shape.copy(id = shapeIds[index]) },
+                CreativeDocument(texts,
+                    if (orderedInk) ink.mapIndexed { index, stroke -> stroke.copy(id = inkIds[index]) } else ink,
+                    shapes.mapIndexed { index, shape -> shape.copy(id = shapeIds[index]) },
                     stickers, photoFrame?.copy(id = frameIds.single()), order)
             }.getOrNull() ?: return null
         } else CreativeDocument(texts, ink, shapes, stickers, photoFrame)
