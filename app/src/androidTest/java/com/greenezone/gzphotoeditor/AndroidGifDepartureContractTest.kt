@@ -148,7 +148,11 @@ class AndroidGifDepartureContractTest {
 
     @Test fun softImeBackThenNamingBackKeepsDirtyNamedPhotoGif() = isolated { context ->
         val owner = dirtyCompressionHeaderOwner(context, DelayedPicker())
-        val originalName = owner.saved.project.name
+        val originalProject = requireNotNull(owner.checkpoint.identity?.project)
+        val originalName = originalProject.name
+        val saved = requireNotNull(GifStore.loadNamed(context, originalName))
+        assertEquals(originalProject, saved.project)
+        assertEquals(owner.original, saved.content)
         val copyName = "GIF IME copy"
         val projectKey = Base64.getUrlEncoder().withoutPadding()
             .encodeToString(originalName.toByteArray(Charsets.UTF_8))
@@ -158,7 +162,7 @@ class AndroidGifDepartureContractTest {
         fun assertExactOwner() {
             assertCompressionHeaderOwner(owner)
             assertEquals(listOf(originalName), GifStore.names(context))
-            assertEquals(owner.saved, GifStore.loadNamed(context, originalName))
+            assertEquals(saved, GifStore.loadNamed(context, originalName))
             assertNull(GifStore.loadNamed(context, copyName))
             assertArrayEquals(savedBytes, namedFile.readBytes())
             owner.photos.zip(owner.originalBytes).forEach { (uri, original) ->
@@ -171,7 +175,8 @@ class AndroidGifDepartureContractTest {
         val dialog = hasAnyAncestor(isDialog())
         val title = rule.onNode(hasText("Save GIF project as", substring = false) and dialog)
         title.assertIsDisplayed()
-        val name = rule.onNode(hasSetTextAction() and isEnabled() and dialog)
+        val nameMatcher = hasSetTextAction() and isEnabled() and dialog
+        val name = rule.onNode(nameMatcher)
         val dialogView = (checkNotNull(name.assertIsDisplayed().fetchSemanticsNode().root)
             as ViewRootForTest).view
         rule.waitUntil("focused GIF naming dialog before touching Name", 8_000) {
@@ -197,8 +202,15 @@ class AndroidGifDepartureContractTest {
                         .filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
                         .map { window -> Rect().also(window::getBoundsInScreen) }
                         .firstOrNull { !it.isEmpty }
-                    val observed = windows.any { it.type == AccessibilityWindowInfo.TYPE_APPLICATION } &&
-                        (bounds != null) == visible
+                    val windowMatches = windows.any { it.type == AccessibilityWindowInfo.TYPE_APPLICATION } &&
+                        (bounds != null) == visible &&
+                        rule.runOnUiThread { dialogView.isAttachedToWindow && dialogView.hasWindowFocus() }
+                    val nameNode = if (windowMatches) {
+                        rule.onAllNodes(nameMatcher).fetchSemanticsNodes().singleOrNull()
+                    } else null
+                    val sameDialog = (nameNode?.root as? ViewRootForTest)?.view === dialogView
+                    val observed = sameDialog &&
+                        (!visible || nameNode?.config?.getOrNull(SemanticsProperties.Focused) == true)
                     if (!observed) {
                         settledSince = 0L
                         return@waitUntil false
@@ -213,8 +225,8 @@ class AndroidGifDepartureContractTest {
                 Log.i("GzGifImeBack", "$description, IME bounds=$settledBounds")
             }
 
-            awaitIme(true, "Guest prerequisite: a settled visible soft IME before Android Back")
-            assertTrue(rule.runOnUiThread { dialogView.isAttachedToWindow && dialogView.hasWindowFocus() })
+            awaitIme(true, "Guest prerequisite: focused GIF Name with a settled visible soft IME")
+            name.assertIsFocused()
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             awaitIme(false, "First Android Back hides the visible soft IME")
             title.assertIsDisplayed()
@@ -225,9 +237,7 @@ class AndroidGifDepartureContractTest {
             rule.onNode(hasText("Save", substring = false) and dialog).assertIsEnabled()
             assertExactOwner()
 
-            rule.waitUntil("same GIF naming window focused for second Android Back", 8_000) {
-                rule.runOnUiThread { dialogView.isAttachedToWindow && dialogView.hasWindowFocus() }
-            }
+            awaitIme(false, "Same GIF naming window with no visible soft IME before second Android Back")
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             rule.waitUntil("Second Android Back closes only the GIF naming dialog", 10_000) {
                 rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
