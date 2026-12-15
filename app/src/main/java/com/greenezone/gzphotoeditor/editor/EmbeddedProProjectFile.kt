@@ -115,7 +115,14 @@ internal object EmbeddedProProjectFile {
             requireSupportedSource(context, uri)
             val expected = (sameUri.flatMap { it.declaredPhotoSources() + listOfNotNull(it.originalIdentity) } + listOfNotNull(EmbeddedProSources.proof(context, uri))).distinct()
             if (expected.size > 1) throw IOException("The saved layers disagree about an original photo.")
-            val decoded = ProMaskSource.open(context, uri, PROOF_EDGE, PROOF_PIXELS, expected.singleOrNull(), checkActive)
+            val expectedSource = expected.singleOrNull()
+            val checked = try {
+                ProOraSourceStore.snapshot(context, uri, expectedSource, checkActive)
+                    ?.use { it.decode(PROOF_EDGE, PROOF_PIXELS, checkActive) }
+            } catch (changed: ProMaskSource.Changed) {
+                throw IOException("An imported layer no longer matches its original. Restore the original layer before exporting.", changed)
+            }
+            val decoded = checked ?: ProMaskSource.open(context, uri, PROOF_EDGE, PROOF_PIXELS, expectedSource, checkActive)
             val reference = try { decoded.source } finally { decoded.bitmap.recycle() }
             sameUri.forEach { validatePhoto(it, reference) }
             referenceByUri[value] = reference
