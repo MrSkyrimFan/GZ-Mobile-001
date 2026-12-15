@@ -1073,6 +1073,26 @@ private fun ProToolDeckContent(content: @Composable () -> Unit) {
     content()
 }
 
+private const val ProInvalidSaveContent =
+    "This project cannot be saved with its current content. Return to edits and correct the project before saving again. " +
+        "Your current work and previous save are kept."
+
+private class ProOriginalSaveFailure(message: String) : IllegalStateException(message)
+
+private fun verifyProManagedOriginals(
+    context: Context,
+    document: ProDocument,
+    resetDocument: ProDocument?,
+    checkActive: () -> Unit
+) {
+    val originals = (document.layers + resetDocument?.layers.orEmpty())
+        .filter { it.kind == ProLayerKind.IMAGE }
+        .distinctBy { it.uri to it.boundPhotoSource() }
+    for (layer in originals) {
+        ProOraSourceStore.verifySource(context, Uri.parse(layer.uri), layer.boundPhotoSource(), checkActive)
+    }
+}
+
 /** True independently editable bitmap/vector/adjustment layer workspace. */
 @Composable
 fun ProWorkspaceScreen(
@@ -5164,7 +5184,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun saveFailure(reason: ProjectSaveFailure): String = when (reason) {
         ProjectSaveFailure.INVALID_NAME -> "Choose a valid project name."
-        ProjectSaveFailure.INVALID_DOCUMENT -> "Add a supported layer before saving."
+        ProjectSaveFailure.INVALID_DOCUMENT -> ProInvalidSaveContent
         ProjectSaveFailure.FULL -> "The saved project limit is reached. Choose an existing project explicitly or delete a saved project."
         ProjectSaveFailure.TOO_LARGE -> "This project exceeds the saved edit limit. Your current work and previous save are kept."
         ProjectSaveFailure.TARGET_CHANGED -> "The saved project changed. Cancel and use Save project as, or reopen it before replacing."
@@ -5238,6 +5258,23 @@ internal fun ProWorkspaceScreenContent(
         scope.launch {
             try {
                 val outcome = withContext(Dispatchers.IO) {
+                    val job = currentCoroutineContext()
+                    try {
+                        verifyProManagedOriginals(context, request.document, request.session.resetDocument) {
+                            job.ensureActive()
+                        }
+                    } catch (_: ProMaskSource.Changed) {
+                        throw ProOriginalSaveFailure(
+                            "An imported layer no longer matches its original. Restore the original layer before saving. " +
+                                "Current work kept."
+                        )
+                    } catch (_: NativeWorkUnavailable) {
+                        throw ProOriginalSaveFailure(
+                            "An imported layer could not be verified. Make its original available before saving. " +
+                                "Current work kept."
+                        )
+                    }
+                    job.ensureActive()
                     saveCapturedProject?.invoke(request.intent, request.document, request.session)
                         ?: ProNamedSaveOutcome(ProStore.saveNamed(
                             context, request.intent, request.document, request.session.resetDocument
@@ -5269,6 +5306,13 @@ internal fun ProWorkspaceScreenContent(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (problem: ProOriginalSaveFailure) {
+                pendingReplace = null
+                retrySave = null
+                projectDialogs.saveRejectedTarget.value = request
+                projectDialogs.saveRejectedReason.value = ProjectSaveFailure.INVALID_DOCUMENT
+                saveError = problem.message
+                showSave = true
             } catch (_: Exception) {
                 saveError = saveFailure(ProjectSaveFailure.STORAGE_FAILURE)
                 showSave = true
@@ -6044,13 +6088,8 @@ internal fun ProWorkspaceScreenContent(
                             val job = currentCoroutineContext()
                             ProStore.loadNamed(context, action.name)?.let { named ->
                                 val saved = named.content
-                                val originals = (saved.document.layers + saved.resetDocument.layers)
-                                    .filter { it.kind == ProLayerKind.IMAGE }
-                                    .distinctBy { it.uri to it.boundPhotoSource() }
-                                for (layer in originals) {
-                                    ProOraSourceStore.verifySource(context, Uri.parse(layer.uri), layer.boundPhotoSource()) {
-                                        job.ensureActive()
-                                    }
+                                verifyProManagedOriginals(context, saved.document, saved.resetDocument) {
+                                    job.ensureActive()
                                 }
                                 NamedProject(named.project, ProImageGeometry.recover(resolver, saved))
                             }
@@ -11032,9 +11071,8 @@ private fun ProSavedProjectDialogs(
                 ProjectSaveFailure.TOO_LARGE ->
                     "This project exceeds the saved edit limit. Return to edits and reduce the project before saving again. " +
                         "Your current work and previous save are kept."
-                else ->
-                    "This project cannot be saved with its current content. Return to edits and correct the project before saving again. " +
-                        "Your current work and previous save are kept."
+                ProjectSaveFailure.INVALID_DOCUMENT -> state.saveError.value ?: ProInvalidSaveContent
+                else -> ProInvalidSaveContent
             }) },
             confirmButton = {
                 if (rejectedReason == ProjectSaveFailure.TARGET_CHANGED) {
