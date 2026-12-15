@@ -78,8 +78,8 @@ internal enum class ProSection(val title: String) {
 
 private val proToolPeers = listOf(
     ProSection.LAYERS, ProSection.SELECT, ProSection.MASK, ProSection.MOVE,
-    ProSection.SUBJECT, ProSection.PAINT, ProSection.RETOUCH, ProSection.STYLE, ProSection.GRADE,
-    ProSection.PIXEL, ProSection.CANVAS
+    ProSection.PAINT, ProSection.RETOUCH, ProSection.STYLE, ProSection.GRADE,
+    ProSection.PIXEL, ProSection.SUBJECT, ProSection.CANVAS
 )
 
 @Composable
