@@ -61,7 +61,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick as onAccessibilityClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -92,6 +94,7 @@ import com.greenezone.gzphotoeditor.editor.GifUndoStack
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -123,6 +126,39 @@ private fun GifPhotoActionButton(
     // Bind the semantics action to this mounted frame instead of the button's latest onClick.
     val accessibility = if (enabled) Modifier.semantics { onAccessibilityClick { dispatch() } } else Modifier
     TextButton(onClick = { dispatch() }, enabled = enabled, modifier = modifier.then(accessibility), content = content)
+}
+
+internal const val GIF_SOURCE_CHECK_CANCELING = "Canceling source check…"
+internal const val GIF_SOURCE_CHECK_CANCELED = "Source check canceled."
+
+internal class GifSourceCheck(private val scope: CoroutineScope) {
+    var job by mutableStateOf<Job?>(null)
+        private set
+    var cancelRequested by mutableStateOf(false)
+        private set
+
+    fun start(onSettled: (Boolean) -> Unit, check: suspend CoroutineScope.() -> Unit) {
+        val worker = scope.launch(block = check)
+        job = worker
+        // The observer waits for the IO child and shares the composition lifetime.
+        scope.launch {
+            worker.join()
+            if (job !== worker) return@launch
+            val canceled = cancelRequested
+            job = null
+            cancelRequested = false
+            onSettled(canceled)
+        }
+    }
+
+    fun cancel(worker: Job? = job): Boolean {
+        if (worker == null || worker !== job) return false
+        if (!worker.isCompleted && !cancelRequested) {
+            cancelRequested = true
+            worker.cancel()
+        }
+        return true
+    }
 }
 
 internal enum class GifWorkspaceRoute { VIDEO, PHOTOS }
@@ -757,7 +793,7 @@ private fun GifMakerRouteContent(
     var helpOpen by remember { mutableStateOf(false) }
     var projectsOpen by remember { mutableStateOf(false) }
     var openingProject by remember { mutableStateOf(false) }
-    var sourceOpen by remember { mutableStateOf<Job?>(null) }
+    val sourceOpen = remember(scope) { GifSourceCheck(scope) }
     var photoSourceJob by remember { mutableStateOf<Job?>(null) }
     var recoveryReview by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -1230,11 +1266,7 @@ private fun GifMakerRouteContent(
         if (linkedTransfer != null || packageTransfer != null) return
         if (timingStart != null) { applySnapshot(requireNotNull(timingStart)); return }
         if (exporting) { notice = "Finish or cancel the GIF export before leaving."; return }
-        sourceOpen?.let {
-            it.cancel()
-            notice = "Source check canceled."
-            return
-        }
+        if (sourceOpen.cancel()) return
         photoSourceJob?.let {
             it.cancel()
             notice = "Photo check canceled."
@@ -1271,7 +1303,11 @@ private fun GifMakerRouteContent(
     fun openSource(uri: Uri) {
         openingProject = true
         notice = ""
-        sourceOpen = scope.launch {
+        sourceOpen.start(onSettled = { canceled ->
+            openingProject = false
+            departure.cancel()
+            if (canceled) notice = GIF_SOURCE_CHECK_CANCELED
+        }) {
             try {
                 try { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 catch (_: SecurityException) { /* Some providers grant only session access. */ }
@@ -1285,10 +1321,15 @@ private fun GifMakerRouteContent(
                     commit(fresh, null, custody.fresh(fresh))
                     persistPhotoSession(GifWorkspaceRoute.VIDEO)
                 }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failed: Exception) { notice = "Could not open this source. " + failed.message.orEmpty() }
-            catch (_: OutOfMemoryError) { notice = "There is not enough memory to open this source." }
-            finally { sourceOpen = null; openingProject = false; departure.cancel() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failed: Exception) {
+                ensureActive()
+                notice = "Could not open this source. " + failed.message.orEmpty()
+            } catch (_: OutOfMemoryError) {
+                ensureActive()
+                notice = "There is not enough memory to open this source."
+            }
         }
     }
     fun choosePhotoSequence() {
@@ -1832,14 +1873,21 @@ private fun GifMakerRouteContent(
                 }
             }
         }
-        sourceOpen?.let { checking ->
+        if (!chromeVisible && document.frames.isNotEmpty() && notice == GIF_SOURCE_CHECK_CANCELED) {
+            Text(notice, color = EditorWhite, modifier = Modifier.align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .background(EditorSurface).padding(9.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        sourceOpen.job?.let { checking ->
             Column(Modifier.align(Alignment.Center)
                 .background(EditorSurface).padding(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = EditorMint)
-                Text("Checking source…", color = EditorWhite)
-                TextButton(onClick = { checking.cancel(); notice = "Source check canceled." }) {
-                    Text("Cancel source check", color = EditorMint)
+                Text(if (sourceOpen.cancelRequested) GIF_SOURCE_CHECK_CANCELING else "Checking source…",
+                    color = EditorWhite, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                TextButton(onClick = { sourceOpen.cancel(checking) }, enabled = !sourceOpen.cancelRequested) {
+                    Text("Cancel source check", color = if (sourceOpen.cancelRequested) EditorMuted else EditorMint)
                 }
             }
         }
