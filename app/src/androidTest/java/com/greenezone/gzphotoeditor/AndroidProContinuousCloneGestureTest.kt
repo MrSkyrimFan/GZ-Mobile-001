@@ -1984,6 +1984,7 @@ class AndroidProContinuousCloneGestureTest {
             val clipped = unclipped.copy(layerTree = requireNotNull(structure.clipTo(upperId, lowerId)))
             val originals = unclipped.layers.map { Uri.parse(it.uri) }.associateWith(::bytes)
             assertTrue(ProStore.save(work.context, work.name, unclipped))
+            val seedRef = requireNotNull(ProStore.loadNamed(work.context, work.name)).project
 
             fun openNamed(expected: ProDocument) {
                 val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
@@ -2078,6 +2079,11 @@ class AndroidProContinuousCloneGestureTest {
                 assertEquals(ProCloneOperationKind.DONOR, operation.kind)
                 assertEquals(ProCloneSampling.VISIBLE, operation.sampling)
                 assertNull(operation.stroke.alignedDestination)
+                assertEquals(16.5f / EDGE, operation.stroke.donor.x, .02f)
+                assertEquals(30.5f / EDGE, operation.stroke.donor.y, .02f)
+                val firstDestination = operation.stroke.destination.points.first()
+                assertEquals(42.5f / EDGE, firstDestination.x, .02f)
+                assertEquals(20.5f / EDGE, firstDestination.y, .02f)
                 assertEquals(ProAuthoredClone.basisFor(target), operation.donor.ref.target)
                 assertEquals(before.session.contentRevision, operation.donor.ref.contentRevision)
 
@@ -2147,6 +2153,9 @@ class AndroidProContinuousCloneGestureTest {
             option("Save project")
             waitText("Editable Pro project saved")
             val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(seedRef.id, saved.project.id)
+            assertEquals(seedRef.name, saved.project.name)
+            assertNotEquals(seedRef.version, saved.project.version)
             assertEquals(restored.document, saved.content.document)
             val priorOwner = snapshot(work).session.ownerId
             rule.runOnIdle {
