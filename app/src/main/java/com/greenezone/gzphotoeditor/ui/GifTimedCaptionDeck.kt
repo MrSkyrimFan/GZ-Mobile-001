@@ -240,9 +240,9 @@ internal fun GifTimedCaptionDeck(
     val captionTextError = when {
         isBar -> null
         captionUnitsLeft < 0 -> "Shorten the caption to apply."
-        captionText.isBlank() -> null
-        captionText != captionText.trim() -> "Remove spaces or line breaks from the start or end."
+        captionText.isEmpty() -> null
         captionText.any(Char::isISOControl) -> "Remove line breaks or other control characters to apply."
+        captionText != captionText.trim() -> "Remove spaces or line breaks from the start or end."
         !Charsets.UTF_8.newEncoder().canEncode(captionText) -> "Replace the incomplete character to apply."
         else -> null
     }
@@ -380,7 +380,7 @@ internal fun GifTimedCaptionDeck(
                                 when {
                                     captionTextError != null -> Text(captionTextError,
                                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                    captionText.isBlank() -> Text("Enter caption text to apply.")
+                                    captionText.isEmpty() -> Text("Enter caption text to apply.")
                                     else -> Text("Emoji can use more than one text unit.")
                                 }
                             }
