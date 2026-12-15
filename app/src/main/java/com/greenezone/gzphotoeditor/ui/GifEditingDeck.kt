@@ -6,6 +6,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.*
 
@@ -26,6 +30,9 @@ internal fun GifLooksDeck(edits: EditDocument, enabled: Boolean, commit: (EditDo
         }
     }
 }
+
+private const val GIF_CAPTION_TEXT_LIMIT = 160
+private const val GIF_CAPTION_LIMIT_GUIDANCE = "Shorten the caption to apply."
 
 @Composable
 internal fun GifCaptionDeck(
@@ -59,15 +66,40 @@ internal fun GifCaptionDeck(
             }
         }
     }
-    if (input != null) AlertDialog(
-        onDismissRequest = { input = null },
-        title = { Text("Caption") },
-        text = { OutlinedTextField(input.orEmpty(), { input = it.take(160) }, label = { Text("Text on every frame") }) },
-        confirmButton = { TextButton(enabled = !input.isNullOrBlank(), onClick = {
-            val item = caption ?: TextOverlay(y = .84f, width = .9f, bold = true, outline = .14f)
-            commit(replace(item.copy(content = input.orEmpty().trim())))
-            input = null
-        }) { Text("Apply") } },
-        dismissButton = { TextButton(onClick = { input = null }) { Text("Cancel") } }
-    )
+    input?.let { draft ->
+        val length = draft.length
+        val overLimit = length > GIF_CAPTION_TEXT_LIMIT
+        AlertDialog(
+            onDismissRequest = { input = null },
+            title = { Text("Caption") },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { input = it },
+                    modifier = Modifier.fillMaxWidth().then(if (overLimit) {
+                        Modifier.semantics { error(GIF_CAPTION_LIMIT_GUIDANCE) }
+                    } else Modifier),
+                    label = { Text("Text on every frame") },
+                    maxLines = 3,
+                    isError = overLimit,
+                    supportingText = {
+                        val count = "$length / $GIF_CAPTION_TEXT_LIMIT text units."
+                        if (overLimit) Text("$count $GIF_CAPTION_LIMIT_GUIDANCE",
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        else Text("$count Emoji can use more than one.")
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = draft.isNotBlank() && !overLimit, onClick = {
+                    val text = input ?: return@TextButton
+                    if (text.isBlank() || text.length > GIF_CAPTION_TEXT_LIMIT) return@TextButton
+                    val item = caption ?: TextOverlay(y = .84f, width = .9f, bold = true, outline = .14f)
+                    commit(replace(item.copy(content = text.trim())))
+                    input = null
+                }) { Text("Apply") }
+            },
+            dismissButton = { TextButton(onClick = { input = null }) { Text("Cancel") } }
+        )
+    }
 }
