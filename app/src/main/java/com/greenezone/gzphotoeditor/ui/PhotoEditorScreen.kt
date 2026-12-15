@@ -635,6 +635,7 @@ fun PhotoEditorScreen(
     onKeepCollageChildDraft: ((CollageChildRevision) -> Boolean)? = null,
     onNativeRestoreStage: ((String) -> Unit)? = null,
     onNativeExportStage: ((String) -> Unit)? = null,
+    onVerifiedProCheckpoint: ((File) -> Unit)? = null,
     collageTilePublishing: () -> Boolean = { false }
 ) {
     val context = LocalContext.current
@@ -2097,8 +2098,9 @@ fun PhotoEditorScreen(
     suspend fun readNativeCatalogForTransition(): NativeWorkResult<NativeWorkCatalog> {
         // A standalone checkpoint already publishing can complete before this
         // action takes its catalog revision. Busy/switch ownership blocks later checkpoints.
-        return if (standaloneRegularRoot() == null) nativeStore.recover()
-        else standaloneRegularWriter.withLock { nativeStore.recover() }
+        return if (workspaceNavigation.current == WorkspaceMode.PRO || standaloneRegularRoot() != null) {
+            standaloneRegularWriter.withLock { nativeStore.recover() }
+        } else nativeStore.recover()
     }
 
     fun suppressPhotoRestoreRecords(owner: String): List<PendingExport>? = try {
@@ -2982,7 +2984,7 @@ fun PhotoEditorScreen(
         val contentRevision = session.contentRevision
         val sourceRevision = session.sourceRevision
         // The child can publish a new document before the corresponding session.
-        if (session.settledContextDocument != document) {
+        if (session.settledContextDocument !== document) {
             return NativeProViewContext.neutral(workId, contentRevision, sourceRevision)
         }
         val settled = view.normalizedFor(document, workId, contentRevision, sourceRevision)
@@ -3154,11 +3156,25 @@ fun PhotoEditorScreen(
         switchError = null
     }
 
+    fun ownsProCapture(captured: ProDocument, session: ProWorkspaceSession): Boolean =
+        proDocument === captured && session.isCheckpointReadyFor(captured) &&
+            proSession.isCheckpointReadyFor(captured) && session.checkpointBinding == proSession.checkpointBinding
+
+    fun ownsProSource(source: NativeWorkState): Boolean {
+        if (source.mode != NativeWorkMode.PRO) return true
+        if (!proSession.isCheckpointReadyFor(proDocument)) return false
+        val expected = source.pro ?: return captureProWork() == null
+        return expected.document === proDocument && expected.ownerId == proSession.ownerId &&
+            expected.nativeOwnerKey() == proSession.nativeOwnerKey() &&
+            expected.saveTarget.workId == proSession.saveTarget.workId &&
+            expected.contentRevision == proSession.contentRevision && expected.sourceRevision == proSession.sourceRevision
+    }
+
     fun switchOwned(request: RegularProSwitchRequest): Boolean =
         switchRequest === request && photoOwnerId == request.regularOwner &&
             contentRevision == request.regularRevision && proSession.ownerId == request.proOwner &&
             proSession.contentRevision == request.proRevision &&
-            workspaceNavigation.current == request.source.mode.workspace()
+            workspaceNavigation.current == request.source.mode.workspace() && ownsProSource(request.source)
 
     fun switchBecameStale(request: RegularProSwitchRequest): Boolean {
         if (switchOwned(request)) return false
@@ -3334,7 +3350,7 @@ fun PhotoEditorScreen(
             WorkspaceMode.PRO -> NativeWorkMode.PRO
             else -> return
         }
-        if (destination == mode) return
+        if (destination == mode || mode == NativeWorkMode.PRO && !proSession.isCheckpointReadyFor(proDocument)) return
         val source = captureNativeWork(mode)
         val target = captureNativeWork(destination)
         val targetHasWork = if (destination == NativeWorkMode.PRO) target.pro != null else target.regular != null
@@ -3764,6 +3780,7 @@ fun PhotoEditorScreen(
         val originalRequest = alias?.let {
             draftOriginalRequest?.takeIf { it.ref == selected.ref && ownsDraftOriginal(it) } ?: return
         }
+        if (mode == NativeWorkMode.PRO && !proSession.isCheckpointReadyFor(proDocument)) return
         val current = captureNativeWork(mode)
         val previousOwner = photoOwnerId
         val previousRevision = contentRevision
@@ -3778,7 +3795,7 @@ fun PhotoEditorScreen(
                 fun ownsRequest() = workspaceNavigation.current == mode.workspace() &&
                     previousOwner == photoOwnerId && previousRevision == contentRevision &&
                     previousPro.ownerId == proSession.ownerId &&
-                    previousPro.contentRevision == proSession.contentRevision &&
+                    previousPro.contentRevision == proSession.contentRevision && ownsProSource(current) &&
                     (pending == null || pendingDeparture == pending && departureOwned(pending)) &&
                     (originalRequest == null || ownsDraftOriginal(originalRequest))
                 val loaded = when (val result = nativeStore.load(selected.ref)) {
@@ -3867,7 +3884,7 @@ fun PhotoEditorScreen(
         saved: NamedProjectRef,
         mounted: ProWorkspaceSession
     ): NativeWorkFailure? {
-        val previous = nativeActive ?: return NativeWorkFailure.STALE
+        val previous = standaloneRegularWriter.withLock { nativeActive } ?: return NativeWorkFailure.STALE
         val activePro = previous.state.pro ?: return NativeWorkFailure.STALE
         val authored = requireNotNull(written.pro)
         if (workspaceNavigation.current != WorkspaceMode.PRO || proWorkingSaveReceipt != null ||
@@ -3875,7 +3892,8 @@ fun PhotoEditorScreen(
             previous.state.regular != null || previous.state.link != null ||
             activePro.ownerId != authored.ownerId || activePro.saveTarget.workId != authored.saveTarget.workId ||
             activePro.nativeOwnerKey() != authored.nativeOwnerKey() ||
-            proDocument != authored.document || proSession != mounted ||
+            proDocument !== authored.document || proSession != mounted ||
+            !mounted.isCheckpointReadyFor(proDocument) ||
             mounted.ownerId != authored.ownerId || mounted.saveTarget.workId != authored.saveTarget.workId ||
             mounted.nativeOwnerKey() != authored.nativeOwnerKey() ||
             mounted.contentRevision != authored.contentRevision || mounted.sourceRevision != authored.sourceRevision ||
@@ -3905,10 +3923,11 @@ fun PhotoEditorScreen(
             }
             val state = previous?.let { captureNativeWork(NativeWorkMode.PRO) }
             val expected = state?.pro?.takeIf {
-                it.nativeOwnerKey() == session.nativeOwnerKey() &&
+                ownsProCapture(captured, session) &&
+                    it.nativeOwnerKey() == session.nativeOwnerKey() &&
                     it.ownerId == session.ownerId && it.saveTarget.workId == session.saveTarget.workId &&
                     it.contentRevision == session.contentRevision && it.sourceRevision == session.sourceRevision &&
-                    it.document == captured
+                    it.document === captured
             }
             previous to if (expected == null) null else checkNotNull(state).copy(
                 pro = expected.copy(reset = session.resetDocument, selectedLayer = session.selectedLayer,
@@ -4276,7 +4295,8 @@ fun PhotoEditorScreen(
 
     fun canCheckpointNativeWork(): Boolean =
         nativeReady && switchRequest == null && !switchBusy && !busy && !exporting &&
-            (standaloneRegularRoot() == null || gestureStart == null) && !liveGesture && !painting
+            (standaloneRegularRoot() == null || gestureStart == null) && !liveGesture && !painting &&
+            (workspaceNavigation.current != WorkspaceMode.PRO || proSession.isCheckpointReadyFor(proDocument))
 
     // An explicitly created canvas can start working recovery before any photo or named Open.
     fun canPublishFirstProCanvas(): Boolean =
@@ -4294,8 +4314,12 @@ fun PhotoEditorScreen(
     ): NativeWorkFailure? {
         val mode = current.mode
         val firstProCanvas = expectedRootId == null
+        val checkpointProDocument = proDocument
+        val checkpointProSession = proSession
         fun stillOwnsEdit(): Boolean = canCheckpointNativeWork() &&
             workspaceNavigation.current == mode.workspace() && nativeActive?.ref?.id == expectedRootId &&
+            // An equal-recipe replacement cannot inherit the staged document's binding.
+            (mode != NativeWorkMode.PRO || ownsProCapture(checkpointProDocument, checkpointProSession)) &&
             (!firstProCanvas || canPublishFirstProCanvas()) && captureNativeWork(mode) == current
         fun reportFailure(reason: NativeWorkFailure) {
             if (!stillOwnsEdit()) return
@@ -4336,12 +4360,24 @@ fun PhotoEditorScreen(
                     }
                 }
                 if (catalog.active?.ref?.id != current.id || !stillOwnsEdit()) return NativeWorkFailure.STALE
-                when (val result = nativeStore.acknowledge(catalog.revision, prepared)) {
-                    is NativeWorkResult.Ok -> {
+                suspend fun acknowledgeEdit(): NativeWorkResult<NativeWorkCatalog> {
+                    val result = nativeStore.acknowledge(catalog.revision, prepared,
+                        onVerifiedCatalog = if (mode == NativeWorkMode.PRO) onVerifiedProCheckpoint else null)
+                    if (result is NativeWorkResult.Ok) {
                         nativeCatalog = result.value
                         nativeActive = result.value.active?.let { NativeWorkLoaded(it.ref, prepared.state) }
-                        return null
                     }
+                    return result
+                }
+                // A canceled view effect can still commit on disk. Deliver that result to this host
+                // before its successor compares the next view with the acknowledged state.
+                val outcome = if (mode == NativeWorkMode.PRO) standaloneRegularWriter.withLock {
+                    currentCoroutineContext().ensureActive()
+                    if (!stillOwnsEdit()) return NativeWorkFailure.STALE
+                    withContext(NonCancellable) { acknowledgeEdit() }
+                } else acknowledgeEdit()
+                when (val result = outcome) {
+                    is NativeWorkResult.Ok -> return null
                     is NativeWorkResult.Failed -> if (result.reason != NativeWorkFailure.STALE) {
                         if (stillOwnsEdit()) notice = nativeWorkMessage(result.reason)
                         return result.reason
@@ -4387,9 +4423,10 @@ fun PhotoEditorScreen(
     }
     LaunchedEffect(nativeActive?.ref?.id, workspaceNavigation.current, contentRevision,
         proSession.contentRevision, proSession.selectedLayer, activePhotoProject,
+        // The readiness key also wakes this effect when the matching child session arrives.
         proSession.saveTarget.savedRef, canCheckpointNativeWork(), waitingProSave, settledRegularViewport,
         proCheckpointSession?.ownerId, proCheckpointSession?.saveTarget?.workId,
-        proCheckpointSession?.sourceRevision, proCheckpointView) {
+        proCheckpointSession?.sourceRevision, proCheckpointSession?.checkpointBinding, proCheckpointView) {
         var failure: NativeWorkFailure? = NativeWorkFailure.STALE
         try {
             if (!canCheckpointNativeWork()) return@LaunchedEffect
@@ -4398,7 +4435,10 @@ fun PhotoEditorScreen(
                 WorkspaceMode.PRO -> NativeWorkMode.PRO
                 else -> return@LaunchedEffect
             }
-            val previous = nativeActive
+            val previous = if (mode == NativeWorkMode.PRO) {
+                standaloneRegularWriter.withLock { nativeActive }
+            } else nativeActive
+            if (!canCheckpointNativeWork() || workspaceNavigation.current != mode.workspace()) return@LaunchedEffect
             if (previous == null && (mode != NativeWorkMode.PRO || !canPublishFirstProCanvas())) return@LaunchedEffect
             val current = captureNativeWork(mode)
             if (previous != null && current.id != previous.ref.id) return@LaunchedEffect
@@ -4864,9 +4904,10 @@ fun PhotoEditorScreen(
                 session = proSession,
                 onSession = { proSession = it },
                 onRequestRegularTransfer = { captured, session ->
-                    proDocument = captured
-                    proSession = session
-                    requestNativeSwitch(NativeWorkMode.REGULAR)
+                    if (ownsProCapture(captured, session)) {
+                        proSession = session
+                        requestNativeSwitch(NativeWorkMode.REGULAR)
+                    } else nativeOpenError = nativeWorkMessage(NativeWorkFailure.STALE)
                 },
                 onRevokeWorkingSession = ::revokeWorkingOwner,
                 saveCapturedProject = ::saveCapturedPro,
@@ -4884,15 +4925,17 @@ fun PhotoEditorScreen(
                 } == true,
                 workingDrafts = workingDrafts(NativeWorkMode.PRO),
                 onOpenWorkingDraft = { id, captured, session ->
-                    proDocument = captured
-                    proSession = session
-                    openWorkingDraft(id, NativeWorkMode.PRO)
+                    if (ownsProCapture(captured, session)) {
+                        proSession = session
+                        openWorkingDraft(id, NativeWorkMode.PRO)
+                    } else nativeOpenError = nativeWorkMessage(NativeWorkFailure.STALE)
                 },
                 relinkTypedOriginal = relink@{ layer, alias, ownsRequest ->
                     val outgoing = nativeActive ?: return@relink NativeWorkFailure.UNAVAILABLE
                     val captured = captureNativeWork(NativeWorkMode.PRO)
                     fun stillOwned() = ownsRequest() && workspaceNavigation.current == WorkspaceMode.PRO &&
-                        nativeActive?.ref == outgoing.ref && captureNativeWork(NativeWorkMode.PRO) == captured
+                        nativeActive?.ref == outgoing.ref && ownsProSource(captured) &&
+                        captureNativeWork(NativeWorkMode.PRO) == captured
 
                     if (busy || switchBusy || switchRequest != null || !stillOwned())
                         return@relink NativeWorkFailure.STALE
@@ -4982,7 +5025,7 @@ fun PhotoEditorScreen(
                     fun stillOwned() = ownsRequest() && workspaceNavigation.current == WorkspaceMode.PRO &&
                         proSession.ownerId == previousPro.ownerId && proSession.saveTarget == previousPro.saveTarget &&
                         proSession.contentRevision == previousPro.contentRevision &&
-                        proSession.sourceRevision == previousPro.sourceRevision && proDocument == source.document &&
+                        proSession.sourceRevision == previousPro.sourceRevision && ownsProCapture(source.document, previousPro) &&
                         photoOwnerId == previousPhotoOwner && contentRevision == previousPhotoRevision
 
                     if (busy || switchBusy || switchRequest != null || !stillOwned()) {
@@ -5015,13 +5058,14 @@ fun PhotoEditorScreen(
                         operationBusy = false
                     }
                 },
-                prepareOpenedNamedProject = { loaded ->
+                prepareOpenedNamedProject = prepareOpenedNamedProject@{ loaded ->
                     stagedNamedPro?.photo?.discard()
                     stagedNamedPro = null
                     val manifest = loaded.content.linkedWork
                     if (manifest == null) false else {
-                        val owner = proSession.nativeOwnerKey()
-                        val revision = proSession.contentRevision
+                        val outgoingDocument = proDocument
+                        val outgoingSession = proSession
+                        if (!ownsProCapture(outgoingDocument, outgoingSession)) return@prepareOpenedNamedProject false
                         val catalog = when (val current = nativeStore.recover()) {
                             is NativeWorkResult.Ok -> current.value
                             is NativeWorkResult.Failed -> null
@@ -5032,8 +5076,7 @@ fun PhotoEditorScreen(
                             var transferred = false
                             try {
                                 if (workspaceNavigation.current != WorkspaceMode.PRO ||
-                                    proSession.nativeOwnerKey() != owner ||
-                                    proSession.contentRevision != revision) false
+                                    !ownsProCapture(outgoingDocument, outgoingSession)) false
                                 else when (val result = nativeStore.acknowledge(
                                     catalog.revision, staged.work, route = NativeWorkMode.PRO
                                 )) {
