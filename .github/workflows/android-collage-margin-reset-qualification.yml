@@ -1,0 +1,198 @@
+name: Verify Collage Outside margin Reset and Undo
+
+on:
+  push:
+    branches: ["codex/s08-collage-inline-margin-reset-1216"]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GZ_COLLAGE_APP: 846fa301a1fe9b9768f9977956d701cad6339af2
+  GZ_COLLAGE_TREE: 1b5998f45c4f896d8aa890fb87c2808ef88d0cc5
+  GZ_COLLAGE_METHOD: com.greenezone.gzphotoeditor.CollageExportUiTest#sevenActualLayoutsAndFrameControlsReachAnOrientedTransparentPng
+  ORG_GRADLE_PROJECT_gzPhoneTestInstall: "true"
+
+jobs:
+  signed-inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 16
+      - name: Verify the checked application
+        run: |
+          test "$(git rev-parse HEAD^)" = "$GZ_COLLAGE_APP"
+          test "$(git rev-parse "$GZ_COLLAGE_APP^{tree}")" = "$GZ_COLLAGE_TREE"
+          git diff --exit-code "$GZ_COLLAGE_APP" HEAD -- . ':(exclude).github/**'
+          bash -n .github/scripts/android-shard-runner.sh
+          bash -n .github/scripts/android-test-with-receipts.sh
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+      - name: Build and verify the stock signed app and test APKs
+        run: |
+          sdkmanager "build-tools;36.0.0"
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          mkdir -p pilot-input
+          cp app/build/outputs/apk/debug/app-debug.apk pilot-input/app.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk pilot-input/test.apk
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          for apk in app test; do
+            "$signer" verify --verbose --print-certs "pilot-input/$apk.apk" > "pilot-input/$apk-signature.txt"
+            grep -Fxq 'Verified using v2 scheme (APK Signature Scheme v2): true' "pilot-input/$apk-signature.txt"
+            sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "pilot-input/$apk-signature.txt" > "pilot-input/$apk-signer.txt"
+            test "$(wc -l < "pilot-input/$apk-signer.txt")" -eq 1
+            grep -Eq '^[0-9a-fA-F]{64}$' "pilot-input/$apk-signer.txt"
+            "$aapt" dump badging "pilot-input/$apk.apk" > "pilot-input/$apk-badging.txt"
+          done
+          cmp pilot-input/app-signer.txt pilot-input/test-signer.txt
+          grep -Fq "package: name='com.greenezone.gzphotoeditor.phonetest.v29' " pilot-input/app-badging.txt
+          grep -Fq "package: name='com.greenezone.gzphotoeditor.phonetest.v29.test' " pilot-input/test-badging.txt
+          (cd pilot-input && sha256sum app.apk test.apk > apks.sha256)
+          printf '%s\n' "$GZ_COLLAGE_METHOD" > pilot-input/precheck-methods.csv
+          git rev-parse HEAD > pilot-input/pilot-checkout.txt
+          git rev-parse "$GZ_COLLAGE_APP^{tree}" > pilot-input/application-tree.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: collage-margin-signed-inputs
+          path: pilot-input/
+          if-no-files-found: error
+
+  qualify:
+    needs: signed-inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    env:
+      GZ_SHARD_API: ${{ matrix.api }}
+      GZ_CI_HEAP_MIB: ${{ matrix.api == 29 && '256' || '' }}
+    steps:
+      - name: Record tier setup start
+        run: |
+          python3 -c 'import time; print(time.monotonic_ns() // 1_000_000_000)' > "$RUNNER_TEMP/collage-tier-start.txt"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: collage-margin-signed-inputs
+          path: pilot-input
+      - name: Verify exact build inputs and checkout
+        run: |
+          mkdir -p pilot-receipts
+          cp "$RUNNER_TEMP/collage-tier-start.txt" pilot-receipts/setup-start.monotonic-seconds.txt
+          git rev-parse HEAD | tee pilot-receipts/checkout.txt
+          cmp pilot-input/pilot-checkout.txt pilot-receipts/checkout.txt
+          test "$(cat pilot-input/application-tree.txt)" = "$GZ_COLLAGE_TREE"
+          test "$(cat pilot-input/precheck-methods.csv)" = "$GZ_COLLAGE_METHOD"
+          (cd pilot-input && sha256sum -c apks.sha256)
+          cmp pilot-input/app-signer.txt pilot-input/test-signer.txt
+          cp pilot-input/application-tree.txt pilot-input/apks.sha256 \
+            pilot-input/app-signature.txt pilot-input/test-signature.txt pilot-receipts/
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Confirm timed setup left room for receipt collection
+        run: |
+          python3 - <<'PY'
+          import time
+          from pathlib import Path
+
+          receipts = Path("pilot-receipts")
+          start = int((receipts / "setup-start.monotonic-seconds.txt").read_text())
+          elapsed = time.monotonic_ns() // 1_000_000_000 - start
+          (receipts / "setup.elapsed-seconds.txt").write_text(f"{elapsed}\n")
+          if not 0 <= elapsed <= 480:
+              raise SystemExit(f"Stock tier setup took {elapsed}s, outside its 480s admission budget")
+          PY
+      - name: Run the exact Collage method on the stock signed pair
+        timeout-minutes: 35
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: >-
+            bash .github/scripts/android-shard-runner.sh
+            --methods pilot-input/precheck-methods.csv
+            --receipts pilot-receipts
+            --with-recovery false
+            --durable-guest ${{ matrix.api == 35 && 'true' || 'false' }}
+            --apk pilot-input/app.apk
+            --test-apk pilot-input/test.apk
+      - name: Convert the exact ordinary Android result
+        timeout-minutes: 1
+        if: ${{ always() }}
+        run: |
+          if test -f pilot-receipts/ordinary.instrumentation.txt; then
+            python3 .github/scripts/android-instrumentation-receipt.py \
+              --raw pilot-receipts/ordinary.instrumentation.txt \
+              --output pilot-receipts/ordinary/TEST-android-shard.xml
+          fi
+      - name: Verify the exact stock signed result
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PY'
+          import os
+          import runpy
+          from pathlib import Path
+
+          receipts = Path("pilot-receipts")
+          inputs = Path("pilot-input")
+          api = os.environ["GZ_SHARD_API"]
+          expected_heap = "256m" if api == "29" else "192m"
+          expected_method = os.environ["GZ_COLLAGE_METHOD"]
+          for key, value in (("api-level.txt", api), ("heap.txt", expected_heap)):
+              if (receipts / key).read_text().strip() != value:
+                  raise SystemExit(f"Wrong stock receipt: {key}")
+          for key in ("ordinary.exit-code.txt", "ordinary.capture-exit-code.txt", "ordinary.guest-exit-proof.txt"):
+              if (receipts / key).read_text().strip() != "0":
+                  raise SystemExit(f"Failed ordinary evidence: {key}")
+          if api == "35":
+              for key in ("guest-dispatch.exit-code.txt", "guest-terminal.txt"):
+                  if (receipts / key).read_text().strip() != "0":
+                      raise SystemExit(f"Failed API 35 evidence: {key}")
+          for actual, expected in (("checkout.txt", "pilot-checkout.txt"), ("application-tree.txt", "application-tree.txt"),
+                                   ("methods.csv", "precheck-methods.csv")):
+              if (receipts / actual).read_bytes() != (inputs / expected).read_bytes():
+                  raise SystemExit(f"Wrong evidence identity: {actual}")
+          expected_apks = [row.split()[0] for row in (inputs / "apks.sha256").read_text().splitlines()]
+          actual_apks = [row.split()[0] for row in (receipts / "apks.sha256").read_text().splitlines()]
+          if len(expected_apks) != 2 or actual_apks != expected_apks:
+              raise SystemExit("Wrong common signed APK pair")
+          read_reports = runpy.run_path(".github/scripts/android-shard-inventory.py")["read_reports"]
+          if set(read_reports(receipts / "ordinary", require_passed=True)) != {expected_method}:
+              raise SystemExit("Expected exactly the one affected passing Collage method")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        timeout-minutes: 3
+        if: always()
+        with:
+          name: collage-margin-api${{ matrix.api }}
+          path: pilot-receipts/
+          if-no-files-found: error
