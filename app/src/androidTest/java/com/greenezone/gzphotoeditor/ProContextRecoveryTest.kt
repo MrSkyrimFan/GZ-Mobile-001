@@ -71,6 +71,8 @@ class ProContextRecoveryTest {
             "reopen" -> reopen()
             "publish-seed" -> publishSeed()
             "publish-reopen" -> publishReopen()
+            "move-x-seed" -> moveXSeed()
+            "move-x-reopen" -> moveXReopen()
             else -> error("Unknown proContextPhase: " + phase)
         }
     }
@@ -865,6 +867,258 @@ class ProContextRecoveryTest {
         }
     }
 
+
+    private val moveXReceipt get() = File(target.filesDir, "pro-context-move-x-receipt.json")
+    private val moveXResult get() = File(target.filesDir, "pro-context-move-x-result.json")
+    private val moveXProof get() = File(target.filesDir, "pro-context-move-x-proof")
+
+    private fun moveXSeed() {
+        val store = NativeWorkStore(target)
+        assertEmptyLane(store)
+        assertFalse("A previous Transform X receipt must be resolved first", moveXReceipt.exists())
+        assertFalse("A previous Transform X snapshot must be resolved first", moveXProof.exists())
+        assertFalse("A previous Transform X result must be resolved first", moveXResult.exists())
+        val projectName = "Context move X"
+        assertNull(ProStore.loadNamed(target, projectName))
+        val originals = mutableListOf<Uri>()
+        var named: NamedProjectRef? = null
+        var root: NativeWorkState? = null
+        var retained = false
+        try {
+            val document = moveXDocument(originals)
+            assertTrue(ProStore.save(target, projectName, document))
+            val saved = requireNotNull(ProStore.loadNamed(target, projectName))
+            named = saved.project
+            assertEquals(document, saved.content.document)
+            val originalNamed = namedBytes(target, projectName)
+            val originalSources = JSONArray(originals.map { uri ->
+                JSONObject().put("uri", uri.toString())
+                    .put("bytes", Base64.getEncoder().encodeToString(bytes(uri)))
+            })
+            val seeded = initial(document, saved.project)
+            val entry = requireNotNull(seeded.pro).copy(selectedLayer = 0)
+            val state = seeded.copy(pro = entry)
+            root = state
+            publish(store, state)
+
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitText("Photo Pro ▾")
+                waitCanvas()
+                val mounted = awaitWork(store, "both named-baseline images mounted before selecting Transform") {
+                    val pro = it.state.pro
+                    it.state.id == state.id && pro?.selectedLayer == 0 && pro.document == document &&
+                        pro.saveTarget == entry.saveTarget && pro.history == entry.history
+                }
+                compose.onNodeWithTag("pro-layer-0").performScrollTo().assertIsDisplayed().assertIsSelected()
+                compose.onNodeWithTag("pro-layer-1").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .assertIsNotSelected().performTouchInput { click(center) }
+                compose.onNodeWithTag("pro-layer-1").assertIsSelected()
+                compose.onNodeWithTag("pro-tool-strip").performScrollToKey(ProSection.MOVE.name)
+                compose.onNodeWithTag("pro-tool-move").assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                compose.onNodeWithTag("pro-tool-move").assertIsSelected()
+                textButton("X", scroll = true)
+                val selected = awaitWork(store, "settled Transform X belongs to the selected second image") {
+                    val pro = it.state.pro
+                    it.state.id == state.id && pro != null && hasMoveXContext(pro) &&
+                        pro.document == document && pro.contentRevision == entry.contentRevision &&
+                        pro.sourceRevision == entry.sourceRevision && pro.ownerId == entry.ownerId &&
+                        pro.saveTarget == entry.saveTarget && pro.history == entry.history
+                }
+                assertTrue(selected.ref.revision > mounted.ref.revision)
+                val acknowledged = moveXGesture(store, selected, .49f)
+                val accepted = requireNotNull(acknowledged.state.pro)
+                assertEquals(1, accepted.history.undo.size)
+                assertTrue(accepted.history.redo.isEmpty())
+
+                val proofStorage = storage(moveXProof)
+                val codec = NativeWorkCodec(NativeWorkFiles(proofStorage))
+                val snapshot = codec.encode(acknowledged.state)
+                assertEquals(acknowledged.state, codec.decode(snapshot.manifest))
+                val seedProof = moveXIdentity(acknowledged).put("seedPid", Process.myPid())
+                    .put("rootRevision", acknowledged.ref.revision)
+                val record = JSONObject(seedProof.toString()).put("manifestSha", snapshot.manifest.sha)
+                    .put("namedBytes", Base64.getEncoder().encodeToString(originalNamed))
+                    .put("sources", originalSources)
+                assertMoveXCustody(record, accepted)
+                writeJson(moveXReceipt, record)
+                Log.i("GzProMoveX", "move-x-seed proof=" + seedProof.toString())
+            }
+            retained = true
+        } finally {
+            if (!retained) {
+                root?.let { retire(store, it) }
+                named?.let { ProStore.deleteNamed(target, it) }
+                originals.forEach { target.contentResolver.delete(it, null, null) }
+                moveXReceipt.delete()
+                moveXProof.deleteRecursively()
+            }
+        }
+    }
+
+    private fun moveXReopen() {
+        assertTrue("The external driver must run the Transform X seed first", moveXReceipt.isFile)
+        assertFalse("A previous Transform X result must be resolved first", moveXResult.exists())
+        val record = JSONObject(moveXReceipt.readText(Charsets.UTF_8))
+        val seedPid = record.getInt("seedPid")
+        val reopenPid = Process.myPid()
+        assertNotEquals("A fresh instrumentation process is required", seedPid, reopenPid)
+        val expected = NativeWorkCodec(NativeWorkFiles(storage(moveXProof)))
+            .decode(NativeManifestRef(record.getString("manifestSha")))
+        val before = requireNotNull(expected.pro)
+        val named = requireNotNull(before.saveTarget.savedRef)
+        val originals = before.document.layers.map { Uri.parse(it.uri) }
+        val store = NativeWorkStore(target)
+        try {
+            assertTrue(hasMoveXContext(before))
+            assertEquals(1, before.history.undo.size)
+            assertTrue(before.history.redo.isEmpty())
+            val recovered = requireNotNull(read(store))
+            assertEquals(record.getString("rootId"), recovered.ref.id)
+            assertTrue(recovered.ref.revision >= record.getLong("rootRevision"))
+            assertEquals("The acknowledged native state survives the process boundary", expected, recovered.state)
+            assertMoveXCustody(record, before)
+
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitText("Photo Pro ▾")
+                waitCanvas()
+                val restored = awaitWork(store, "exact acknowledged Transform X state in the fresh process", expected) {
+                    it.ref.id == record.getString("rootId") &&
+                        it.ref.revision >= recovered.ref.revision && it.state == expected
+                }
+                // The first input on the fresh host acts on the already selected X slider.
+                val edited = moveXGesture(store, restored, .28f)
+                val after = requireNotNull(edited.state.pro)
+                assertEquals(before.document.layers.first(), after.document.layers.first())
+                assertMoveXCustody(record, after)
+
+                val undoHistory = ProHistory(before.history.undo, listOf(moveXHistoryEntry(after)))
+                val undoRevision = after.contentRevision + 1
+                val undoContext = requireNotNull(before.settledContext).copy(contentRevision = undoRevision)
+                val expectedUndo = expected.copy(pro = before.copy(contentRevision = undoRevision,
+                    history = undoHistory, settledContext = undoContext))
+                history("Undo")
+                val undone = awaitWork(store, "one real Undo restores the acknowledged X and exact history", expectedUndo) {
+                    it.ref.id == restored.ref.id && it.ref.revision > edited.ref.revision && it.state == expectedUndo
+                }
+                val prior = requireNotNull(undone.state.pro)
+                moveXSlider(before.document.layers[1].x)
+                assertMoveXCustody(record, prior)
+
+                val proof = moveXIdentity(restored).put("seedPid", seedPid).put("reopenPid", reopenPid)
+                    .put("restoredRevision", restored.ref.revision).put("finalRevision", undone.ref.revision)
+                    .put("finalContentRevision", prior.contentRevision)
+                    .put("restoredMoveX", true).put("firstUnreselectedX", true).put("undo", true)
+                    .put("originalCustody", true).put("namedCustody", true).put("peerCustody", true)
+                writeJson(moveXResult, proof)
+                Log.i("GzProMoveX", "move-x-reopen proof=" + proof.toString())
+            }
+        } finally {
+            retire(store, expected)
+            ProStore.deleteNamed(target, named)
+            originals.forEach { target.contentResolver.delete(it, null, null) }
+            moveXReceipt.delete()
+            moveXProof.deleteRecursively()
+        }
+    }
+
+    private fun moveXDocument(originals: MutableList<Uri>): ProDocument {
+        val size = ProPixelSize(64, 64)
+        fun image(number: Int, name: String, x: Float, color: Int): ProLayer {
+            val uri = media { stream ->
+                val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+                try {
+                    bitmap.eraseColor(color)
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                } finally {
+                    bitmap.recycle()
+                }
+            }.also { originals += it }
+            val original = bytes(uri)
+            return ProImageGeometry.recordImport(
+                ProLayer(uri.toString(), name = name, x = x, scale = .25f, layerId = id(number),
+                    originalIdentity = ProMaskSourceRef(digest(original), original.size.toLong(), size)),
+                size, placementId = id(number + 10))
+        }
+        val layers = listOf(image(1, "Move X peer", .16f, Color.RED), image(2, "Move X target", .76f, Color.GREEN))
+        val tree = ProLayerTree(layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
+        val document = ProDocument(layers, background = ProBackground.TRANSPARENT, canvasSize = size, layerTree = tree)
+        return document.copy(sourceCanvasSetup = ProCanvasSetup.from(document)).also { assertTrue(ProMath.valid(it)) }
+    }
+
+    private fun hasMoveXContext(pro: NativeProState): Boolean {
+        val context = pro.settledContext ?: return false
+        return pro.selectedLayer == 1 && pro.document.layers.getOrNull(1)?.layerId == id(2) &&
+            context.target == NativeProViewTarget.Leaf(id(2)) && context.tool.name == "MOVE_X" &&
+            !context.selectionUnavailable && context.normalizedFor(pro.document, pro.saveTarget.workId,
+                pro.contentRevision, pro.sourceRevision) == context
+    }
+
+    private fun moveXSlider(expectedX: Float): SemanticsNodeInteraction {
+        compose.onNode(hasText("X", substring = false) and isSelected())
+            .assertIsDisplayed().assertIsEnabled()
+        val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+            .assertIsDisplayed().assertIsEnabled()
+        val progress = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(0f..1f, progress.range)
+        assertEquals(expectedX, progress.current, 0f)
+        return slider
+    }
+
+    private fun moveXGesture(store: NativeWorkStore, before: NativeWorkLoaded, fraction: Float): NativeWorkLoaded {
+        val previous = requireNotNull(before.state.pro)
+        val context = requireNotNull(previous.settledContext)
+        assertTrue(hasMoveXContext(previous))
+        val selected = previous.document.layers[1]
+        moveXSlider(selected.x).performTouchInput {
+            swipe(Offset(width * selected.x, center.y), Offset(width * fraction, center.y))
+        }
+        val nextHistory = ProHistory(previous.history.undo + moveXHistoryEntry(previous), emptyList())
+        val nextRevision = previous.contentRevision + 1
+        val committed = awaitWork(store, "one Transform X gesture acknowledged on the same second image") {
+            val x = it.state.pro?.document?.layers?.getOrNull(1)?.x ?: return@awaitWork false
+            if (x == selected.x || abs(x - fraction) > .05f) return@awaitWork false
+            val changed = previous.document.copy(layers = listOf(previous.document.layers[0], selected.copy(x = x)))
+            val expected = before.state.copy(pro = previous.copy(document = changed, contentRevision = nextRevision,
+                history = nextHistory, settledContext = context.copy(contentRevision = nextRevision)))
+            it.ref.id == before.ref.id && it.ref.revision > before.ref.revision && it.state == expected
+        }
+        moveXSlider(requireNotNull(committed.state.pro).document.layers[1].x)
+        return committed
+    }
+
+    private fun moveXHistoryEntry(pro: NativeProState) =
+        ProHistoryEntry(pro.document, pro.reset, pro.selectedLayer, pro.saveTarget)
+
+    private fun moveXIdentity(work: NativeWorkLoaded): JSONObject {
+        val pro = requireNotNull(work.state.pro)
+        val target = requireNotNull(pro.settledContext).target as NativeProViewTarget.Leaf
+        return JSONObject().put("rootId", work.ref.id).put("ownerId", pro.ownerId)
+            .put("targetId", target.id).put("workId", pro.saveTarget.workId)
+            .put("contentRevision", pro.contentRevision).put("sourceRevision", pro.sourceRevision)
+    }
+
+    private fun assertMoveXCustody(record: JSONObject, pro: NativeProState) {
+        val named = requireNotNull(pro.saveTarget.savedRef)
+        val saved = requireNotNull(ProStore.loadNamed(target, named.name))
+        val baseline = pro.baselines.getValue(pro.saveTarget.workId)
+        assertEquals(named, saved.project)
+        assertEquals(baseline.entryDocument, saved.content.document)
+        assertEquals(baseline.cleanDocument, saved.content.document)
+        assertArrayEquals(Base64.getDecoder().decode(record.getString("namedBytes")), namedBytes(target, named.name))
+        val sources = record.getJSONArray("sources")
+        assertEquals(2, sources.length())
+        assertEquals(2, pro.document.layers.map { it.uri }.distinct().size)
+        pro.document.layers.forEachIndexed { index, layer ->
+            val source = sources.getJSONObject(index)
+            assertEquals(source.getString("uri"), layer.uri)
+            val original = bytes(Uri.parse(layer.uri))
+            assertArrayEquals(Base64.getDecoder().decode(source.getString("bytes")), original)
+            val identity = requireNotNull(layer.originalIdentity)
+            assertEquals(identity.sha256, digest(original))
+            assertEquals(identity.bytes, original.size.toLong())
+        }
+    }
 
     // A separate process pair witnesses the first unacknowledged publication. These
     // files are isolated from the qualified ordinary and completed-process paths.

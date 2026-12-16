@@ -156,7 +156,7 @@ internal sealed interface NativeProViewTarget {
     data object None : NativeProViewTarget
 }
 
-internal enum class NativeProContextTool { LAYERS, MASK, PIXEL }
+internal enum class NativeProContextTool { LAYERS, MASK, PIXEL, MOVE_X }
 
 internal data class NativeProContextViewport(
     val zoom: Float, val x: Float, val y: Float, val basis: ProCanvasSetup
@@ -178,8 +178,18 @@ internal data class NativeProViewContext(
         val current = this.workId == workId && this.contentRevision == contentRevision &&
             this.sourceRevision == sourceRevision
         val validTarget = when (val selected = target) {
-            is NativeProViewTarget.Group -> document.layerTree?.node(selected.id) is ProLayerNode.Group
-            is NativeProViewTarget.Leaf -> document.indexOfLayerId(selected.id) >= 0
+            is NativeProViewTarget.Group -> tool != NativeProContextTool.MOVE_X &&
+                document.layerTree?.node(selected.id) is ProLayerNode.Group
+            is NativeProViewTarget.Leaf -> {
+                val index = document.indexOfLayerId(selected.id)
+                if (tool == NativeProContextTool.MOVE_X) {
+                    val layer = document.layers.getOrNull(index)
+                    layer != null && layer.kind == ProLayerKind.IMAGE && layer.visible && layer.opacity > 0f &&
+                        document.layerTree?.canEdit(selected.id) != false
+                } else {
+                    index >= 0
+                }
+            }
             NativeProViewTarget.None -> tool == NativeProContextTool.LAYERS && viewport == null
         }
         val validViewport = viewport == null || (document.layers.isNotEmpty() &&

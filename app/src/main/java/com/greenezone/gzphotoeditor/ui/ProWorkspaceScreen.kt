@@ -1207,6 +1207,7 @@ internal fun ProWorkspaceScreenContent(
             NativeProContextTool.LAYERS -> ProSection.LAYERS
             NativeProContextTool.MASK -> ProSection.MASK
             NativeProContextTool.PIXEL -> ProSection.PIXEL
+            NativeProContextTool.MOVE_X -> ProSection.MOVE
             null -> if (session.section == ProSection.BLEND) ProSection.LAYERS else session.section
         })
     }
@@ -1214,7 +1215,13 @@ internal fun ProWorkspaceScreenContent(
         mutableStateOf(restoredContext == null && (session.section == ProSection.BLEND || session.layerPropertiesOpen))
     }
     val toolStripState = rememberLazyListState()
-    var transform by remember { mutableStateOf(if (restoredContext == null) session.transform else ProTransform.SIZE) }
+    var transform by remember {
+        mutableStateOf(when (restoredContext?.tool) {
+            NativeProContextTool.MOVE_X -> ProTransform.HORIZONTAL
+            null -> session.transform
+            else -> ProTransform.SIZE
+        })
+    }
     var chrome by remember { mutableStateOf(session.chromeVisible) }
     var expanded by remember { mutableStateOf(session.panelExpanded) }
     var finishedOutput by remember { mutableStateOf(restoredContext == null && document.linkedFinishes.isNotEmpty()) }
@@ -3515,8 +3522,18 @@ internal fun ProWorkspaceScreenContent(
         showAdd = false
     }
 
+    fun settledContextTool(): NativeProContextTool? = when (section) {
+        ProSection.LAYERS -> NativeProContextTool.LAYERS
+        ProSection.MASK -> NativeProContextTool.MASK
+        ProSection.PIXEL -> NativeProContextTool.PIXEL
+        ProSection.MOVE -> NativeProContextTool.MOVE_X.takeIf {
+            composedTransform == ProTransform.HORIZONTAL && transform == composedTransform
+        }
+        else -> null
+    }
+
     fun canCaptureSettledContext(): Boolean {
-        if (section !in setOf(ProSection.LAYERS, ProSection.MASK, ProSection.PIXEL) ||
+        if (settledContextTool() == null ||
             !canEditDocument() || showingFinishedOutput ||
             latestDocument !== document || latestSession.ownerId != ownerId ||
             latestSession.saveTarget.workId != saveTarget.workId ||
@@ -3556,13 +3573,9 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun captureSettledContext(): NativeProViewContext? {
-        val tool = when (section) {
-            ProSection.LAYERS -> NativeProContextTool.LAYERS
-            ProSection.MASK -> NativeProContextTool.MASK
-            ProSection.PIXEL -> NativeProContextTool.PIXEL
-            else -> return null
-        }
+        val tool = settledContextTool() ?: return null
         val groupId = activeGroupId
+        if (tool == NativeProContextTool.MOVE_X && (groupId != null || selected < 0)) return null
         val target = when {
             groupId != null -> {
                 if (document.layerTree?.node(groupId) !is ProLayerNode.Group) return null
