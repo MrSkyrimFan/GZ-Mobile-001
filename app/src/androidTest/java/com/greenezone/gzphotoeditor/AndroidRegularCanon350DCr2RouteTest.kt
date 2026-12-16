@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor
 
 import android.content.ContentResolver
 import android.net.Uri
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
@@ -114,7 +115,28 @@ class AndroidRegularCanon350DCr2RouteTest {
             }, afterRecreate = { editor ->
                 val restored = editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef }
                 assertEquals(source, restored.uri)
-                editor.openProject(PROJECT)
+                try {
+                    editor.openProject(PROJECT)
+                } catch (timeout: ComposeTimeoutException) {
+                    fun observe(read: () -> Any): String = runCatching { read().toString() }
+                        .getOrElse { "unavailable (${it.javaClass.simpleName})" }
+
+                    val exactOptionsMatches = observe {
+                        compose.onAllNodesWithText("Options", substring = false).fetchSemanticsNodes().size
+                    }
+                    val optionsVisible = observe { compose.onNodeWithTag("workspace-options").isDisplayed() }
+                    val headerVisible = observe { compose.onNodeWithTag("workspace-header").isDisplayed() }
+                    val restoringVisible = observe {
+                        compose.onNodeWithText("Restoring work…", substring = false).isDisplayed()
+                    }
+                    timeout.addSuppressed(AssertionError(
+                        "Named Open after Activity recreation timed out. Exact Options matches=$exactOptionsMatches, " +
+                            "Options visible=$optionsVisible, header visible=$headerVisible, " +
+                            "Restoring work visible=$restoringVisible. Acknowledged owner=${restored.ownerId}, " +
+                            "contentRevision=${restored.contentRevision}, savedRef=${restored.savedRef}"
+                    ))
+                    throw timeout
+                }
                 val reopened = editor.awaitRegular {
                     it.ownerId != saved.ownerId && it.savedRef == saved.savedRef && it.document == saved.document
                 }
@@ -146,7 +168,7 @@ class AndroidRegularCanon350DCr2RouteTest {
                 val lens = hasText("Lens calibration", substring = false)
                 tools.performScrollToNode(lens)
                 compose.onNode(lens).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-                editor.waitText("Pinhole OpenCV JSON · 3456 × 2304 photo grid")
+                editor.waitText("Pinhole OpenCV JSON must match the developed 3456 × 2304 pixel grid.")
 
                 editor.chooseLensCalibration(wrongProfile)
                 editor.waitText("Use a supported pinhole OpenCV JSON calibration", substring = true)
