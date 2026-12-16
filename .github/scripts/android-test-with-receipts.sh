@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+adb_ci() { timeout 15s adb -s emulator-5554 "$@"; }
+
 # Only the Android 10 CI job opts in. These are emulator properties, not app flags.
 if [[ -n "${GZ_CI_HEAP_MIB:-}" ]]; then
   [[ "$GZ_CI_HEAP_MIB" == "256" ]] || {
     echo "Unsupported CI heap budget: $GZ_CI_HEAP_MIB" >&2
     exit 1
   }
-  adb_ci() { timeout 15s adb -s emulator-5554 "$@"; }
   guest_prop() { adb_ci shell getprop "$1" | tr -d '\r'; }
   # pidof can include other processes temporarily sharing the zygote64 name.
   # The framework VM owner is the single zygote64 whose parent is init (PID 1).
@@ -87,6 +88,87 @@ if [[ -n "${GZ_CI_HEAP_MIB:-}" ]]; then
   adb_ci shell input keyevent 82
 fi
 
+guest_profile_read() {
+  local label=$1 value
+  shift
+  # Preserve the final newline so an empty setting is distinguishable from no response.
+  if ! value=$(adb_ci shell "$@" | tr -d '\r' && printf '.') || [[ "$value" != *$'\n.' ]]; then
+    printf 'Could not read guest %s.\n' "$label" >&2
+    return 1
+  fi
+  printf '%s\n' "${value%$'\n.'}"
+}
+
+read_guest_profile() {
+  local user current_user forced_density font_setting wm_density wm_effective_density
+  local configuration effective_density effective_font expected_font
+  local decimal='^[0-9]+([.][0-9]+)?$'
+  local density_output=$'^Physical density: ([1-9][0-9]*)(\nOverride density: ([1-9][0-9]*))?$'
+
+  user=$(guest_profile_read "current user" am get-current-user) || return 1
+  if [[ ! "$user" =~ ^[0-9]+$ ]]; then
+    printf 'Unexpected guest current user: %q\n' "$user" >&2
+    return 1
+  fi
+  # The raw settings distinguish an absent key from a value or an empty override.
+  forced_density=$(guest_profile_read "density override" settings --user "$user" get secure display_density_forced) || return 1
+  font_setting=$(guest_profile_read "font setting" settings --user "$user" get system font_scale) || return 1
+  wm_density=$(guest_profile_read "WindowManager density" wm density) || return 1
+  if [[ ! "$wm_density" =~ $density_output ]]; then
+    printf 'Unexpected WindowManager density: %q\n' "$wm_density" >&2
+    return 1
+  fi
+  wm_effective_density="${BASH_REMATCH[3]:-${BASH_REMATCH[1]}}"
+
+  # ActivityManager prints the active font scale and density independently of Settings.
+  configuration=$(guest_profile_read "framework configuration" dumpsys activity processes | awk '
+    $1 == "mGlobalConfiguration:" {
+      configs++
+      font = $2
+      sub(/^[{]/, "", font)
+      for (field = 3; field <= NF; field++) {
+        if ($field ~ /^[1-9][0-9]*dpi$/) {
+          density = $field
+          sub(/dpi$/, "", density)
+          densities++
+        }
+      }
+    }
+    END {
+      if (configs != 1 || densities != 1 || font !~ /^[0-9]+([.][0-9]+)?$/) exit 1
+      print density, font
+    }
+  ') || {
+    echo "Could not identify one effective guest density and font scale." >&2
+    return 1
+  }
+  read -r effective_density effective_font <<< "$configuration"
+  current_user=$(guest_profile_read "current user after profile read" am get-current-user) || return 1
+  expected_font=$font_setting
+  if [[ -z "$expected_font" || "$expected_font" == null ]]; then
+    expected_font=1.0
+  fi
+
+  if [[ "$current_user" != "$user" || "$effective_density" != "$wm_effective_density" ||
+        ( -n "$forced_density" && "$forced_density" != null && "$forced_density" != "$effective_density" ) ||
+        ! "$expected_font" =~ $decimal ]] ||
+     ! awk -v expected="$expected_font" -v actual="$effective_font" \
+         'BEGIN { exit !(expected > 0 && expected + 0 == actual + 0) }'; then
+    printf 'Guest profile is not settled: user=%q current_user=%q density_override=%q wm_density=%q effective_density=%q font_setting=%q effective_font=%q\n' \
+      "$user" "$current_user" "$forced_density" "$wm_density" "$effective_density" "$font_setting" "$effective_font" >&2
+    return 1
+  fi
+
+  printf 'user=%q density_override=%q wm_density=%q effective_density=%q font_setting=%q effective_font=%q\n' \
+    "$user" "$forced_density" "$wm_density" "$effective_density" "$font_setting" "$effective_font"
+}
+
+if ordinary_profile=$(read_guest_profile); then
+  printf 'Guest profile before ordinary instrumentation: %s\n' "$ordinary_profile"
+else
+  echo "Guest profile before ordinary instrumentation was unavailable; recovery will be blocked." >&2
+fi
+
 ordinary_status=0
 if gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest; then
   echo "Android instrumentation suite: PASS"
@@ -112,6 +194,16 @@ if [[ -s app/build/outputs/apk/debug/app-debug.apk &&
   adb install -r "$apk"
   adb install -r "$test_apk"
   adb shell pm clear "$app_id" | grep -Fx Success
+
+  # Reinstall and app clear terminate ordinary instrumentation without resetting guest settings.
+  recovery_profile=
+  if [[ -z "$ordinary_profile" ]] || ! recovery_profile=$(read_guest_profile) ||
+     [[ "$recovery_profile" != "$ordinary_profile" ]]; then
+    printf 'Process recovery blocked by guest profile verification.\n  Before ordinary: %s\n  Before recovery: %s\n' \
+      "${ordinary_profile:-unavailable}" "${recovery_profile:-unavailable}" >&2
+    exit "$((ordinary_status == 0 ? 1 : ordinary_status))"
+  fi
+  printf 'Guest profile before process recovery: %s\n' "$recovery_profile"
 
   receipt_dir=app/build/outputs/androidTest-results/connected
   mkdir -p "$receipt_dir"
