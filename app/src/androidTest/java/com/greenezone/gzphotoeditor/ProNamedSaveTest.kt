@@ -1,9 +1,13 @@
 package com.greenezone.gzphotoeditor
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ContentValues
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
+import android.net.Uri
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -17,19 +21,30 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.NativeWorkLoaded
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
+import com.greenezone.gzphotoeditor.editor.ProOraExternalText
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.ShapeOverlay
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.Base64
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class ProNamedSaveTest {
@@ -403,6 +418,253 @@ class ProNamedSaveTest {
             ProStore.delete(context, nameA)
             ProStore.delete(context, nameB)
             ProStore.delete(context, nameC)
+        }
+    }
+
+    @Test fun namedV144UpdateKeepsPriorPayloadAndRetriesAfterStorageObstruction() {
+        val name = "Retry " + UUID.randomUUID().toString().take(8)
+        val stem = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
+        val directory = File(context.filesDir, "gz_pro_projects")
+        val payload = File(directory, "$stem.gzpro")
+        val identity = File(context.filesDir, "named-project-identities/pro/$stem.id")
+        val staging = File(directory, payload.name + ".new")
+        val obstruction = File(staging, "fixture-only")
+        val blockerBytes = byteArrayOf(8, 13, 21)
+        val resolver = context.contentResolver
+        val size = ProPixelSize(32, 32)
+        val currentRecord = byteArrayOf(0, 79, 82, 65, -1)
+        val resetRecord = byteArrayOf(0, 82, 69, 83, -2)
+        var ownedSource: Uri? = null
+        var ownsStaging = false
+        var ownsNamed = false
+
+        fun await(phase: String, condition: () -> Boolean) {
+            try {
+                rule.waitUntil(phase, 15_000) { condition() }
+            } catch (timeout: ComposeTimeoutException) {
+                val active = runCatching { recovery.describeActive() }.getOrDefault("Native recovery unavailable")
+                Log.i("GzNamedPro", "$phase: $active, dialogs=${rule.fixtureDialogText()}")
+                throw timeout
+            }
+        }
+
+        fun payloadFiles() = directory.listFiles().orEmpty()
+            .filter { it.name == payload.name || it.name.startsWith(payload.name + ".") }
+            .map { it.name }.toSet()
+
+        fun assertV144(bytes: ByteArray) {
+            val saved = JSONObject(bytes.toString(Charsets.UTF_8))
+            val reset = saved.getJSONObject("resetDocument")
+            assertEquals(144, saved.getInt("version"))
+            assertEquals(144, reset.getInt("version"))
+            fun record(document: JSONObject): ByteArray {
+                val resource = document.getJSONObject("oraExternalText")
+                assertEquals("metadata/external.txt", resource.getString("path"))
+                return Base64.getDecoder().decode(resource.getString("bytes"))
+            }
+            assertArrayEquals("Current v144 opaque resource", currentRecord, record(saved))
+            assertArrayEquals("Reset v144 opaque resource", resetRecord, record(reset))
+        }
+
+        fun option(label: String) {
+            rule.onNodeWithText("Options", substring = false).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.onNodeWithText(label, substring = false).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+        }
+
+        fun history(label: String) {
+            rule.onNodeWithContentDescription(label, substring = false).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+        }
+
+        fun dialogText(label: String) = hasText(label, substring = false) and hasAnyAncestor(isDialog())
+
+        check(payloadFiles().isEmpty() && !identity.exists())
+        val namesBefore = ProStore.names(context)
+        check(name !in namesBefore)
+        try {
+            val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+            val originalBytes = try {
+                bitmap.eraseColor(Color.CYAN)
+                ByteArrayOutputStream().use { out ->
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
+                    out.toByteArray()
+                }
+            } finally {
+                bitmap.recycle()
+            }
+            val source = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "$stem.png")
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }))
+            ownedSource = source
+            requireNotNull(resolver.openOutputStream(source, "wt")).use { it.write(originalBytes) }
+            assertEquals(1, resolver.update(source, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null))
+            fun assertOriginal() {
+                assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+            }
+
+            val photo = ProImageGeometry.recordImport(
+                ProLayer(uri = source.toString(), name = "Retry original", layerId = UUID.randomUUID().toString()),
+                size
+            )
+            val first = shape("Retry red", Color.RED, .25f).copy(layerId = UUID.randomUUID().toString())
+            val second = shape("Retry blue", Color.BLUE, .75f).copy(layerId = UUID.randomUUID().toString())
+            val current = ProDocument(
+                listOf(photo, first, second), canvasSize = size,
+                oraExternalText = ProOraExternalText.fromBytes(currentRecord)
+            )
+            val reset = current.copy(
+                layers = listOf(photo, first.copy(x = .375f), second),
+                oraExternalText = ProOraExternalText.fromBytes(resetRecord)
+            )
+            assertNotEquals(current, reset)
+            assertTrue("Seed the exact v144 named Current and Reset", ProStore.save(context, name, current, reset))
+            ownsNamed = true
+            val previous = requireNotNull(ProStore.loadNamed(context, name))
+            val previousBytes = payload.readBytes()
+            val identityBytes = identity.readBytes()
+            val previousFiles = payloadFiles()
+            val occupied = ProStore.names(context)
+            assertEquals((namesBefore + name).toSet(), occupied.toSet())
+            assertEquals(name, previous.project.name)
+            assertEquals(previous.project.id, identityBytes.toString(Charsets.UTF_8))
+            assertEquals(previous.project.version, NativeWorkFiles.digest(previousBytes))
+            assertEquals(current, previous.content.document)
+            assertEquals(reset, previous.content.resetDocument)
+            assertV144(previousBytes)
+            assertOriginal()
+
+            switchTo("Photo editing Pro")
+            val opened = openProject(name)
+            val opening = requireNotNull(opened.state.pro)
+            assertEquals(current, opening.document)
+            assertEquals(reset, opening.reset)
+            val dirty = current.copy(layers = listOf(photo, first.copy(visible = false), second))
+            val later = dirty.copy(layers = listOf(photo, dirty.layers[1], second.copy(visible = false)))
+            rule.openProTool("Layers")
+            rule.onNodeWithContentDescription("Hide Retry red", substring = false)
+                .performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            await("the first mounted edit is acknowledged") {
+                recovery.observe(previous.project)?.state?.pro?.document == dirty
+            }
+            rule.onNodeWithContentDescription("Hide Retry blue", substring = false)
+                .performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            await("the second mounted edit is acknowledged") {
+                recovery.observe(previous.project)?.state?.pro?.document == later
+            }
+            history("Undo")
+            await("Undo acknowledges the dirty Current with an exact Redo entry") {
+                val active = recovery.observe(previous.project)?.state?.pro
+                active != null && active.document == dirty && active.history.undo.lastOrNull()?.document == current &&
+                    active.history.redo.lastOrNull()?.document == later
+            }
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsDisplayed().assertIsEnabled()
+            val protected = requireNotNull(recovery.observe(previous.project))
+            val protectedPro = requireNotNull(protected.state.pro)
+            assertEquals(opened.ref.id, protected.ref.id)
+            assertEquals(opening.ownerId, protectedPro.ownerId)
+            assertEquals(current, protectedPro.baselines[protectedPro.saveTarget.workId]?.savedDocument)
+            assertEquals(dirty, protectedPro.document)
+            assertEquals(reset, protectedPro.reset)
+
+            check(staging.mkdir())
+            ownsStaging = true
+            obstruction.writeBytes(blockerBytes)
+            option("Save project")
+            val warning = dialogText("Could not save. Check available storage and retry.")
+            val retry = rule.onNode(dialogText("Save") and hasClickAction() and isEnabled())
+            await("named Update reaches the storage guidance and keeps the retry action") {
+                rule.onAllNodes(warning).fetchSemanticsNodes().size == 1 && retry.isDisplayed()
+            }
+            rule.onNode(dialogText("Save Pro project")).assertIsDisplayed()
+            rule.onNode(warning).assertIsDisplayed()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).assert(hasText(name, substring = false))
+            val retryNodeId = retry.assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().id
+            assertEquals(protected, recovery.observe(previous.project))
+            assertEquals(occupied, ProStore.names(context))
+            assertEquals(previous, ProStore.loadNamed(context, name))
+            assertArrayEquals(previousBytes, payload.readBytes())
+            assertArrayEquals(identityBytes, identity.readBytes())
+            assertV144(payload.readBytes())
+            assertOriginal()
+            assertEquals(previousFiles + staging.name, payloadFiles())
+            assertEquals(listOf(obstruction.name), staging.listFiles().orEmpty().map { it.name })
+            assertArrayEquals(blockerBytes, obstruction.readBytes())
+
+            check(obstruction.delete() && staging.delete())
+            ownsStaging = false
+            rule.onNode(warning).assertIsDisplayed()
+            assertEquals("Retry stays in the same mounted Save dialog", retryNodeId, retry.fetchSemanticsNode().id)
+            retry.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            await("the retained Update advances the named version and acknowledges the same native owner") {
+                val updated = ProStore.loadNamed(context, name)
+                if (updated == null || updated.project.id != previous.project.id ||
+                    updated.project.version == previous.project.version || updated.content.document != dirty) false
+                else {
+                    val active = recovery.observe(updated.project)
+                    val pro = active?.state?.pro
+                    active != null && active.ref.id == protected.ref.id && pro != null && pro.ownerId == protectedPro.ownerId &&
+                        pro.document == dirty && pro.baselines[pro.saveTarget.workId]?.savedDocument == dirty &&
+                        rule.onNodeWithText("Editable Pro project saved", substring = false).isDisplayed() &&
+                        rule.onAllNodes(dialogText("Save Pro project")).fetchSemanticsNodes().isEmpty()
+                }
+            }
+            val updated = requireNotNull(ProStore.loadNamed(context, name))
+            val committed = requireNotNull(recovery.observe(updated.project))
+            val committedPro = requireNotNull(committed.state.pro)
+            val updatedBytes = payload.readBytes()
+            assertEquals(previous.project.id, updated.project.id)
+            assertEquals(name, updated.project.name)
+            assertNotEquals(previous.project.version, updated.project.version)
+            assertEquals(updated.project.version, NativeWorkFiles.digest(updatedBytes))
+            assertEquals(dirty, updated.content.document)
+            assertEquals(reset, updated.content.resetDocument)
+            assertEquals(reset, committedPro.reset)
+            assertEquals(protectedPro.contentRevision, committedPro.contentRevision)
+            assertEquals(protectedPro.sourceRevision, committedPro.sourceRevision)
+            assertEquals(protectedPro.history.undo.map { it.document }, committedPro.history.undo.map { it.document })
+            assertEquals(protectedPro.history.redo.map { it.document }, committedPro.history.redo.map { it.document })
+            assertEquals(occupied, ProStore.names(context))
+            assertEquals(previousFiles, payloadFiles())
+            assertArrayEquals(identityBytes, identity.readBytes())
+            assertV144(updatedBytes)
+            assertOriginal()
+
+            option("Open project…")
+            rule.waitUntil(15_000) { rule.onAllNodesWithText(name, substring = false).fetchSemanticsNodes().size == 1 }
+            rule.onNodeWithText(name, substring = false).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            await("fresh named Open publishes a distinct native owner with the exact retried Current and Reset") {
+                val fresh = recovery.observe(updated.project)
+                val pro = fresh?.state?.pro
+                fresh != null && fresh.ref.id != committed.ref.id && pro != null && pro.ownerId != committedPro.ownerId &&
+                    pro.document == dirty && pro.reset == reset && pro.saveTarget.savedRef == updated.project &&
+                    rule.onAllNodesWithText("Saved Pro projects", substring = false).fetchSemanticsNodes().isEmpty()
+            }
+            assertEquals(updated, ProStore.loadNamed(context, name))
+            assertArrayEquals(updatedBytes, payload.readBytes())
+            assertArrayEquals(identityBytes, identity.readBytes())
+            assertOriginal()
+        } finally {
+            if (ownsStaging) {
+                obstruction.delete()
+                staging.delete()
+            }
+            try {
+                recovery.retireActive()
+            } finally {
+                try {
+                    if (ownsNamed) ProStore.delete(context, name)
+                } finally {
+                    ownedSource?.let { resolver.delete(it, null, null) }
+                }
+            }
         }
     }
 }

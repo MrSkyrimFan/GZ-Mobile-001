@@ -943,7 +943,7 @@ object EditDocumentCodec {
                 align = TextAlignment.entries.firstOrNull { it.name == fields[pre + "align"] } ?: TextAlignment.CENTER,
                 x = numeric(pre + "x", .5f, 0f, 1f),
                 y = numeric(pre + "y", .5f, 0f, 1f),
-                width = numeric(pre + "w", .7f, .07f, 1f),
+                width = numeric(pre + "w", .7f, .05f, 1f),
                 height = numeric(pre + "h", .24f, .04f, 1f),
                 rotation = numeric(pre + "rotation", 0f, -180f, 180f),
                 size = numeric(pre + "size", .075f, .012f, .24f),
