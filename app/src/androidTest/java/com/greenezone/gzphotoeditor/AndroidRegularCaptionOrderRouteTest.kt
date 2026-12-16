@@ -53,6 +53,7 @@ import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.PhotoProjectFiles
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
@@ -682,6 +683,97 @@ class AndroidRegularCaptionOrderRouteTest {
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
             }
             assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
+    @Test fun namedNarrowCaptionKeepsWidthThroughPreciseAndWidthUndo() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = solidSource()
+        val name = "Five percent caption"
+        val narrow = placedCaption.copy(width = .05f)
+        val peer = blue.copy(x = .20f, y = .66f, width = .18f, height = .25f)
+        val before = edit(listOf(narrow, peer))
+        val movedCaption = narrow.copy(x = .72f)
+        val moved = edit(listOf(movedCaption, peer))
+        val widened = edit(listOf(movedCaption.copy(width = .06f), peer))
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("narrow-caption-source", original)
+            assertTrue(ProjectStore.save(fixture.storage, name, source, before))
+            val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+            assertEquals(source, named.content.image)
+            assertEquals(before, named.content.document)
+            assertEquals(.05f, named.content.document.creative.text.first().width, 0f)
+            val row = requireNotNull(PhotoProjectFiles.readIndex(fixture.storage)).single { it.project == named.project }
+            val payload = PhotoProjectFiles.payloadFile(fixture.storage, requireNotNull(row.generation))
+            val index = PhotoProjectFiles.indexFile(fixture.storage)
+            val payloadBytes = payload.readBytes()
+            val indexBytes = index.readBytes()
+
+            fun assertNamedAndOriginalKept() {
+                assertEquals(named, ProjectStore.loadNamed(fixture.storage, name))
+                assertArrayEquals(payloadBytes, payload.readBytes())
+                assertArrayEquals(indexBytes, index.readBytes())
+                assertArrayEquals(original, fixture.read(source))
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(name)
+                val opened = editor.awaitRegular {
+                    it.uri == source && it.savedRef == named.project && it.document == before
+                }
+                selectText()
+                selectCaption("Text 1")
+                selectSlotForAssertion("Text 1")
+
+                openPlacement()
+                val preciseWidth = placement("width").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                assertEquals("5", preciseWidth.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                placement("apply").assertIsDisplayed().assertIsNotEnabled()
+                setPlacement("x", "72")
+                assertEquals("5", preciseWidth.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                applyPlacement()
+                val afterPrecise = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.uri == source && it.savedRef == named.project &&
+                        it.document == moved
+                }
+                assertEquals(opened.history.undo + before, afterPrecise.history.undo)
+                assertTrue(afterPrecise.history.redo.isEmpty())
+                assertNamedAndOriginalKept()
+
+                selectSlotForAssertion("Text 1")
+                compose.onNodeWithTag("regular-text-controls").performScrollToNode(hasText("Width", substring = false))
+                tap("Width")
+                val width = compose.onNodeWithContentDescription("Adjust Width", substring = false)
+                    .performScrollTo().assertIsDisplayed().assertIsEnabled()
+                val summary = hasAnyAncestor(hasTestTag("regular-adjustment-summary"))
+                compose.onNode(hasText("+0.05", substring = false) and summary).assertIsDisplayed()
+                val progress = width.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+                assertEquals(.05f, progress.current, 0f)
+                assertEquals(.05f, progress.range.start, 0f)
+                val unchanged = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.uri == source && it.savedRef == named.project
+                }
+                assertEquals(moved, unchanged.document)
+                assertEquals(afterPrecise.history, unchanged.history)
+
+                width.performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(.06f)) }
+                val afterWidth = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.uri == source && it.savedRef == named.project &&
+                        it.document == widened
+                }
+                assertEquals(afterPrecise.history.undo + moved, afterWidth.history.undo)
+                assertTrue(afterWidth.history.redo.isEmpty())
+                assertNamedAndOriginalKept()
+
+                editor.undo()
+                val undone = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.uri == source && it.savedRef == named.project &&
+                        it.document == moved
+                }
+                assertEquals(afterPrecise.history.undo, undone.history.undo)
+                assertEquals(listOf(widened), undone.history.redo)
+                assertNamedAndOriginalKept()
+            }
         }
     }
 
