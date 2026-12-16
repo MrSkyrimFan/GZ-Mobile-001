@@ -1,10 +1,13 @@
 package com.greenezone.gzphotoeditor.ui
 
 import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -21,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -285,29 +289,54 @@ internal fun GifSavedProjectsDialog(
                     if (onOpenLinked != null) TextButton(enabled = interactive, onClick = onOpenLinked) {
                         Text("Open linked GIF project…", color = EditorMint)
                     }
-                    names.forEach { name ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(
-                                modifier = Modifier.weight(1f),
-                                enabled = interactive,
-                                onClick = { onOpen(name) }
-                            ) { Text(name, color = EditorMint) }
-                            TextButton(
-                                modifier = Modifier.semantics { contentDescription = "Delete $name" },
-                                enabled = interactive,
-                                onClick = {
-                                    deleteFailed = false
-                                    working = true
-                                    scope.launch {
-                                        try {
-                                            deleteTarget = onIdentifyDelete(name)
-                                            deleteFailed = deleteTarget == null
-                                        } finally {
-                                            working = false
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        // In compact dialogs, give each action the full width before text can crowd its neighbor.
+                        val stackActions = maxWidth < 256.dp * LocalDensity.current.fontScale
+                        val entrySpacing = if (stackActions) 12.dp else 0.dp
+                        Column(verticalArrangement = Arrangement.spacedBy(entrySpacing)) {
+                            names.forEach { name ->
+                                val openAction: @Composable (Modifier) -> Unit = { modifier ->
+                                    TextButton(
+                                        modifier = modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                                        enabled = interactive,
+                                        onClick = { onOpen(name) }
+                                    ) { Text(name, color = EditorMint) }
+                                }
+                                val deleteAction: @Composable (Modifier) -> Unit = { modifier ->
+                                    TextButton(
+                                        modifier = modifier
+                                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                            .semantics { contentDescription = "Delete $name" },
+                                        enabled = interactive,
+                                        onClick = {
+                                            deleteFailed = false
+                                            working = true
+                                            scope.launch {
+                                                try {
+                                                    deleteTarget = onIdentifyDelete(name)
+                                                    deleteFailed = deleteTarget == null
+                                                } finally {
+                                                    working = false
+                                                }
+                                            }
                                         }
+                                    ) { Text("Delete saved project", color = EditorMuted) }
+                                }
+                                if (stackActions) {
+                                    Column(
+                                        Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        openAction(Modifier.fillMaxWidth())
+                                        deleteAction(Modifier.fillMaxWidth())
+                                    }
+                                } else {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        openAction(Modifier.weight(1f))
+                                        deleteAction(Modifier)
                                     }
                                 }
-                            ) { Text("Delete saved project", color = EditorMuted) }
+                            }
                         }
                     }
                 }
