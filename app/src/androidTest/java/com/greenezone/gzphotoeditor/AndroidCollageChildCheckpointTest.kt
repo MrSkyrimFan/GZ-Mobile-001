@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
@@ -42,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
@@ -62,6 +64,7 @@ import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.NamedProject
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
+import com.greenezone.gzphotoeditor.editor.NativeRegularViewport
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
@@ -76,6 +79,7 @@ import com.greenezone.gzphotoeditor.ui.EditTab
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.MixerTarget
+import com.greenezone.gzphotoeditor.ui.RegularCanvasViewportKey
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -84,7 +88,9 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -97,6 +103,10 @@ class AndroidCollageChildCheckpointTest {
     @Test fun unfinishedTileRestoresItsOwnEditHistoryBeforeAnyParentApply() {
         val activity = rule.activity
         val phase = InstrumentationRegistry.getArguments().getString("gzCollageChildPhase", "full")
+        if (phase == "viewport-seed" || phase == "viewport-resume") {
+            recoverAcknowledgedChildViewport(resume = phase == "viewport-resume")
+            return
+        }
         val heldSeed = phase == "held-done-seed"
         val heldResume = phase == "held-done-resume"
         val heldDone = heldSeed || heldResume
@@ -473,6 +483,256 @@ class AndroidCollageChildCheckpointTest {
             if (phase != "seed" || !marker.isFile) {
                 source?.let { resolver.delete(it, null, null) }
                 folder.deleteRecursively()
+            }
+        }
+    }
+
+    private fun recoverAcknowledgedChildViewport(resume: Boolean) {
+        val activity = rule.activity
+        val folder = File(activity.filesDir, "collage-child-viewport-proof")
+        if (resume) check(folder.isDirectory) else check(folder.mkdir())
+        val receipt = File(folder, "viewport")
+        val storage = object : ContextWrapper(activity) {
+            override fun getFilesDir() = folder
+        }
+        val resolver = activity.contentResolver
+        val originalPixels = pixels(Color.rgb(39, 84, 133))
+        val originalSha = NamedProjectIdentity.version(originalPixels)
+        val originalIdentity = ProMaskSourceRef(originalSha, originalPixels.size.toLong(), ProPixelSize(48, 48))
+        val name = "Child viewport original"
+        val golden = Looks.all.single { it.name == "Golden" }.grade
+        val mounted = mutableStateOf(true)
+        val work = mutableStateOf(CollageDocument())
+        val applyAttempts = AtomicInteger()
+        val canvasDescription = "Photo editing canvas. Tap to hide or show tools."
+        var source: Uri? = null
+
+        fun mountedView(): NativeRegularViewport? =
+            rule.onAllNodesWithContentDescription(canvasDescription, substring = false)
+                .fetchSemanticsNodes().singleOrNull()?.config?.getOrNull(RegularCanvasViewportKey)
+
+        fun photoChip(tag: String, label: String): SemanticsNodeInteraction {
+            val strip = hasTestTag(tag)
+            val action = hasText(label, substring = false) and hasClickAction()
+            rule.onNode(strip).performScrollTo().performScrollToNode(action)
+            return rule.onNode(action and hasAnyAncestor(strip)).assertIsDisplayed().assertIsEnabled()
+        }
+
+        fun readyChild(
+            named: NamedProject<CollageDocument>, accepts: (CollageChildRecoveryStore.Snapshot) -> Boolean
+        ): HeldDoneCheckpoint {
+            var last: HeldDoneCheckpoint? = null
+            try {
+                rule.waitUntil(30_000) {
+                    val current = heldDoneCheckpoint(storage)
+                    last = current
+                    val root = current.root.draft
+                    val child = current.child.draft
+                    root != null && root.document == named.content &&
+                        root.session.savedProject == named.project && root.session.savedDocument == named.content &&
+                        current.resumed.draft == null && current.resumed.version == null &&
+                        current.completed.draft == null && current.completed.version == null &&
+                        current.child.version != null && child != null && child.parent == root &&
+                        child.anchor.parentVersion == current.root.version &&
+                        child.anchor.completedTileVersion == null && child.anchor.parentId == root.session.documentId &&
+                        child.anchor.tileId == named.content.photos[1].id &&
+                        child.anchor.tileRevision == (root.session.tileRevisions[child.anchor.tileId] ?: 0L) &&
+                        child.child.editorOwner.isNotBlank() && child.child.uri == named.content.photos[1].uri &&
+                        child.child.source == originalIdentity && child.child.tool == EditTab.LOOKS.name &&
+                        child.child.clean == named.content.photos[1].edits && child.child.saved == null &&
+                        child.child.edits == named.content.photos[1].edits.copy(grade = golden) &&
+                        child.child.history == EditHistory(undo = listOf(named.content.photos[1].edits)) &&
+                        accepts(current.child)
+                }
+            } catch (error: ComposeTimeoutException) {
+                val state = last?.child?.draft?.child
+                throw AssertionError("Pending viewport checkpoint did not settle: root=${last?.root?.version} " +
+                    "child=${last?.child?.version} tile=${last?.child?.draft?.anchor?.tileId} " +
+                    "tool=${state?.tool} rawView=${state?.zoom}/${state?.panX}/${state?.panY}", error)
+            }
+            return checkNotNull(last)
+        }
+
+        try {
+            rule.setContent {
+                if (mounted.value) {
+                    val document = remember { mutableStateOf(CollageDocument()) }
+                    val session = remember { mutableStateOf(CollageWorkspaceSession()) }
+                    CompositionLocalProvider(LocalContext provides storage) {
+                        CollageWorkspaceScreenContent(document.value, {
+                            document.value = it
+                            work.value = it
+                        }, {}, {}, session.value, { session.value = it }, beforeCompletedTileWrite = {
+                            applyAttempts.incrementAndGet()
+                        })
+                    }
+                }
+            }
+
+            if (!resume) {
+                val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, "gz-child-viewport-" + UUID.randomUUID() + ".png")
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    })).also { source = it }
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(originalPixels) }
+                assertEquals(1, resolver.update(uri, ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                }, null, null))
+                val document = CollageDocument(List(2) {
+                    CollagePhoto(uri.toString(), sourceIdentity = originalIdentity)
+                })
+                assertTrue(CollageStore.save(storage, name, document))
+                val named = requireNotNull(CollageStore.loadNamed(storage, name))
+                option("Open project…")
+                waitText(name)
+                tap(name)
+                dialog("Open")
+                waitText("Saved collage opened")
+                photoChip("collage-sections", "Photos").performClick().assertIsSelected()
+                photoChip("collage-photos", "Photo 2").performClick().assertIsSelected()
+                photoChip("collage-tile-actions", "Edit selected").performClick()
+                val looks = hasTestTag("regular-look-tiles")
+                val goldenPreset = hasContentDescription("Preset look Golden", substring = false) and hasClickAction()
+                rule.waitUntil(24_000) { rule.onAllNodes(looks).fetchSemanticsNodes().size == 1 }
+                val strip = rule.onNode(looks)
+                if (!strip.isDisplayed()) strip.performScrollTo()
+                strip.performScrollToNode(goldenPreset)
+                rule.onNode(goldenPreset and hasAnyAncestor(looks))
+                    .assertIsDisplayed().assertIsEnabled().performClick().assertIsSelected()
+
+                val fit = readyChild(named) { snapshot ->
+                    val child = requireNotNull(snapshot.draft).child
+                    child.zoom == 1f && child.panX == 0f && child.panY == 0f
+                }
+                assertEquals(NativeRegularViewport(EditTab.LOOKS.name, 1f, 0f, 0f), mountedView())
+                var intended: IntendedChildViewport? = null
+                rule.onNodeWithContentDescription(canvasDescription, substring = false)
+                    .assertIsDisplayed().performTouchInput {
+                        val span = minOf(width, height).toFloat()
+                        check(span > 0f)
+                        val initial = Offset(span * .11f, 0f)
+                        val spread = Offset(span * .18f, 0f)
+                        val translation = Offset(span * .05f, span * .035f)
+                        intended = IntendedChildViewport(width, height, spread.x / initial.x,
+                            translation.x, translation.y)
+                        down(0, center - initial)
+                        down(1, center + initial)
+                        updatePointerTo(0, center + translation - spread)
+                        updatePointerTo(1, center + translation + spread)
+                        move()
+                        up(0)
+                        up(1)
+                    }
+                val expected = requireNotNull(intended)
+                rule.onNodeWithText("Fit canvas", substring = false).assertIsDisplayed()
+                val before = readyChild(named) { snapshot ->
+                    snapshot.version != fit.child.version &&
+                        expected.matchesRaw(requireNotNull(snapshot.draft).child)
+                }
+                val settled = requireNotNull(before.child.draft).child
+                val originalDraft = requireNotNull(fit.child.draft)
+                assertEquals(originalDraft.copy(child = originalDraft.child.copy(
+                    zoom = settled.zoom, panX = settled.panX, panY = settled.panY)), before.child.draft)
+                assertEquals(fit.root, before.root)
+                assertEquals(fit.completed, before.completed)
+                assertEquals(fit.resumed, before.resumed)
+                val view = mountedView()
+                assertTrue("Gesture did not produce the requested child viewport: expected=$expected actual=$view",
+                    expected.matchesMounted(view))
+                rule.runOnIdle { assertEquals(named.content, work.value) }
+                assertEquals(0, applyAttempts.get())
+                assertEquals(named, CollageStore.loadNamed(storage, name))
+                assertArrayEquals(originalPixels, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+
+                val payload = expected.encode().toByteArray(Charsets.UTF_8)
+                val identity = pendingViewportIdentity(before, named, originalSha, payload)
+                val pid = Process.myPid()
+                FileOutputStream(receipt).use {
+                    it.write("$pid $identity\n".toByteArray(Charsets.UTF_8))
+                    it.write(payload)
+                    it.fd.sync()
+                }
+                Log.i("GzCollageChildProcess", "viewport-seed-ready pid=$pid $identity")
+                CountDownLatch(1).await(120, TimeUnit.SECONDS)
+                error("The runner did not stop the live acknowledged Collage viewport seed.")
+            }
+
+            val named = requireNotNull(CollageStore.loadNamed(storage, name))
+            val uri = Uri.parse(named.content.photos[1].uri).also { source = it }
+            val lines = receipt.readLines()
+            assertEquals(2, lines.size)
+            val payload = lines[1].toByteArray(Charsets.UTF_8)
+            val expected = IntendedChildViewport.decode(lines[1])
+            val seedPid = lines[0].substringBefore(' ').toInt()
+            assertTrue(seedPid > 0)
+            assertNotEquals(seedPid, Process.myPid())
+            val before = readyChild(named) { expected.matchesRaw(requireNotNull(it.draft).child) }
+            val identity = pendingViewportIdentity(before, named, originalSha, payload)
+            assertEquals("$seedPid $identity", lines[0])
+            assertArrayEquals(originalPixels, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            rule.runOnIdle { assertEquals(CollageDocument(), work.value) }
+
+            option("Resume tile editing…")
+            waitText("Tile draft resumed")
+            var settled: NativeRegularViewport? = null
+            try {
+                rule.waitUntil(30_000) {
+                    settled = mountedView()
+                    expected.matchesMounted(settled)
+                }
+            } catch (error: ComposeTimeoutException) {
+                throw AssertionError("The resumed mounted child viewport did not settle: " +
+                    "expected=$expected actual=$settled", error)
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled()
+            rule.runOnIdle { assertEquals(named.content, work.value) }
+            assertEquals(before, heldDoneCheckpoint(storage))
+            assertEquals(0, applyAttempts.get())
+            assertEquals(named, CollageStore.loadNamed(storage, name))
+            assertArrayEquals(originalPixels, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            Log.i("GzCollageChildProcess",
+                "viewport-reopened seedPid=$seedPid pid=${Process.myPid()} $identity noApply=true")
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            source?.let { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun pendingViewportIdentity(
+        snapshot: HeldDoneCheckpoint, named: NamedProject<CollageDocument>, originalSha: String, viewport: ByteArray
+    ): String =
+        "root=${requireNotNull(snapshot.root.version)} resumed=absent completed=absent " +
+            "child=${requireNotNull(snapshot.child.version)} named=${named.project.version} original=$originalSha " +
+            "viewport=${NamedProjectIdentity.version(viewport)}"
+
+    private data class IntendedChildViewport(
+        val width: Int, val height: Int, val zoom: Float, val panX: Float, val panY: Float
+    ) {
+        init {
+            require(width > 0 && height > 0 && zoom in 1.4f..1.8f && panX > 0 && panY > 0)
+        }
+
+        fun matchesRaw(state: CollageChildPhotoState): Boolean =
+            state.zoom > 1.05f && state.panX > 0 && state.panY > 0 &&
+                abs(state.zoom - zoom) <= .01f && abs(state.panX - panX) <= 1f && abs(state.panY - panY) <= 1f
+
+        fun matchesMounted(view: NativeRegularViewport?): Boolean =
+            view != null && view.zoom > 1.05f && view.panX > 0 && view.panY > 0 &&
+                abs(view.zoom - zoom) <= .01f &&
+                abs(view.panX - panX / width) <= 1f / width && abs(view.panY - panY / height) <= 1f / height &&
+                view.copy(zoom = 1f, panX = 0f, panY = 0f) == NativeRegularViewport(EditTab.LOOKS.name, 1f, 0f, 0f)
+
+        fun encode(): String = JSONObject().put("width", width).put("height", height)
+            .put("zoom", zoom.toDouble()).put("panX", panX.toDouble()).put("panY", panY.toDouble()).toString()
+
+        companion object {
+            fun decode(value: String): IntendedChildViewport = JSONObject(value).let {
+                IntendedChildViewport(it.getInt("width"), it.getInt("height"), it.getDouble("zoom").toFloat(),
+                    it.getDouble("panX").toFloat(), it.getDouble("panY").toFloat())
             }
         }
     }
