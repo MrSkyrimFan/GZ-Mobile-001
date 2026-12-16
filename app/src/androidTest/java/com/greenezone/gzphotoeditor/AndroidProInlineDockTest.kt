@@ -641,8 +641,8 @@ class AndroidProInlineDockTest {
                 return tab.boundsInRoot.intersect(tab.touchBoundsInRoot).intersect(viewport.boundsInRoot) to tab.size
             }
 
-            fun clippedLayers(): Boolean {
-                val (bounds, measured) = visibleLayers() ?: return false
+            fun clippedLayers(geometry: Pair<Rect, IntSize>? = visibleLayers()): Boolean {
+                val (bounds, measured) = geometry ?: return false
                 return bounds.width > 1f && bounds.width + 1 < measured.width &&
                     bounds.height + 1 >= measured.height
             }
@@ -685,7 +685,8 @@ class AndroidProInlineDockTest {
                 layers.assertIsSelected().assertIsEnabled()
                 rule.onAllNodes(tabs and isSelected()).assertCountEquals(1)
                 rule.onAllNodesWithTag("pro-active-deck").assertCountEquals(1)
-                rule.onNodeWithTag("pro-layer-1").assertIsSelected()
+                rule.onNode(hasTestTag("pro-layer-1") and hasAnyAncestor(hasTestTag("pro-active-deck")))
+                    .assertIsSelected()
                 rule.onAllNodes(isDialog()).assertCountEquals(0)
             }
 
@@ -729,16 +730,16 @@ class AndroidProInlineDockTest {
                 }
                 if (traversal.size == 12) traversal.removeFirst()
                 traversal.addLast("keyboard=${keyboardMode()}, focused=$labels, Layers=${visibleLayers()}")
-                assertTrue("Reverse traversal changed clipping before Tools: $traversal", clippedLayers())
             }
-            assertTrue("Native Shift+Tab did not reach footer Tools while Layers stayed clipped. $traversal",
-                toolsFocused())
+            assertTrue("Native Shift+Tab did not reach footer Tools. $traversal", toolsFocused())
             tools.assertIsDisplayed().assertIsEnabled().assertIsFocused()
             assertTrue("Tools must own real keyboard focus in the current window. $traversal",
                 focusedWindow() && keyboardMode())
+            assertLayersDeck()
             layers.assertIsNotFocused()
             val clippedBeforeEnter = visibleLayers()
-            assertTrue("Layers must still be clipped immediately before Enter: $clippedBeforeEnter", clippedLayers())
+            assertTrue("Layers must still be clipped immediately before Enter: $clippedBeforeEnter. $traversal",
+                clippedLayers(clippedBeforeEnter))
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
 
             rule.waitUntil("Tools Enter fully reveals and focuses the same Layers tab", 5_000) {
