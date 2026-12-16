@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.AutoEnhanceMath
 import com.greenezone.gzphotoeditor.editor.BrushPoint
 import com.greenezone.gzphotoeditor.editor.BrushStroke
@@ -42,6 +44,7 @@ import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.CollageTileRecoveryStore
 import com.greenezone.gzphotoeditor.editor.ColorBand
 import com.greenezone.gzphotoeditor.editor.ColorMix
+import com.greenezone.gzphotoeditor.editor.CurveChannel
 import com.greenezone.gzphotoeditor.editor.CurvePoints
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -266,10 +269,168 @@ class AndroidCollageInheritedDevelopTest {
             assertEquals(untouchedChild.history, afterSwitch.history)
             assertEquals(initial, document.value)
 
+            val expectedBlueChild = afterSwitch.copy(developTarget = DevelopDockTarget.Curve(CurveChannel.BLUE, 2))
+            assertEquals("The selected child's Curves deck owns the Back check", EditTab.CURVES.name, afterSwitch.tool)
+            assertNotEquals("Photo 2 must have the committed Red edit before Back", afterSwitch.clean, afterSwitch.edits)
+            var acknowledgedBlue: CollageChildRecoveryStore.Snapshot? = null
+            rule.waitUntil("Photo 2 has a durable Blue Mid target and the exact dirty Red work", 20_000) {
+                val checkpoint = CollageChildRecoveryStore.read(storage)
+                val draft = checkpoint.draft
+                if (checkpoint.version != null && draft != null && draft.anchor.tileId == initial.photos[1].id &&
+                    draft.child == expectedBlueChild) {
+                    acknowledgedBlue = checkpoint
+                }
+                acknowledgedBlue != null
+            }
+            val beforeBack = requireNotNull(acknowledgedBlue)
+            val parentBeforeBack = CollageRootRecoveryStore.read(storage)
+            val completedBeforeBack = CollageTileRecoveryStore.read(storage)
+            fun namedPayloads() = listOf("gz-photo-projects-v2", "gz_collages", "named-project-identities")
+                .flatMap { directory -> File(files, directory).walkTopDown().filter { it.isFile }.toList() }
+                .associate { it.relativeTo(files).path to NamedProjectIdentity.version(it.readBytes()) }
+            val namedBeforeBack = namedPayloads()
+            val blueMid = rule.onNodeWithContentDescription("Adjust Blue • Mid", substring = false)
+                .assertIsDisplayed().assertIsEnabled()
+            fun blueMidpoint(): Float =
+                blueMid.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+            fun assertBackCustody(step: String, expectedChild: CollageChildRecoveryStore.Snapshot = beforeBack) {
+                assertEquals("$step changed the completed-tile checkpoint", completedBeforeBack,
+                    CollageTileRecoveryStore.read(storage))
+                assertEquals("$step changed the Photo 2 owner, revision, target, history or tile anchor",
+                    expectedChild, CollageChildRecoveryStore.read(storage))
+                assertEquals("$step changed the mounted parent or sibling", initial, rule.runOnIdle { document.value })
+                assertEquals("$step changed the durable parent", parentBeforeBack, CollageRootRecoveryStore.read(storage))
+                assertArrayEquals("$step changed the original shared by both tiles", originalBytes, sourceFile.readBytes())
+                assertEquals("$step changed the named project files", namedBeforeBack, namedPayloads())
+            }
+
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            fun sendFocusedBack(step: String) {
+                rule.waitUntil("$step requires a focused Photo 2 activity window", 15_000) {
+                    rule.runOnIdle { activity.window.decorView.hasWindowFocus() }
+                }
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            }
+
+            rule.onAllNodes(isDialog()).assertCountEquals(0)
+            assertEquals("Blue Mid before the held movement", .5f, blueMidpoint(), 0f)
+            val root = rule.onRoot().fetchSemanticsNode()
+            val touchRoot = rule.onNode(isRoot() and SemanticsMatcher("original Collage activity root") { it.id == root.id })
+            val blueNode = blueMid.fetchSemanticsNode()
+            val sliderBounds = blueNode.boundsInRoot
+            fun blueTrack(fraction: Float): Offset {
+                val point = Offset(sliderBounds.left + sliderBounds.width * fraction, sliderBounds.center.y)
+                assertTrue("Blue Mid touch point $point must be reachable in ${blueNode.touchBoundsInRoot}",
+                    blueNode.touchBoundsInRoot.contains(point))
+                return point - root.boundsInRoot.topLeft
+            }
+            val heldStart = blueTrack(.50f)
+            val heldMid = blueTrack(.32f)
+            val heldEnd = blueTrack(.18f)
+            val staleEnd = blueTrack(.82f)
+            try {
+                touchRoot.performTouchInput {
+                    check(currentPosition(0) == null) { "The earlier Green gesture left pointer 0 down" }
+                    down(0, heldStart)
+                    moveTo(0, heldMid, delayMillis = 60)
+                    moveTo(0, heldEnd, delayMillis = 60)
+                }
+                val heldBlue = blueMidpoint()
+                assertTrue("Held Blue drag should lower Mid below .5, observed $heldBlue", heldBlue < .5f)
+                assertBackCustody("Held Blue drag before Back")
+                sendFocusedBack("Back while Blue is held")
+                rule.waitUntil("Held Back restores Blue Mid to .5", 15_000) { blueMidpoint() == .5f }
+                rule.onAllNodes(isDialog()).assertCountEquals(0)
+                assertBackCustody("First native Back with the pointer held")
+                touchRoot.performTouchInput {
+                    check(currentPosition(0) != null) { "Pointer 0 must remain down for the stale MOVE" }
+                    moveTo(0, staleEnd, delayMillis = 60)
+                }
+                assertBackCustody("Stale Blue MOVE before UP")
+                assertEquals("Stale Blue MOVE must preserve Mid before release", .5f, blueMidpoint(), 0f)
+                rule.onAllNodes(isDialog()).assertCountEquals(0)
+                touchRoot.performTouchInput {
+                    check(currentPosition(0) != null) { "The original pointer must still be down before its only UP" }
+                    up(0)
+                }
+            } catch (first: Throwable) {
+                try {
+                    touchRoot.performTouchInput { if (currentPosition(0) != null) cancel() }
+                } catch (cleanup: Throwable) {
+                    if (cleanup !== first) first.addSuppressed(cleanup)
+                }
+                throw first
+            }
+            assertEquals("Stale Blue UP must preserve Mid", .5f, blueMidpoint(), 0f)
+            rule.onAllNodes(isDialog()).assertCountEquals(0)
+            assertBackCustody("Stale Blue MOVE and UP")
+
+            sendFocusedBack("Later Back after pointer release")
+            val cancelBack = tileExitButton("Cancel")
+            rule.onAllNodes(isDialog()).assertCountEquals(1)
+            rule.onAllNodesWithText("Apply tile changes?", substring = false).assertCountEquals(1)
+            assertBackCustody("Distinct native Back at the tile decision")
+            cancelBack.performTouchInput { click(center) }
+            rule.waitUntil("Cancel closes the tile decision and returns to Blue Mid", 20_000) {
+                rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() && blueMid.isDisplayed()
+            }
+            rule.onNodeWithText("Blue", substring = false).assertIsSelected()
+            assertEquals("Canceled Back must keep the same Blue Mid control", .5f, blueMidpoint(), 0f)
+            assertBackCustody("Cancel after the later native Back")
+
+            val blueBeforeFresh = requireNotNull(beforeBack.draft)
+            fun awaitBlueRevision(step: String, expected: CollageChildRecoveryStore.Draft): CollageChildRecoveryStore.Snapshot {
+                var observed = CollageChildRecoveryStore.read(storage)
+                rule.waitUntil("$step must acknowledge Photo 2 revision ${expected.child.revision}", 20_000) {
+                    observed = CollageChildRecoveryStore.read(storage)
+                    (observed.draft?.child?.revision ?: -1L) >= expected.child.revision
+                }
+                assertNotNull("$step must have an acknowledged checkpoint version", observed.version)
+                assertEquals("$step must preserve Photo 2 and acknowledge exactly the expected edit and history",
+                    expected, observed.draft)
+                return observed
+            }
+
+            blueMid.assertIsDisplayed().assertIsEnabled().performTouchInput {
+                check(currentPosition(0) == null) { "The canceled gesture left pointer 0 down before the fresh drag" }
+                down(0, center)
+                moveTo(0, Offset(width * .64f, center.y), delayMillis = 60)
+                moveTo(0, Offset(width * .80f, center.y), delayMillis = 60)
+                up(0)
+            }
+            val freshBlueMid = blueMidpoint()
+            assertTrue("Fresh Blue Mid drag must settle in (.55, 1], observed $freshBlueMid",
+                freshBlueMid > .55f && freshBlueMid <= 1f)
+            val originalGrade = blueBeforeFresh.child.edits.grade
+            val blueEdits = blueBeforeFresh.child.edits.copy(
+                grade = originalGrade.copy(blueCurve = originalGrade.blueCurve.change(2, freshBlueMid)))
+            val freshBlueDraft = blueBeforeFresh.copy(child = blueBeforeFresh.child.copy(
+                revision = blueBeforeFresh.child.revision + 1L, edits = blueEdits,
+                history = blueBeforeFresh.child.history.copy(
+                    undo = blueBeforeFresh.child.history.undo + blueBeforeFresh.child.edits, redo = emptyList())))
+            val freshBlue = awaitBlueRevision("Fresh Blue Mid drag", freshBlueDraft)
+            assertNotEquals("Fresh Blue Mid must publish one new checkpoint", beforeBack.version, freshBlue.version)
+            rule.onNodeWithText("Blue", substring = false).assertIsSelected()
+            assertBackCustody("Fresh Blue Mid drag", freshBlue)
+
+            rule.onNodeWithContentDescription("Undo", substring = false)
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            val undoneBlueDraft = blueBeforeFresh.copy(child = blueBeforeFresh.child.copy(
+                revision = freshBlueDraft.child.revision + 1L,
+                history = blueBeforeFresh.child.history.copy(redo = listOf(blueEdits))))
+            val undoneBlue = awaitBlueRevision("Undo of the fresh Blue Mid drag", undoneBlueDraft)
+            assertNotEquals("Undo must publish one new checkpoint", freshBlue.version, undoneBlue.version)
+            rule.onNodeWithText("Blue", substring = false).assertIsSelected()
+            assertEquals("One Undo must restore the acknowledged Blue midpoint", .5f, blueMidpoint(), 0f)
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled()
+            assertBackCustody("Undo of the fresh Blue Mid drag", undoneBlue)
+            val beforeLaterRed = requireNotNull(undoneBlue.draft).child
+
             selectCurve("Red").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.7f)) }
             val fresh = requireNotNull(childCheckpoint(storage, separateEdit).draft).child
-            assertEquals(afterSwitch.revision + 1, fresh.revision)
-            assertEquals(afterSwitch.history.undo + afterSwitch.edits, fresh.history.undo)
+            assertEquals(beforeLaterRed.revision + 1, fresh.revision)
+            assertEquals(beforeLaterRed.history.undo + beforeLaterRed.edits, fresh.history.undo)
+            assertEquals("The new Red edit must retire the undone Blue redo", emptyList<EditDocument>(), fresh.history.redo)
             rule.runOnIdle { retiredGreenReset() }
             val editingCheckpoint = childCheckpoint(storage, separateEdit)
             assertEquals(initial.photos[1].id, editingCheckpoint.draft?.anchor?.tileId)
