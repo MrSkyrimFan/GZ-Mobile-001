@@ -185,6 +185,91 @@ class ProRepairHardnessUiTest {
         assertOriginals(work)
     }
 
+    @Test fun selectedHealRetainsCommittedHardnessThroughStrengthUndoAndNamedOpen() =
+        withWork(true) { work, _, seeded ->
+            selectTarget(work)
+            openRepair("pro-sampled-heal")
+            val before = custody(work)
+            assertRetainedLayerContext(before.live, 0)
+            val original = requireNotNull(seeded.layers.single().authoredHeal)
+            val frozen = original.recipe.operations.map { it.donor.copyPixels() }
+            val selected = original.recipe.operations.first()
+            val following = original.recipe.operations.last()
+
+            openReview("Sampled heal")
+            chooseRepair(0)
+            assertSlider("Repair strength", 173f)
+            adjustHardness()
+            assertSlider("Repair hardness", 1f)
+            setHardness(0f)
+            awaitReady("pro-fill-review-apply")
+            tag("pro-fill-review-apply")
+            waitText("Repair hardness updated.")
+            val hardened = awaitHardness(work, before.live, healing = true, operation = 0, hardness = 0f)
+            val hardenedRecord = requireNotNull(hardened.document.layers.single().authoredHeal)
+            assertHardnessOnly(original, hardenedRecord, frozen, 0, 0f)
+
+            awaitReady("pro-repair-strength-open")
+            openReview("Sampled heal")
+            chooseRepair(0)
+            assertSlider("Repair strength", 173f)
+            rule.onNodeWithContentDescription("Repair strength", substring = false)
+                .performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(128f) }
+            assertSlider("Repair strength", 128f)
+            awaitReady("pro-fill-review-apply")
+            tag("pro-fill-review-apply")
+            waitText("Repair strength updated.")
+
+            val hardOperation = hardenedRecord.recipe.operations.first()
+            val expectedOperation = hardOperation.copy(stroke = hardOperation.stroke.copy(strength = 128))
+            val expectedRecord = hardenedRecord.copy(recipe = ProCloneRecipe(listOf(expectedOperation, following)))
+            val expected = hardened.document.copy(layers =
+                listOf(hardened.document.layers.single().copy(authoredHeal = expectedRecord)))
+            val combinedHistory = ProHistory(undo = hardened.session.history.undo + historyEntry(hardened))
+            waitFor("combined Heal edit committed with its bound history") {
+                work.document.value == expected && work.session.value.history == combinedHistory &&
+                    work.session.value.isCheckpointReadyFor(work.document.value)
+            }
+            val combined = snapshot(work)
+            val combinedRecord = requireNotNull(combined.document.layers.single().authoredHeal)
+            assertEquals(selected.id, combinedRecord.recipe.operations.first().id)
+            assertEquals(0f, combinedRecord.recipe.operations.first().stroke.destination.hardness, 0f)
+            assertEquals(following, combinedRecord.recipe.operations.last())
+            assertFrozen(original, combinedRecord, frozen)
+            assertEquals(hardened.checkedSession().copy(history = combinedHistory,
+                contentRevision = hardened.session.contentRevision + 1L,
+                settledContext = null, settledContextDocument = null), combined.checkedSession())
+            assertNamedKept(work, before)
+            assertOriginals(work)
+
+            val undoHistory = ProHistory(hardened.session.history.undo, listOf(historyEntry(combined)))
+            history("Undo")
+            waitFor("Undo restores committed Hardness with Strength 173") {
+                work.document.value == hardened.document && work.session.value.history == undoHistory &&
+                    work.session.value.isCheckpointReadyFor(work.document.value)
+            }
+            val undone = snapshot(work)
+            assertEquals(hardened.checkedSession().copy(history = undoHistory,
+                contentRevision = combined.session.contentRevision + 1L,
+                settledContext = null, settledContextDocument = null), undone.checkedSession())
+            assertNamedKept(work, before)
+            history("Redo")
+            waitFor("Redo restores both Heal edits before named Save") {
+                work.document.value == expected && work.session.value.history == combinedHistory &&
+                    work.session.value.isCheckpointReadyFor(work.document.value)
+            }
+            assertEquals(combined.checkedSession().copy(contentRevision = combined.session.contentRevision + 2L),
+                snapshot(work).checkedSession())
+
+            saveNamed(work, expected, seeded)
+            coldOpen(work, expected, seeded)
+            val reopened = requireNotNull(snapshot(work).document.layers.single().authoredHeal)
+            assertEquals(expectedRecord, reopened)
+            assertFrozen(original, reopened, frozen)
+            assertOriginals(work)
+        }
+
     @Test fun cloneAndMatchPatchDecksEditSelectedFrozenDonorHardness() = withWork(false) { work, owned, seeded ->
         selectTarget(work)
         openRepair("pro-continuous-clone")
