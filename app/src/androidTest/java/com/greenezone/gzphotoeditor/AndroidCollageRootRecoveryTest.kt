@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -9,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Process
+import android.provider.BaseColumns
 import android.provider.MediaStore
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -22,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -38,20 +41,28 @@ import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
+import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageSection
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.FrameControl
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -326,7 +337,13 @@ class AndroidCollageRootRecoveryTest {
 
     @Test fun resumesNamedLayoutHistoryAfterFreshMountAndRejectsAChangedOriginal() {
         val activity = rule.activity
-        val phase = InstrumentationRegistry.getArguments().getString("gzCollageRootPhase", "full")
+        val arguments = InstrumentationRegistry.getArguments()
+        val phase = arguments.getString("gzCollageRootPhase", "full")
+        if (phase == "parent-held-seed" || phase == "parent-held-resume") {
+            val attempt = requireNotNull(arguments.getString("gzCollageRootAttempt")) { "Collage parent attempt is required" }
+            verifyParentRootPublicationInterruption(activity, seed = phase == "parent-held-seed", attempt = attempt)
+            return
+        }
         require(phase in setOf("full", "seed", "resume"))
         val folder = if (phase == "full") {
             Files.createTempDirectory(activity.cacheDir.toPath(), "collage-root-ui-").toFile()
@@ -389,17 +406,7 @@ class AndroidCollageRootRecoveryTest {
                 val original = CollageDocument(List(2) { CollagePhoto(uri.toString(), sourceIdentity = identity) })
                 assertTrue(CollageStore.save(storage, "Root proof original", original))
 
-                command("Open project…")
-                waitText("Root proof original")
-                rule.onNodeWithText("Root proof original").performClick()
-                dialogAction("Open")
-                waitText("Saved collage opened")
-                choose("collage-layouts", CollageTemplate.STACKED.label)
-                choose("collage-sections", CollageSection.ASPECT.label)
-                choose("collage-aspects", CollageAspect.PORTRAIT.label)
-                rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
-                choose("collage-sections", CollageSection.TILES.label)
-                rule.onNodeWithText("Photo 2").performClick()
+                seedNamedRootWithBothHistoryBranches()
                 rule.waitUntil(20_000) {
                     recovery.read(storage).draft?.let {
                         it.session.history.undo.size == 1 && it.session.history.redo.size == 1 &&
@@ -524,6 +531,298 @@ class AndroidCollageRootRecoveryTest {
         }
     }
 
+    private fun verifyParentRootPublicationInterruption(activity: Activity, seed: Boolean, attempt: String) {
+        require(Regex("[A-Za-z0-9_-]{1,64}").matches(attempt)) { "Invalid Collage parent attempt" }
+        val folder = File(activity.filesDir, "collage-parent-" + attempt)
+        if (seed) check(folder.mkdir()) { "Collage parent attempt already exists: " + attempt }
+        else check(folder.isDirectory) { "Collage parent attempt is missing: " + attempt }
+        val live = File(folder, "live")
+        val prior = File(folder, "prior")
+        val storage = ParentRootStorage(activity, live)
+        val slot = CollageRootRecoveryStore.Slot.PRIMARY
+        val root = File(live, slot.fileName)
+        val priorRoot = File(prior, slot.fileName)
+        val priorNamed = File(prior, "named.gzc")
+        val ready = File(folder, "root-held.ready")
+        val mediaReceipt = File(folder, "seed-media.json")
+        val hold = HeldParentRootPublish(root, priorRoot, ready, attempt)
+        val resolver = activity.contentResolver
+        val originalBytes = raster(Color.rgb(42, 130, 195))
+        val namedLabel = "Root proof original"
+        val mounted = mutableStateOf(false)
+        val displayed = mutableStateOf(CollageDocument())
+        val sessionView = mutableStateOf(CollageWorkspaceSession())
+        var cleanupMedia: ParentSeedMedia? = null
+        var mountRequested = false
+        var failure: Throwable? = null
+
+        try {
+            if (seed) check(live.mkdir() && prior.mkdir())
+            else check(live.isDirectory && prior.isDirectory)
+            rule.setContent {
+                if (mounted.value) {
+                    val content = remember { mutableStateOf(CollageDocument()) }
+                    val session = remember { mutableStateOf(CollageWorkspaceSession()) }
+                    CompositionLocalProvider(LocalContext provides storage) {
+                        CollageWorkspaceScreenContent(content.value, {
+                            content.value = it
+                            displayed.value = it
+                        }, {}, {}, session.value, {
+                            session.value = it
+                            sessionView.value = it
+                        }, onParentRootVerified = if (seed) hold::observe else null)
+                    }
+                }
+            }
+
+            if (seed) {
+                val displayName = "gz-parent-" + UUID.randomUUID().toString().replace("-", "").take(14) + ".png"
+                val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }))
+                val media = ParentSeedMedia(uri, displayName, Process.myPid()).also { cleanupMedia = it }
+                media.checkProvider(activity, allowPending = true)
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(originalBytes) }
+                assertEquals(1, resolver.update(uri, ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                }, null, null))
+                media.checkProvider(activity, allowPending = false)
+                media.save(mediaReceipt, attempt, activity.packageName)
+                val identity = ProMaskSourceRef(NamedProjectIdentity.version(originalBytes),
+                    originalBytes.size.toLong(), ProPixelSize(48, 48))
+                val namedDocument = CollageDocument(List(2) {
+                    CollagePhoto(uri.toString(), sourceIdentity = identity)
+                })
+                assertTrue(CollageStore.save(storage, namedLabel, namedDocument))
+                mountRequested = true
+                rule.runOnIdle { mounted.value = true }
+                seedNamedRootWithBothHistoryBranches()
+                rule.onNodeWithText("Photo 2").assertIsSelected()
+                rule.waitUntil(20_000) {
+                    recovery.read(storage, slot).draft?.session?.let {
+                        it.contentRevision == 3L && it.section == CollageSection.TILES &&
+                            it.selectedPhoto == 1 && it.history.undo.size == 1 && it.history.redo.size == 1
+                    } == true
+                }
+                val tilesCheckpoint = recovery.read(storage, slot)
+                val tiles = requireNotNull(tilesCheckpoint.draft)
+                val named = requireNotNull(CollageStore.loadNamed(storage, namedLabel))
+                assertEquals(namedDocument, named.content)
+                assertParentPredecessor(tiles, named.content, CollageSection.TILES)
+                assertEquals(named.project, tiles.session.savedProject)
+
+                choose("collage-sections", CollageSection.FRAME.label)
+                val adjustment = rule.onNodeWithContentDescription("Adjust Spacing")
+                adjustment.performScrollTo().assertIsDisplayed().assertIsEnabled()
+                // The deck selection publishes a new version at the same revision. Pin the exact changed field.
+                val expected = tiles.copy(session = tiles.session.copy(section = CollageSection.FRAME))
+                rule.waitUntil(20_000) {
+                    val checkpoint = recovery.read(storage, slot)
+                    checkpoint.version != null && checkpoint.version != tilesCheckpoint.version &&
+                        checkpoint.draft == expected
+                }
+                val predecessor = recovery.read(storage, slot)
+                assertEquals(expected, predecessor.draft)
+                assertParentPredecessor(expected, named.content)
+                assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+                val rawNamed = namedParentFile(live).readBytes()
+                assertEquals(named.project.version, NamedProjectIdentity.version(rawNamed))
+                priorNamed.writeBytes(rawNamed)
+                val rawPredecessor = root.readBytes()
+                assertEquals(predecessor.version, NamedProjectIdentity.version(rawPredecessor))
+                priorRoot.writeBytes(rawPredecessor)
+                assertEquals(predecessor, recovery.read(isolated(activity, prior), slot))
+                hold.arm(predecessor)
+                adjustment.performTouchInput {
+                    // The leftmost pixel is inside the control and beyond the slider's half-thumb inset.
+                    swipe(start = center, end = Offset(1f, centerY), durationMillis = 400)
+                }
+                rule.waitUntil(20_000) { hold.verificationFinished() }
+                val preReadyDeadline = hold.authorizeAfterGesture()
+                val readyAt = hold.awaitReady(preReadyDeadline)
+                hold.awaitSeedCompletion(readyAt)
+                throw AssertionError("The held Collage parent seed completed without a process stop", hold.failure.get())
+            }
+
+            val savedSeedMarker = ready.readText()
+            val seedPid = requireNotNull(Regex(" pid=([0-9]+) ").find(savedSeedMarker)).groupValues[1].toInt()
+            assertTrue(seedPid > 0)
+            assertNotEquals(seedPid, Process.myPid())
+            // Read only the independent copy until the live transaction's raw identities have been checked.
+            val predecessor = recovery.read(isolated(activity, prior), slot)
+            val expected = requireNotNull(predecessor.draft)
+            val candidateBytes = rawHeldParentCandidate(root, priorRoot, requireNotNull(predecessor.version))
+            val candidateVersion = NamedProjectIdentity.version(candidateBytes)
+            assertEquals(parentRootHeldMarker(attempt, seedPid, predecessor, candidateVersion) + "\n", savedSeedMarker)
+            val media = ParentSeedMedia.load(mediaReceipt, attempt, seedPid, activity.packageName)
+            media.checkProvider(activity, allowPending = false)
+            cleanupMedia = media
+
+            val uri = media.uri
+            val sourceIdentity = ProMaskSourceRef(NamedProjectIdentity.version(originalBytes),
+                originalBytes.size.toLong(), ProPixelSize(48, 48))
+            assertEquals(2, expected.document.photos.size)
+            expected.document.photos.forEach {
+                assertEquals(uri.toString(), it.uri)
+                assertEquals(sourceIdentity, it.sourceIdentity)
+            }
+            val candidateCopy = File(folder, "candidate")
+            check(candidateCopy.mkdir()) { "Collage parent attempt already resumed: " + attempt }
+            File(candidateCopy, slot.fileName).writeBytes(candidateBytes)
+            assertEquals(CollageRootRecoveryStore.Snapshot(expectedHeldParentCandidate(expected), candidateVersion),
+                recovery.read(isolated(activity, candidateCopy), slot))
+
+            val expectedNamed = requireNotNull(expected.session.savedProject)
+            assertEquals(namedLabel, expectedNamed.name)
+            assertRawNamedParent(live, priorNamed, expectedNamed)
+            val named = requireNotNull(CollageStore.loadNamed(storage, namedLabel))
+            assertEquals(expectedNamed, named.project)
+            assertParentPredecessor(expected, named.content)
+            assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+
+            mountRequested = true
+            rule.runOnIdle { mounted.value = true }
+            rule.onNodeWithText("Use Options to add photos or open a saved project.").assertIsDisplayed()
+            command("Recover collage…")
+            waitText("Collage recovered")
+            rule.runOnIdle {
+                assertEquals(expected.document, displayed.value)
+                assertEquals(expected.session.copy(preserveOtherRoot = true), sessionView.value)
+            }
+            assertArrayEquals(priorRoot.readBytes(), root.readBytes())
+            for (suffix in listOf(".save-pending", ".save-previous")) {
+                for (staging in listOf("", ".bak", ".new")) {
+                    assertFalse(File(root.path + suffix + staging).exists())
+                }
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled()
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled()
+            choose("collage-sections", CollageSection.TILES.label)
+            rule.onNodeWithText("Photo 2").assertIsSelected()
+            choose("collage-sections", CollageSection.ASPECT.label)
+            choose("collage-aspects", CollageAspect.LANDSCAPE.label)
+            val fresh = expected.document.copy(layout = expected.document.layout.copy(aspect = CollageAspect.LANDSCAPE))
+            val freshSession = expected.session.copy(contentRevision = 4L, section = CollageSection.ASPECT,
+                history = CollageHistory(undo = expected.session.history.undo + expected.document))
+            rule.runOnIdle { assertEquals(fresh, displayed.value) }
+            rule.waitUntil(20_000) {
+                recovery.read(storage, slot).draft == CollageRootRecoveryStore.Draft(fresh, freshSession)
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            val undoSession = freshSession.copy(contentRevision = 5L,
+                history = CollageHistory(undo = expected.session.history.undo, redo = listOf(fresh)))
+            rule.runOnIdle { assertEquals(expected.document, displayed.value) }
+            rule.waitUntil(20_000) {
+                recovery.read(storage, slot).draft == CollageRootRecoveryStore.Draft(expected.document, undoSession)
+            }
+            choose("collage-sections", CollageSection.TILES.label)
+            rule.onNodeWithText("Photo 2").assertIsSelected()
+            assertRawNamedParent(live, priorNamed, expectedNamed)
+            assertEquals(named, CollageStore.loadNamed(storage, namedLabel))
+            assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        } catch (error: Throwable) {
+            failure = error
+            throw error
+        } finally {
+            val bodyFailed = failure != null
+            fun cleanup(step: () -> Unit): Boolean {
+                return try {
+                    step()
+                    true
+                } catch (error: Throwable) {
+                    val original = failure
+                    if (original == null) failure = error
+                    else if (original !== error) original.addSuppressed(error)
+                    false
+                }
+            }
+            val disarmed = !seed || cleanup { hold.abort() }
+            val unmounted = !mountRequested || cleanup {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            val drained = unmounted && (!mountRequested || cleanup { storage.drainAndClose(slot) })
+            if (disarmed && drained) {
+                val media = cleanupMedia
+                val sourceClean = if (media == null) seed else cleanup {
+                    media.checkProvider(activity, allowPending = seed)
+                    assertEquals("Delete the verified seed-owned MediaStore row", 1,
+                        resolver.delete(media.uri, null, null))
+                }
+                if (sourceClean) cleanup {
+                    check(folder.deleteRecursively()) { "Could not remove Collage parent attempt storage" }
+                }
+            }
+            if (!bodyFailed) failure?.let { throw it }
+        }
+    }
+
+    private fun assertParentPredecessor(draft: CollageRootRecoveryStore.Draft, baseline: CollageDocument,
+        section: CollageSection = CollageSection.FRAME) {
+        val stacked = baseline.copy(layout = baseline.layout.copy(template = CollageTemplate.STACKED))
+        val portrait = stacked.copy(layout = stacked.layout.copy(aspect = CollageAspect.PORTRAIT))
+        val session = draft.session
+        assertEquals(CollageTemplate.GRID, baseline.layout.template)
+        assertEquals(CollageAspect.SQUARE, baseline.layout.aspect)
+        assertEquals(.012f, baseline.layout.gap, 0f)
+        assertEquals(2, baseline.photos.size)
+        assertNotEquals(baseline.photos[0].id, baseline.photos[1].id)
+        assertEquals(baseline.photos[0].uri, baseline.photos[1].uri)
+        assertEquals(baseline.photos[0].sourceIdentity, baseline.photos[1].sourceIdentity)
+        assertEquals(stacked, draft.document)
+        assertEquals(3L, session.contentRevision)
+        assertEquals(1, session.selectedPhoto)
+        assertEquals(section, session.section)
+        assertEquals(FrameControl.GAP, session.control)
+        assertEquals(baseline, session.entryDocument)
+        assertEquals(baseline, session.savedDocument)
+        assertNull(session.savedOriginalDocument)
+        assertEquals(CollageHistory(), session.entryHistory)
+        assertEquals(CollageHistory(), session.savedHistory)
+        assertEquals(CollageHistory(undo = listOf(baseline), redo = listOf(portrait)), session.history)
+        assertTrue(session.tileRevisions.isEmpty())
+        assertNull(session.recoveredTileVersion)
+    }
+
+    private fun assertRawNamedParent(live: File, priorNamed: File, expected: NamedProjectRef) {
+        val priorBytes = priorNamed.readBytes()
+        assertEquals("Independent named payload version", expected.version, NamedProjectIdentity.version(priorBytes))
+        val encodedName = Base64.getUrlEncoder().withoutPadding().encodeToString(expected.name.toByteArray(Charsets.UTF_8))
+        val file = namedParentFile(live)
+        assertEquals(encodedName + ".gzc", file.name)
+        val entries = requireNotNull(file.parentFile?.list()).toSet()
+        // Inspect raw directory entries before loadNamed can recover a pending named publication.
+        for (transaction in listOf("", ".save-pending", ".save-previous")) {
+            for (atomic in listOf("", ".bak", ".new")) {
+                val suffix = transaction + atomic
+                if (suffix.isNotEmpty()) {
+                    assertFalse("Unexpected named transaction sidecar: " + suffix, file.name + suffix in entries)
+                }
+            }
+        }
+        assertArrayEquals("Live named payload", priorBytes, file.readBytes())
+    }
+
+    private fun namedParentFile(live: File): File =
+        requireNotNull(File(live, "gz_collages").listFiles { file -> file.isFile && file.extension == "gzc" }).single()
+
+    private fun seedNamedRootWithBothHistoryBranches() {
+        command("Open project…")
+        waitText("Root proof original")
+        rule.onNodeWithText("Root proof original").performClick()
+        dialogAction("Open")
+        waitText("Saved collage opened")
+        choose("collage-layouts", CollageTemplate.STACKED.label)
+        choose("collage-sections", CollageSection.ASPECT.label)
+        choose("collage-aspects", CollageAspect.PORTRAIT.label)
+        rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+        choose("collage-sections", CollageSection.TILES.label)
+        rule.onNodeWithText("Photo 2").performClick()
+    }
+
     @Test fun failedPublicationKeepsVerifiedRootAndRejectsStaleReplacement() {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-root-cas-").toFile()
@@ -572,6 +871,269 @@ class AndroidCollageRootRecoveryTest {
             assertEquals(newer, recovery.read(context))
         } finally {
             folder.deleteRecursively()
+        }
+    }
+
+    private data class ParentSeedMedia(val uri: Uri, val displayName: String, val seedPid: Int) {
+        fun checkProvider(activity: Activity, allowPending: Boolean) {
+            val path = uri.pathSegments
+            check(uri.scheme == "content" && uri.authority == MediaStore.AUTHORITY && path.size == 4 &&
+                path[0] in setOf(MediaStore.VOLUME_EXTERNAL, MediaStore.VOLUME_EXTERNAL_PRIMARY))
+            val rowId = ContentUris.parseId(uri)
+            check(rowId > 0 && uri == ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(path[0]), rowId))
+            check(Regex("gz-parent-[0-9a-f]{14}\\.png").matches(displayName))
+            val columns = arrayOf(BaseColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.OWNER_PACKAGE_NAME, MediaStore.MediaColumns.MIME_TYPE,
+                MediaStore.MediaColumns.IS_PENDING)
+            val row = requireNotNull(activity.contentResolver.query(uri, columns, null, null, null)) {
+                "Could not verify Collage parent source row"
+            }
+            row.use {
+                check(it.moveToFirst() && it.getLong(0) == rowId && it.getString(1) == displayName &&
+                    it.getString(2) == activity.packageName && it.getString(3) == "image/png" &&
+                    (it.getInt(4) == 0 || allowPending && it.getInt(4) == 1) && !it.moveToNext()) {
+                    "The Collage parent source is not the seed-owned MediaStore row"
+                }
+            }
+        }
+
+        fun save(receipt: File, attempt: String, owner: String) {
+            val record = JSONObject().put("attempt", attempt).put("seedPid", seedPid).put("owner", owner)
+                .put("uri", uri.toString()).put("rowId", ContentUris.parseId(uri)).put("displayName", displayName)
+            check(receipt.createNewFile()) { "Collage parent source receipt already exists" }
+            FileOutputStream(receipt).use { output ->
+                output.write(record.toString().toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+        }
+
+        companion object {
+            fun load(receipt: File, attempt: String, seedPid: Int, owner: String): ParentSeedMedia {
+                val record = JSONObject(receipt.readText())
+                check(record.getString("attempt") == attempt && record.getInt("seedPid") == seedPid &&
+                    record.getString("owner") == owner)
+                val uri = Uri.parse(record.getString("uri"))
+                check(ContentUris.parseId(uri) == record.getLong("rowId"))
+                return ParentSeedMedia(uri, record.getString("displayName"), seedPid)
+            }
+        }
+    }
+
+    private class ParentRootStorage(host: Context, private val folder: File) : ContextWrapper(host) {
+        private val closed = AtomicBoolean()
+
+        override fun getFilesDir(): File {
+            check(!closed.get()) { "The Collage parent attempt storage has been closed" }
+            return folder
+        }
+
+        fun drainAndClose(slot: CollageRootRecoveryStore.Slot) {
+            val drain = FutureTask<Unit> {
+                synchronized(CollageRootRecoveryStore) {
+                    // Join the current writer and rollback under the store's monitor, then fence later access.
+                    CollageRootRecoveryStore.read(this, slot)
+                    closed.set(true)
+                }
+            }
+            Thread(drain, "gz-collage-parent-drain").also { it.isDaemon = true }.start()
+            drain.get(20, TimeUnit.SECONDS)
+        }
+    }
+
+    private class HeldParentRootPublish(
+        private val root: File, private val priorRoot: File, private val ready: File, private val attempt: String
+    ) {
+        private enum class ReadyAuthority { WAITING_FOR_GESTURE, AUTHORIZED, ADMITTED, ABORTED }
+
+        private val decision = Any()
+        private val authority = AtomicReference(ReadyAuthority.WAITING_FOR_GESTURE)
+        private val stagedReady = File(ready.path + ".new")
+        private var armed: CollageRootRecoveryStore.Snapshot? = null
+        private var preReadyDeadline: Long? = null
+        private var readyAtNanos: Long? = null
+        private var readyMayExist = false
+        private val verified = CountDownLatch(1)
+        private val gestureDecision = CountDownLatch(1)
+        private val readyDecision = CountDownLatch(1)
+        private val release = CountDownLatch(1)
+        private val finished = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>()
+
+        fun arm(predecessor: CollageRootRecoveryStore.Snapshot) = synchronized(decision) {
+            check(authority.get() == ReadyAuthority.WAITING_FOR_GESTURE && armed == null && verified.count == 1L)
+            armed = predecessor
+        }
+
+        fun verificationFinished(): Boolean = verified.count == 0L
+
+        fun authorizeAfterGesture(): Long = synchronized(decision) {
+            failure.get()?.let { throw AssertionError("Collage parent verification failed", it) }
+            check(verified.count == 0L &&
+                authority.compareAndSet(ReadyAuthority.WAITING_FOR_GESTURE, ReadyAuthority.AUTHORIZED))
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+            preReadyDeadline = deadline
+            gestureDecision.countDown()
+            deadline
+        }
+
+        fun awaitReady(deadline: Long): Long {
+            val signalled = try {
+                readyDecision.await((deadline - System.nanoTime()).coerceAtLeast(0L), TimeUnit.NANOSECONDS)
+            } catch (interrupted: InterruptedException) {
+                revokeBeforeAdmission()
+                // The seed's teardown serializes an abort if the observer already admitted readiness.
+                throw interrupted
+            }
+            if (!signalled && revokeBeforeAdmission()) {
+                error("The Collage parent observer missed the readiness deadline")
+            }
+            // If admission won the race, the observer publishes its decision while holding this monitor.
+            return synchronized(decision) {
+                failure.get()?.let { throw AssertionError("Collage parent verification failed", it) }
+                check(authority.get() == ReadyAuthority.ADMITTED) { "The Collage parent observer did not publish readiness" }
+                requireNotNull(readyAtNanos)
+            }
+        }
+
+        fun awaitSeedCompletion(readyAt: Long) {
+            val deadline = readyAt + TimeUnit.SECONDS.toNanos(135)
+            check(finished.await((deadline - System.nanoTime()).coerceAtLeast(0L), TimeUnit.NANOSECONDS)) {
+                "The held Collage parent callback did not finish"
+            }
+        }
+
+        private fun revokeBeforeAdmission(): Boolean =
+            authority.compareAndSet(ReadyAuthority.WAITING_FOR_GESTURE, ReadyAuthority.ABORTED) ||
+                authority.compareAndSet(ReadyAuthority.AUTHORIZED, ReadyAuthority.ABORTED)
+
+        private fun requireReadyAuthorization(deadline: Long) {
+            check(deadline - System.nanoTime() > 0L && !Thread.currentThread().isInterrupted &&
+                authority.get() == ReadyAuthority.AUTHORIZED) { "Collage parent readiness expired, aborted or interrupted" }
+        }
+
+        private fun publishVerifiedReady(marker: String, deadline: Long): Long {
+            requireReadyAuthorization(deadline)
+            check(stagedReady.createNewFile()) { "A staged Collage parent ready proof already exists" }
+            FileOutputStream(stagedReady).use { output ->
+                output.write((marker + "\n").toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            return synchronized(decision) {
+                requireReadyAuthorization(deadline)
+                check(!ready.exists()) { "A Collage parent ready proof already exists" }
+                readyMayExist = true
+                Files.move(stagedReady.toPath(), ready.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                requireReadyAuthorization(deadline)
+                // Admission wins against pre-ready revocation. Any later abort uses this same monitor.
+                check(authority.compareAndSet(ReadyAuthority.AUTHORIZED, ReadyAuthority.ADMITTED)) {
+                    "The Collage parent seed revoked readiness before admission"
+                }
+                Log.i("GZCollageParentRoot", marker)
+                val readyAt = System.nanoTime()
+                readyAtNanos = readyAt
+                readyDecision.countDown()
+                readyAt
+            }
+        }
+
+        fun abort() {
+            revokeBeforeAdmission()
+            synchronized(decision) {
+                authority.set(ReadyAuthority.ABORTED)
+                armed = null
+                try {
+                    if (readyMayExist) {
+                        Log.i("GZCollageParentRoot", "PARENT_ROOT_ABORT attempt=" + attempt + " pid=" + Process.myPid())
+                        readyMayExist = false
+                    }
+                    check(!ready.exists() || ready.delete()) { "Could not invalidate Collage parent readiness" }
+                    check(!stagedReady.exists() || stagedReady.delete()) { "Could not remove staged Collage parent readiness" }
+                } finally {
+                    release.countDown()
+                    gestureDecision.countDown()
+                    readyDecision.countDown()
+                    verified.countDown()
+                }
+            }
+        }
+
+        fun observe(slot: CollageRootRecoveryStore.Slot, previous: String?, candidate: CollageRootRecoveryStore.Draft) {
+            val predecessor = synchronized(decision) {
+                val snapshot = armed ?: return
+                val expected = requireNotNull(snapshot.draft)
+                if (slot != CollageRootRecoveryStore.Slot.PRIMARY ||
+                    candidate.session.documentId != expected.session.documentId ||
+                    candidate.session.contentRevision != expected.session.contentRevision + 1L) return
+                armed = null
+                snapshot
+            }
+            try {
+                check(previous == predecessor.version) { "Unexpected Collage parent predecessor version" }
+                val expected = requireNotNull(predecessor.draft)
+                check(candidate == expectedHeldParentCandidate(expected)) { "Unexpected Collage parent layout or history" }
+                // Read raw files only. A recovery read at this point would roll back the observed transaction.
+                val bytes = rawHeldParentCandidate(root, priorRoot, requireNotNull(previous))
+                val marker = parentRootHeldMarker(attempt, Process.myPid(), predecessor, NamedProjectIdentity.version(bytes))
+                synchronized(decision) {
+                    check(authority.get() == ReadyAuthority.WAITING_FOR_GESTURE) {
+                        "The Collage parent seed aborted before verification"
+                    }
+                    verified.countDown()
+                }
+                check(gestureDecision.await(30, TimeUnit.SECONDS)) { "The Collage parent gesture did not authorize readiness" }
+                val deadline = synchronized(decision) { requireNotNull(preReadyDeadline) }
+                // Only this live observer can publish ready and proceed directly into the bounded hold.
+                val readyAt = publishVerifiedReady(marker, deadline)
+                val holdUntil = readyAt + TimeUnit.SECONDS.toNanos(120)
+                check(release.await((holdUntil - System.nanoTime()).coerceAtLeast(0L), TimeUnit.NANOSECONDS)) {
+                    "Timed out holding the verified Collage parent"
+                }
+                error("Verified Collage parent was released without a process stop")
+            } catch (error: Throwable) {
+                failure.compareAndSet(null, error)
+                try {
+                    abort()
+                } catch (abortError: Throwable) {
+                    if (abortError !== error) error.addSuppressed(abortError)
+                }
+                throw IllegalStateException("Collage parent verification stopped the publication", error)
+            } finally {
+                finished.countDown()
+            }
+        }
+    }
+
+    private companion object {
+        fun expectedHeldParentCandidate(predecessor: CollageRootRecoveryStore.Draft): CollageRootRecoveryStore.Draft {
+            val changed = predecessor.document.copy(layout = predecessor.document.layout.copy(gap = 0f))
+            return CollageRootRecoveryStore.Draft(changed, predecessor.session.copy(
+                contentRevision = predecessor.session.contentRevision + 1L,
+                history = CollageHistory(undo = predecessor.session.history.undo + predecessor.document)))
+        }
+
+        fun rawHeldParentCandidate(root: File, priorRoot: File, predecessorVersion: String): ByteArray {
+            val pending = JSONObject(File(root.path + ".save-pending").readText())
+            val candidate = root.readBytes()
+            val previous = File(root.path + ".save-previous").readBytes()
+            check(pending.getInt("version") == 1)
+            check(pending.getString("previous") == predecessorVersion)
+            check(previous.contentEquals(priorRoot.readBytes()))
+            check(NamedProjectIdentity.version(previous) == predecessorVersion)
+            val candidateVersion = NamedProjectIdentity.version(candidate)
+            check(candidateVersion != predecessorVersion && pending.getString("next") == candidateVersion)
+            return candidate
+        }
+
+        fun parentRootHeldMarker(attempt: String, pid: Int, predecessor: CollageRootRecoveryStore.Snapshot,
+            candidateVersion: String): String {
+            val draft = requireNotNull(predecessor.draft)
+            val version = requireNotNull(predecessor.version)
+            val hash = Regex("[0-9a-f]{64}")
+            check(hash.matches(version) && hash.matches(candidateVersion))
+            return "PARENT_ROOT_HELD attempt=" + attempt + " pid=" + pid + " owner=" + draft.session.documentId +
+                " predecessorRevision=" + draft.session.contentRevision +
+                " candidateRevision=" + (draft.session.contentRevision + 1L) +
+                " predecessorVersion=" + version + " candidateVersion=" + candidateVersion
         }
     }
 
