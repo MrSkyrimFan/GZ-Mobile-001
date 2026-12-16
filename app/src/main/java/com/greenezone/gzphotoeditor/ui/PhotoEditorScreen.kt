@@ -6125,7 +6125,10 @@ fun PhotoEditorScreen(
                             mixerTarget = dockMixerTarget,
                             developTarget = dockDevelopTarget,
                             frameControl = dockFrameControl,
-                            cropAdjustment = dockCropAdjustment
+                            cropAdjustment = dockCropAdjustment,
+                            curveGestureEpoch = if (onDoneCollagePhoto != null && dockTab == EditTab.CURVES) {
+                                dockGesture
+                            } else null
                         ),
                         actions = RegularDockActions(
                             onTab = {

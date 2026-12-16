@@ -36,7 +36,8 @@ internal class RegularDockState(
     val developTarget: DevelopDockTarget? = null,
     val frameControl: RegularFrameControl? = null,
     val cropAdjustment: CropAdjustment? = null,
-    val savedLookRevision: Long = SavedLooks.revisions.value
+    val savedLookRevision: Long = SavedLooks.revisions.value,
+    val curveGestureEpoch: Long? = null
 )
 
 internal class RegularDockActions(
@@ -135,6 +136,7 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         onCropAdjustment = actions.onCropAdjustment,
         // A Collage child opts in through its retained Develop target.
         allowEdgeLightening = state.isStandalone || actions.onDevelopTarget != null,
+        curveGestureEpoch = state.curveGestureEpoch,
         ownsCaptionNumericGesture = actions.ownsCaptionNumericGesture
     )
 }
