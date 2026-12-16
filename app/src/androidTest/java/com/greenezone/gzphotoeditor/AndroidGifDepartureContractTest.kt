@@ -87,6 +87,8 @@ import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
 import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.DefaultGifVideoReaders
@@ -2493,7 +2495,7 @@ class AndroidGifDepartureContractTest {
         verifySharedPhotoPalette(adaptive = false)
 
     @Test fun adaptiveSharedPhotoSequenceReopensAndSavesExactColors() =
-        verifySharedPhotoPalette(adaptive = true) { blue, picker, awaitMounted, previewAndClose ->
+        verifySharedPhotoPalette(adaptive = true) { blue, picker, awaitMounted, pinVerified, previewAndClose ->
             val gray = Color.rgb(128, 128, 128)
             val striped = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-adaptive-framing.png", "image/png") {
                 val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
@@ -2508,6 +2510,10 @@ class AndroidGifDepartureContractTest {
             }
             val sourceBytes = bytes(striped)
             val blueBytes = bytes(blue)
+            fun assertFramingSources() {
+                assertArrayEquals(sourceBytes, bytes(striped))
+                assertArrayEquals(blueBytes, bytes(blue))
+            }
 
             fun choose(label: String, touch: Boolean = false, scroll: Boolean = true) {
                 val action = hasText(label, substring = false) and hasClickAction() and isEnabled()
@@ -2536,11 +2542,38 @@ class AndroidGifDepartureContractTest {
             }
             assertEquals(350, fresh.delayMs)
 
+            choose("Timing")
+            choose("Set individual holds")
+            awaitMounted("Two ordered native holds are applied") { current.photoTrack?.frames?.size == 2 }
+            val tracked = current
+            val frames = checkNotNull(tracked.photoTrack).frames
+            val ids = frames.map { it.id }
+            assertEquals(fresh, tracked.copy(photoTrack = null))
+            assertEquals(fresh.frames, frames.map { it.uri })
+            assertEquals(listOf(350, 350), frames.map { it.holdMs })
+            assertEquals(2, ids.toSet().size)
+            ids.forEach { assertEquals(it, UUID.fromString(it).toString()) }
+            assertTrue(frames.all { it.sourceIdentity == null })
+
+            choose("Photos")
+            choose("Verify all originals")
+            val identities = listOf(sourceBytes, blueBytes).map {
+                ProMaskSourceRef(NamedProjectIdentity.version(it), it.size.toLong(), ProPixelSize(32, 32))
+            }
+            val verified = tracked.copy(photoTrack = GifPhotoTrack(frames.zip(identities).map { (frame, identity) ->
+                frame.copy(sourceIdentity = identity)
+            }))
+            awaitMounted("Both exact originals are verified on the mounted sequence") {
+                current == verified && rule.onAllNodesWithText("Original photos verified", substring = false)
+                    .fetchSemanticsNodes().size == 1
+            }
+            pinVerified(verified)
+
             choose("Canvas")
             choose(GifSize.SMALL.label)
-            awaitMounted("Small canvas is applied") { current == fresh.copy(size = GifSize.SMALL) }
+            awaitMounted("Small canvas is applied") { current == verified.copy(size = GifSize.SMALL) }
             choose(GifAspect.LANDSCAPE.label)
-            val framed = fresh.copy(size = GifSize.SMALL, aspect = GifAspect.LANDSCAPE)
+            val framed = verified.copy(size = GifSize.SMALL, aspect = GifAspect.LANDSCAPE)
             awaitMounted("Landscape Fit is applied") { current == framed }
             rule.onNodeWithText(GifFit.FIT.label, substring = false).performScrollTo().assertIsSelected()
             choose("Output colors")
@@ -2552,7 +2585,7 @@ class AndroidGifDepartureContractTest {
                 ).fetchSemanticsNodes().size == 1
             }
 
-            val (fitOwner, fitBytes) = previewAndClose(fit)
+            val (fitOwner, fitBytes) = previewAndClose(fit, ::assertFramingSources)
             choose("Canvas")
             choose(GifFit.FILL.label, touch = true)
             val fill = fit.copy(fit = GifFit.FILL)
@@ -2562,7 +2595,7 @@ class AndroidGifDepartureContractTest {
                 ).fetchSemanticsNodes().size == 1
             }
             choose("Output colors")
-            val (fillOwner, fillBytes) = previewAndClose(fill)
+            val (fillOwner, fillBytes) = previewAndClose(fill, ::assertFramingSources)
             assertEquals(fitOwner, fillOwner)
             assertEquals(fill, current)
 
@@ -2590,8 +2623,7 @@ class AndroidGifDepartureContractTest {
             }
             assertFraming(fitBytes, listOf(Color.BLUE, gray, gray, Color.BLACK))
             assertFraming(fillBytes, listOf(gray, Color.BLUE, gray, gray))
-            assertArrayEquals(sourceBytes, bytes(striped))
-            assertArrayEquals(blueBytes, bytes(blue))
+            assertFramingSources()
             assertEquals(launches + 1, picker.photoCodes.size)
             assertEquals(1, picker.exportCodes.size)
         }
@@ -2604,7 +2636,8 @@ class AndroidGifDepartureContractTest {
         diffusion: Boolean = false,
         continuation: ((
             blue: Uri, picker: DelayedPicker, awaitMounted: (String, () -> Boolean) -> Unit,
-            previewAndClose: (GifDocument) -> Pair<String, ByteArray>
+            pinVerified: (GifDocument) -> Unit,
+            previewAndClose: (GifDocument, () -> Unit) -> Pair<String, ByteArray>
         ) -> Unit)? = null
     ) {
         val owned = continuation != null
@@ -2744,13 +2777,16 @@ class AndroidGifDepartureContractTest {
             val stageKeys = mutableSetOf<String>()
             data class Preview(val id: String, val key: String, val owner: String, val file: File, val bytes: ByteArray)
             var baselinePreview: Preview? = null
-            fun assertRawPaths(base: File, includeBase: Boolean) {
-                for (publication in listOf("", ".save-pending", ".save-previous")) {
-                    for (atomic in listOf("", ".bak", ".new")) {
-                        if (!includeBase && publication.isEmpty() && atomic.isEmpty()) continue
-                        val path = File(base.path + publication + atomic)
-                        assertTrue("Unexpected fixture path $path", Files.notExists(path.toPath(), LinkOption.NOFOLLOW_LINKS))
+            fun publicationPaths(base: File, includeBase: Boolean) =
+                listOf("", ".save-pending", ".save-previous").flatMap { publication ->
+                    listOf("", ".bak", ".new").mapNotNull { atomic ->
+                        val suffix = publication + atomic
+                        if (includeBase || suffix.isNotEmpty()) File(base.path + suffix).toPath() else null
                     }
+                }
+            fun assertRawPaths(base: File, includeBase: Boolean) {
+                for (path in publicationPaths(base, includeBase)) {
+                    assertTrue("Unexpected fixture path $path", Files.notExists(path, LinkOption.NOFOLLOW_LINKS))
                 }
             }
             fun rawSettled(base: File): ByteArray {
@@ -2929,11 +2965,33 @@ class AndroidGifDepartureContractTest {
             rule.onNode(hasSetTextAction()).performTextInput(name)
             if (owned) waitEnabled("Save")
             rule.onNodeWithText("Save", substring = false).assertIsEnabled().performClick()
-            val savedAssociation = {
-                GifStore.loadNamed(context, name)?.content == shared && retained.identity?.project?.name == name
+            val key = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
+            val payload = File(context.filesDir, "gz_gif_projects/$key.gzgif")
+            val identity = File(context.filesDir, "named-project-identities/gif/$key.id")
+            val baselineRef: NamedProjectRef?
+            val payloadBytes: ByteArray?
+            val identityBytes: ByteArray?
+            if (owned) {
+                waitMounted("The mounted GIF acknowledges the exact named save") {
+                    retained.identity?.project?.name == name &&
+                        retained.identity?.savedDocument == shared && current == shared
+                }
+                baselineRef = requireNotNull(retained.identity?.project)
+                payloadBytes = rawSettled(payload)
+                identityBytes = rawSettled(identity)
+                assertEquals(baselineRef.version, NamedProjectIdentity.version(payloadBytes))
+                assertArrayEquals(baselineRef.id.toByteArray(Charsets.UTF_8), identityBytes)
+                val stored = requireNotNull(GifStore.loadNamed(context, name))
+                assertEquals(baselineRef, stored.project)
+                assertEquals(shared, stored.content)
+            } else {
+                baselineRef = null
+                payloadBytes = null
+                identityBytes = null
+                rule.waitUntil(15_000) {
+                    GifStore.loadNamed(context, name)?.content == shared && retained.identity?.project?.name == name
+                }
             }
-            if (owned) waitMounted("The saved GIF and mounted association agree", condition = savedAssociation)
-            else rule.waitUntil(15_000, condition = savedAssociation)
 
             if (adaptive) {
                 val owner = requireNotNull(retained.identity).ownerId
@@ -2983,43 +3041,90 @@ class AndroidGifDepartureContractTest {
             assertArrayEquals(sharedBytes, bytes(destination))
             assertArrayEquals(grayBytes, bytes(gray))
             assertArrayEquals(blueBytes, bytes(blue))
-            assertEquals(shared, GifStore.loadNamed(context, name)?.content)
             assertEquals(shared, current)
 
             if (continuation != null) {
-                val saved = requireNotNull(GifStore.loadNamed(context, name))
+                val savedRef = requireNotNull(baselineRef)
                 val oldOwner = requireNotNull(retained.identity).ownerId
-                assertEquals(saved.project, retained.identity?.project)
+                assertEquals(savedRef, retained.identity?.project)
                 assertEquals(oldOwner, checkNotNull(baselinePreview).owner)
-                val key = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
-                val payload = File(context.filesDir, "gz_gif_projects/$key.gzgif")
-                val identity = File(context.filesDir, "named-project-identities/gif/$key.id")
-                val payloadBytes = rawSettled(payload)
-                val identityBytes = rawSettled(identity)
-                assertEquals(saved.project.version, NamedProjectIdentity.version(payloadBytes))
-                assertArrayEquals(saved.project.id.toByteArray(Charsets.UTF_8), identityBytes)
+                val rootFile = File(context.filesDir, "gz_gif_last_root")
+                val rootSidecars = publicationPaths(rootFile, includeBase = false)
+                data class NativeCheckpoint(val owner: String, val revision: Long, val bytes: ByteArray)
 
-                fun assertBaseline() {
-                    assertArrayEquals(payloadBytes, rawSettled(payload))
-                    assertArrayEquals(identityBytes, rawSettled(identity))
-                    assertEquals(saved, GifStore.loadNamed(context, name))
+                fun rawNativeCheckpoint(expected: GifDocument, tool: String): NativeCheckpoint? {
+                    if (!Files.isRegularFile(rootFile.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+                        rootSidecars.any { !Files.notExists(it, LinkOption.NOFOLLOW_LINKS) }) return null
+                    val bytes = try { Files.readAllBytes(rootFile.toPath()) }
+                    catch (_: java.nio.file.NoSuchFileException) { return null }
+                    if (rootSidecars.any { !Files.notExists(it, LinkOption.NOFOLLOW_LINKS) }) return null
+                    val raw = JSONObject(bytes.toString(Charsets.UTF_8))
+                    if (raw.optString("route") != "PHOTOS" || raw.optString("tool") != tool) return null
+                    val recipes = raw.getJSONArray("recipes")
+                    val recipe = requireNotNull(GifStore.decodeRecovery(recipes.getString(raw.getInt("active"))))
+                    if (recipe != expected) return null
+                    val active = raw.getJSONArray("identity").getJSONObject(raw.getInt("owner"))
+                    val owner = active.getString("id")
+                    val revision = raw.getLong("revision")
+                    assertEquals(owner, UUID.fromString(owner).toString())
+                    assertNotEquals(oldOwner, owner)
+                    assertTrue("The fresh owner must have no named association", !active.has("project"))
+                    assertEquals(0, raw.getInt("photo"))
+                    assertTrue(revision > 0)
+                    return NativeCheckpoint(owner, revision, bytes)
+                }
+
+                fun waitNativeCheckpoint(expected: GifDocument, tool: String): NativeCheckpoint {
+                    var matched: NativeCheckpoint? = null
+                    waitMounted("The matching native $tool checkpoint is settled") {
+                        if (current != expected) false
+                        else {
+                            matched = rawNativeCheckpoint(expected, tool)
+                            matched != null
+                        }
+                    }
+                    val checkpoint = requireNotNull(matched)
+                    assertArrayEquals(checkpoint.bytes, rawSettled(rootFile))
+                    assertEquals(expected, current)
+                    return checkpoint
+                }
+
+                fun assertBaseline(assertNewSources: () -> Unit = {}) {
+                    assertArrayEquals(requireNotNull(payloadBytes), rawSettled(payload))
+                    assertArrayEquals(requireNotNull(identityBytes), rawSettled(identity))
                     assertArrayEquals(grayBytes, bytes(gray))
                     assertArrayEquals(blueBytes, bytes(blue))
                     assertArrayEquals(sharedBytes, bytes(destination))
+                    assertNewSources()
+                    val saved = requireNotNull(GifStore.loadNamed(context, name))
+                    assertEquals(savedRef, saved.project)
+                    assertEquals(shared, saved.content)
                 }
 
-                continuation(blue, picker, { label, condition -> waitMounted(label, condition = condition) }) { expected ->
+                assertBaseline()
+                var verified: NativeCheckpoint? = null
+                continuation(blue, picker, { label, condition -> waitMounted(label, condition = condition) },
+                    { expected -> verified = waitNativeCheckpoint(expected, "FRAMES") }
+                ) { expected, assertNewSources ->
+                    val initial = requireNotNull(verified)
+                    val checkpoint = waitNativeCheckpoint(expected, "OUTPUT")
+                    assertEquals(initial.owner, checkpoint.owner)
+                    val edits = if (expected.fit == GifFit.FILL) 4L else 3L
+                    assertEquals(initial.revision + edits, checkpoint.revision)
                     val preview = capturePreview(expected, saved = null, launchCount = 1)
-                    assertNotEquals(oldOwner, preview.owner)
-                    assertArrayEquals(sharedBytes, bytes(destination))
+                    assertEquals(checkpoint.owner, preview.owner)
+                    assertArrayEquals(checkpoint.bytes, rawSettled(rootFile))
                     closePreview(preview, touch = true)
                     assertEquals(expected, current)
                     assertEquals(1, picker.exportCodes.size)
-                    assertBaseline()
+                    assertArrayEquals(checkpoint.bytes, rawSettled(rootFile))
+                    assertBaseline(assertNewSources)
                     preview.owner to preview.bytes
                 }
                 assertBaseline()
                 finished = true
+            } else {
+                assertEquals(shared, GifStore.loadNamed(context, name)?.content)
             }
         }
     }
