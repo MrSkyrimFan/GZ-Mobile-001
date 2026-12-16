@@ -1,0 +1,593 @@
+name: S04 Regular PNG Back qualification
+
+on:
+  push:
+    branches: [codex/s04-regular-back-badging-1216]
+
+permissions:
+  contents: read
+
+env:
+  APP_COMMIT: 2fb5a6908bfc77589f08de3b96e8729dfdba8c34
+  APP_TREE: 1094033fc53f1eb3a72de6a2629c267c06505e20
+  APP_PARENT: 5ad601b8dafc7ff503da310286634fdfc64c362b
+  APP_ID: com.greenezone.gzphotoeditor.phonetest.v29
+  TEST_ID: com.greenezone.gzphotoeditor.phonetest.v29.test
+  INSTRUMENTATION_RUNNER: androidx.test.runner.AndroidJUnitRunner
+  METHOD: com.greenezone.gzphotoeditor.AndroidExportRecoveryTest#delayedDestinationWritesTheMirroredPhotoAfterActivityRecreationOnlyOnce
+
+jobs:
+  signed-inputs:
+    name: Build and verify the common signed pair
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    env:
+      ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+
+      - name: Verify checkout, exact app blobs and stock helpers
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          mkdir -p pilot-input
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True).rstrip("\n")
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          app = os.environ["APP_COMMIT"]
+          base = os.environ["APP_PARENT"]
+          wrapper = os.environ["GITHUB_SHA"]
+          require(os.environ["GITHUB_REF"] == "refs/heads/codex/s04-regular-back-badging-1216", "Unexpected check branch")
+          require(git("rev-parse", "HEAD") == wrapper, "Checkout does not match the push")
+          require(git("rev-list", "--parents", "-n", "1", wrapper).split() == [wrapper, app],
+                  "Unexpected wrapper parent")
+          require(git("rev-list", "--parents", "-n", "1", app).split() == [app, base], "Unexpected app parent")
+          require(git("rev-parse", app + "^{tree}") == os.environ["APP_TREE"], "Unexpected app tree")
+
+          app_paths = {
+              "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt": "4177255183a0ca2202f8f243378d00ed44d4867d",
+              "app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoExportController.kt": "a97cd06e62bb59cbed6f8ad326fb01ca3d2a8822",
+              "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidExportRecoveryTest.kt": "35a809192953cc189606cc27b32665868d28f895",
+          }
+          helpers = {
+              ".github/scripts/android-test-with-receipts.sh": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+              ".github/scripts/android-shard-runner.sh": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+              ".github/scripts/android-shard-inventory.py": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+              ".github/scripts/android-instrumentation-receipt.py": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+              ".github/scripts/prepare-camera-raw-fixtures.sh": "f96606bb747b970fca010abf83d2f8332cdfb3a7",
+              ".github/scripts/android-attach-logcat-timings.py": "4c61a3a018585071499b0a30f162772f9c641718",
+              ".github/scripts/android-process-recovery.sh": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+          }
+
+          def verify_paths(ref, expected):
+              for path, digest in expected.items():
+                  require(git("ls-tree", ref, "--", path) == f"100644 blob {digest}\t{path}",
+                          f"Unexpected Git mode or blob at {ref} {path}")
+
+          workflow = ".github/workflows/s04-regular-back.yml"
+          require(set(git("diff", "--no-renames", "--name-only", base, app, "--").splitlines()) == set(app_paths),
+                  "Unexpected application paths")
+          verify_paths(app, app_paths)
+          verify_paths(wrapper, app_paths)
+          verify_paths(wrapper, helpers)
+          touched = set(git("diff", "--no-renames", "--name-only", app, wrapper, "--").splitlines())
+          require(workflow in touched and touched <= {workflow, *helpers}, "Unexpected check-only wrapper paths")
+          require(not git("ls-tree", app, "--", workflow), "Qualification workflow already exists on the app input")
+
+          receipt = {
+              "wrapper": wrapper, "wrapper_tree": git("rev-parse", wrapper + "^{tree}"),
+              "app": app, "app_tree": os.environ["APP_TREE"], "app_parent": base,
+              "selector": os.environ["METHOD"], "app_blobs": app_paths,
+              "stock_reference": "74a88095301140131e4698836d027d7348e9bca0",
+              "helper_mode": "100644", "helper_blobs": helpers,
+          }
+          Path("pilot-input/source.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+          Path("pilot-input/precheck-methods.csv").write_text(os.environ["METHOD"] + "\n", encoding="ascii")
+          PY
+
+      - uses: actions/setup-java@v4
+        timeout-minutes: 2
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        timeout-minutes: 3
+        with:
+          gradle-version: '9.6.0'
+          cache-read-only: true
+
+      - name: Verify SDK and build both APKs with the JVM gate
+        timeout-minutes: 16
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_status=0
+          timeout --kill-after=15s 3m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            --install 'platforms;android-36' 'build-tools;36.0.0' > pilot-input/sdk.txt 2>&1 || sdk_status=$?
+          sdk_receipt_status=0
+          printf '%s\n' "$sdk_status" > pilot-input/sdk.exit-code.txt || sdk_receipt_status=$?
+          if [[ "$sdk_status" != 0 ]]; then exit "$sdk_status"; fi
+          if [[ "$sdk_receipt_status" != 0 ]]; then exit "$sdk_receipt_status"; fi
+          set +e
+          timeout --kill-after=15s 12m gradle --no-daemon --stacktrace \
+            :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest \
+            > pilot-input/gradle.txt 2>&1
+          status=$?
+          set -e
+          printf '%s\n' "$status" > pilot-input/gradle.exit-code.txt
+          tail -n 60 pilot-input/gradle.txt || true
+          if [[ "$status" != 0 ]]; then exit "$status"; fi
+          cp app/build/outputs/apk/debug/app-debug.apk pilot-input/app.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk pilot-input/test.apk
+
+      - name: Verify both v29 packages, instrumentation and matching v2 signer
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          for apk in app test; do
+            "$sdk/apksigner" verify --verbose --print-certs "pilot-input/$apk.apk" \
+              > "pilot-input/$apk-signature.txt" 2>&1
+            "$sdk/aapt" dump badging "pilot-input/$apk.apk" > "pilot-input/$apk-badging.txt"
+          done
+          "$sdk/aapt" dump xmltree pilot-input/test.apk AndroidManifest.xml > pilot-input/test-manifest.txt
+          (cd pilot-input && sha256sum -- app.apk test.apk > apks.sha256)
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          p = Path("pilot-input")
+          app, test, runner = (os.environ[k] for k in ("APP_ID", "TEST_ID", "INSTRUMENTATION_RUNNER"))
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          def one_signer(label):
+              s = (p / f"{label}-signature.txt").read_text(encoding="utf-8")
+              require(s.splitlines().count("Verified using v2 scheme (APK Signature Scheme v2): true") == 1,
+                      f"{label} APK v2 verification is absent")
+              require(re.findall(r"^Number of signers: (\d+)$", s, re.M) == ["1"], f"{label} signer count differs")
+              fingerprints = re.findall(r"^Signer #(\d+) certificate SHA-256 digest: ([a-fA-F0-9]{64})$", s, re.M)
+              require(len(fingerprints) == 1 and fingerprints[0][0] == "1", f"{label} signer fingerprint differs")
+              return fingerprints[0][1].lower()
+
+          def verify_package(label, expected_id, expected_version=None):
+              s = (p / f"{label}-badging.txt").read_text(encoding="utf-8")
+              rows = [line for line in s.splitlines()
+                      if re.match(r"^[ \t]*package(?=[: \t]|$)", line)]
+              require(len(rows) == 1, f"{label}: expected one package declaration, found {len(rows)}")
+
+              row = rows[0]
+              require(row.startswith("package:"), f"{label}: malformed package declaration")
+              body = row[len("package:"):].rstrip(" \t")
+              tokens = list(re.finditer(r"[ \t]+([A-Za-z][A-Za-z0-9_]*)='((?:\\.|[^'\\])*)'", body))
+              require("".join(token.group(0) for token in tokens) == body,
+                      f"{label}: malformed package attribute")
+
+              fields = {}
+              for token in tokens:
+                  key, value = token.groups()
+                  require(key not in fields, f"{label}: duplicate package attribute {key}")
+                  fields[key] = value
+
+              require(fields.get("name") == expected_id, f"{label}: unexpected package ID")
+              require("versionCode" in fields, f"{label}: missing versionCode attribute")
+              version = fields["versionCode"]
+              require(version == "" or re.fullmatch(r"[1-9][0-9]*", version) is not None,
+                      f"{label}: malformed versionCode {version!r}")
+              if expected_version is not None:
+                  require(version == expected_version, f"{label}: unexpected versionCode {version!r}")
+
+          verify_package("app", app, "29")
+          verify_package("test", test)
+          manifest = (p / "test-manifest.txt").read_text(encoding="utf-8")
+          components = re.findall(r"^[ \t]*E: instrumentation(?:[ \t][^\n]*)?\n((?:[ \t]+A:[^\n]*\n)+)",
+                                  manifest, re.M)
+          require(len(components) == 1, "Unexpected instrumentation declaration count")
+          for key, value in (("name", runner), ("targetPackage", app)):
+              pattern = rf'^[ \t]+A: android:{key}(?:\([^)]*\))?="([^"]+)"'
+              require(re.findall(pattern, components[0], re.M) == [value], f"Unexpected instrumentation {key}")
+
+          signer = one_signer("app")
+          require(one_signer("test") == signer, "APK signer fingerprints differ")
+          hashes = dict((name, digest) for digest, name in
+                        (line.split() for line in (p / "apks.sha256").read_text().splitlines()))
+          (p / "signed.json").write_text(json.dumps({
+              "app": app, "test": test, "runner": runner, "target": app,
+              "v2": True, "signer_sha256": signer, "apk_sha256": hashes,
+          }, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - name: Print bounded signed build evidence
+        if: always()
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          for f in source.json sdk.exit-code.txt sdk.txt gradle.exit-code.txt app-signature.txt test-signature.txt apks.sha256 signed.json; do
+            printf '\n--- %s ---\n' "$f"
+            if test -f "pilot-input/$f"; then tail -n 45 "pilot-input/$f"; else printf 'not reached\n'; fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: s04-regular-back-signed-inputs
+          path: pilot-input/
+          if-no-files-found: error
+
+  ordinary:
+    name: Mounted Regular PNG Back on API ${{ matrix.api }}
+    needs: signed-inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 29
+            heap: 256m
+            heap_mib: 256
+            durable: 'false'
+          - api: 35
+            heap: 192m
+            heap_mib: 192
+            durable: 'true'
+    env:
+      GZ_SHARD_API: ${{ matrix.api }}
+      EXPECTED_HEAP: ${{ matrix.heap }}
+      EXPECTED_HEAP_MIB: ${{ matrix.heap_mib }}
+      DURABLE_GUEST: ${{ matrix.durable }}
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Initialize tier evidence
+        if: always()
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          mkdir -p pilot-receipts
+          printf 'not-started\n' > pilot-receipts/host-runner.exit-code.txt
+          printf 'not-started\n' > pilot-receipts/guest-installed-apks.exit-code.txt
+          printf 'not-started\n' > pilot-receipts/junit-converter.exit-code.txt
+          printf 'api=%s\nheap=%s\ndurable=%s\n' "$GZ_SHARD_API" "$EXPECTED_HEAP" "$DURABLE_GUEST" \
+            > pilot-receipts/expected-profile.txt
+
+      - uses: actions/download-artifact@v4
+        timeout-minutes: 2
+        with:
+          name: s04-regular-back-signed-inputs
+          path: pilot-input
+
+      - name: Verify transferred inputs and provision the tier
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code HEAD -- .github/scripts
+          cp pilot-input/source.json pilot-input/signed.json pilot-receipts/
+          cp pilot-input/apks.sha256 pilot-receipts/signed-apks.sha256
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          p = Path("pilot-input")
+          s = json.loads((p / "source.json").read_text())
+          if (s["wrapper"], s["app"], s["app_tree"], s["selector"]) != (
+              os.environ["GITHUB_SHA"], os.environ["APP_COMMIT"], os.environ["APP_TREE"], os.environ["METHOD"]
+          ):
+              raise SystemExit("Transferred source receipt differs")
+          if (p / "precheck-methods.csv").read_bytes() != (os.environ["METHOD"] + "\n").encode("ascii"):
+              raise SystemExit("Transferred selector differs")
+          PY
+          (cd pilot-input && sha256sum --check --strict apks.sha256) | tee pilot-receipts/transfer-check.txt
+          printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          sdk_status=0
+          timeout --kill-after=10s 6m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            --install 'platform-tools' 'build-tools;36.0.0' 'emulator' \
+            "system-images;android-$GZ_SHARD_API;google_apis;x86_64" > pilot-receipts/sdk-setup.txt 2>&1 || sdk_status=$?
+          sdk_receipt_status=0
+          printf '%s\n' "$sdk_status" > pilot-receipts/sdk-setup.exit-code.txt || sdk_receipt_status=$?
+          if [[ "$sdk_status" != 0 ]]; then exit "$sdk_status"; fi
+          if [[ "$sdk_receipt_status" != 0 ]]; then exit "$sdk_receipt_status"; fi
+          adb_path="$ANDROID_HOME/platform-tools/adb"
+          if [[ ! -f "$adb_path" || ! -x "$adb_path" ]]; then
+            printf 'Installed platform-tools adb is unavailable: %s\n' "$adb_path" >&2
+            exit 127
+          fi
+          printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      # Allow 7 minutes for boot, 22 minutes for the stock runner, and separate guest custody time.
+      # Separate step caps leave six minutes of the 50-minute job for evidence.
+      - name: Run one stock ordinary method
+        id: emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 33
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          avd-name: test
+          ram-size: 2048M
+          force-avd-creation: true
+          disable-animations: true
+          emulator-boot-timeout: 420
+          pre-emulator-launch-script: >-
+            bash -euo pipefail -c '
+            config="${ANDROID_AVD_HOME:-$HOME/.android/avd}/test.avd/config.ini";
+            test -f "$config";
+            sed -i "/^[[:space:]]*vm[.]heapSize[[:space:]]*=/d" "$config";
+            printf "\nvm.heapSize=%s\n" "$EXPECTED_HEAP_MIB" >> "$config";
+            grep -E "^[[:space:]]*vm[.]heapSize[[:space:]]*=" "$config" | tee pilot-receipts/avd-heap-config.txt'
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
+          script: >-
+            bash -euo pipefail -c '
+            unset GZ_RUN_PHOTO_RECOVERY GZ_CI_HEAP_MIB;
+            if [[ "$GZ_SHARD_API" == 29 ]]; then export GZ_CI_HEAP_MIB=256; fi;
+            printf "%s\n" started > pilot-receipts/host-runner.exit-code.txt;
+            set +e;
+            timeout --kill-after=20s 22m bash .github/scripts/android-shard-runner.sh
+            --methods pilot-input/precheck-methods.csv --receipts pilot-receipts
+            --with-recovery false --durable-guest "$DURABLE_GUEST"
+            --apk pilot-input/app.apk --test-apk pilot-input/test.apk
+            > pilot-receipts/runner-console.txt 2>&1;
+            status=$?;
+            printf "%s\n" "$status" > pilot-receipts/host-runner.exit-code.txt;
+            observe_guest_apks() {
+              local user before label package paths path answer actual expected signed_hash name count;
+              user="$(timeout 8s adb shell -T cmd activity get-current-user | tr -d "\r")" || return 1;
+              printf "%s\n" "$user" > pilot-receipts/guest-installed-user.txt || return 1;
+              [[ "$user" =~ ^[0-9]+$ ]] || return 1;
+              before="$(grep "^preinstall package query: " pilot-receipts/preinstall-package-absence.txt)" || return 1;
+              [[ "$before" == "preinstall package query: pm list packages -u --user $user" ]] || return 1;
+              printf "user\tpackage\tpath\tsha256\n" > pilot-receipts/guest-installed-apks.tsv || return 1;
+              for label in app test; do
+                if [[ "$label" == app ]]; then package="$APP_ID"; else package="$TEST_ID"; fi;
+                paths="$(timeout 8s adb shell -T pm path --user "$user" "$package" | tr -d "\r")" || return 1;
+                printf "%s\n" "$paths" > "pilot-receipts/guest-$label-package-path.txt" || return 1;
+                [[ "$paths" =~ ^package:(/data/app/[-A-Za-z0-9._~=/+]+/base\.apk)$ ]] || return 1;
+                path="${BASH_REMATCH[1]}";
+                answer="$(timeout 30s adb shell -T sha256sum "$path" | tr -d "\r")" || return 1;
+                printf "%s\n" "$answer" > "pilot-receipts/guest-$label-apk-sha256.txt" || return 1;
+                [[ "$answer" =~ ^([a-f0-9]{64})[[:blank:]]+(/data/app/[-A-Za-z0-9._~=/+]+/base\.apk)$ ]] || return 1;
+                actual="${BASH_REMATCH[1]}";
+                [[ "${BASH_REMATCH[2]}" == "$path" ]] || return 1;
+                expected=""; count=0;
+                while read -r signed_hash name; do
+                  if [[ "$name" == "$label.apk" ]]; then expected="$signed_hash"; count=$((count + 1)); fi;
+                done < pilot-receipts/signed-apks.sha256;
+                [[ "$count" == 1 && "$actual" == "$expected" ]] || return 1;
+                printf "%s\t%s\t%s\t%s\n" "$user" "$package" "$path" "$actual" >> pilot-receipts/guest-installed-apks.tsv || return 1;
+              done;
+            };
+            observe_guest_apks;
+            guest_status=$?;
+            printf "%s\n" "$guest_status" > pilot-receipts/guest-installed-apks.exit-code.txt;
+            set -e;
+            tail -n 45 pilot-receipts/runner-console.txt || true;
+            if [[ "$status" != 0 ]]; then exit "$status"; fi;
+            exit "$guest_status"'
+
+      - name: Convert, print and verify exact ordinary receipts
+        if: always()
+        timeout-minutes: 2
+        shell: bash
+        env:
+          EMULATOR_OUTCOME: ${{ steps.emulator.outcome }}
+        run: |
+          set -euo pipefail
+          mkdir -p pilot-receipts
+          printf '%s\n' "$EMULATOR_OUTCOME" > pilot-receipts/emulator-step.txt
+          raw=pilot-receipts/ordinary.instrumentation.txt
+          junit=pilot-receipts/ordinary/TEST-android-shard.xml
+          if [[ -s "$raw" ]]; then
+            set +e
+            timeout 30s python3 .github/scripts/android-instrumentation-receipt.py --raw "$raw" --output "$junit"
+            conversion=$?
+            set -e
+            printf '%s\n' "$conversion" > pilot-receipts/junit-converter.exit-code.txt
+          fi
+          for f in expected-profile.txt transfer-check.txt sdk-setup.exit-code.txt sdk-setup.txt runner-console.txt \
+            app-signature.txt test-signature.txt signed-apks.sha256 apks.sha256 packages.txt \
+            guest-installed-user.txt guest-installed-apks.tsv guest-app-package-path.txt guest-test-package-path.txt \
+            guest-app-apk-sha256.txt guest-test-apk-sha256.txt guest-installed-apks.exit-code.txt \
+            api-level.txt heap.txt avd-heap-config.txt preinstall-package-absence.txt app-install.txt test-install.txt \
+            pre-instrumentation-dex-verification.txt home-readiness.txt launch-readiness.txt \
+            ordinary.instrumentation.txt ordinary.launch.stderr.txt ordinary/TEST-android-shard.xml \
+            emulator-step.txt host-runner.exit-code.txt junit-converter.exit-code.txt runner-status.txt \
+            ordinary.exit-code.txt ordinary.capture-exit-code.txt ordinary.guest-exit-proof.txt \
+            guest-dispatch.exit-code.txt guest-capture-status.txt guest-terminal.txt; do
+            printf '\n--- %s ---\n' "$f"
+            if test -f "pilot-receipts/$f"; then tail -n 90 "pilot-receipts/$f" | cut -c 1-240; else printf 'not reached\n'; fi
+          done
+          python3 - 2>&1 <<'PY' | tee pilot-receipts/verdict.txt
+          import json
+          import os
+          import re
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          p = Path("pilot-receipts")
+          selector = os.environ["METHOD"]
+          cls, method = selector.split("#")
+          api = os.environ["GZ_SHARD_API"]
+          app, test, runner = (os.environ[k] for k in ("APP_ID", "TEST_ID", "INSTRUMENTATION_RUNNER"))
+
+          def need(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          def lines(name):
+              f = p / name
+              need(f.is_file(), f"Required receipt is absent: {name}")
+              return f.read_text(encoding="utf-8").splitlines()
+
+          def exact(name, value):
+              need(lines(name) == value.splitlines(), f"Unexpected receipt: {name}")
+
+          exact("emulator-step.txt", "success")
+          for name in ("host-runner.exit-code", "guest-installed-apks.exit-code", "ordinary.exit-code",
+                       "ordinary.capture-exit-code", "ordinary.guest-exit-proof", "junit-converter.exit-code"):
+              exact(name + ".txt", "0")
+          exact("runner-status.txt", "ordinary=0\nrecovery=not-requested")
+          exact("methods.csv", selector)
+          exact("api-level.txt", api)
+          exact("heap.txt", os.environ["EXPECTED_HEAP"])
+          exact("avd-heap-config.txt", "vm.heapSize=" + os.environ["EXPECTED_HEAP_MIB"])
+          exact("packages.txt", f"{app}\n{test}\n{test}/{runner}")
+
+          def apk_hashes(file):
+              result = {}
+              for line in lines(file):
+                  fields = line.split()
+                  need(len(fields) == 2 and re.fullmatch(r"[a-f0-9]{64}", fields[0]), f"Malformed APK digest in {file}")
+                  digest, path = fields
+                  name = Path(path).name
+                  need(name not in result, f"Repeated APK digest in {file}")
+                  result[name] = digest
+              need(set(result) == {"app.apk", "test.apk"}, f"Unexpected APK digest inventory in {file}")
+              return result
+
+          signed = json.loads((p / "signed.json").read_text(encoding="utf-8"))
+          signed_digests = apk_hashes("signed-apks.sha256")
+          need(apk_hashes("apks.sha256") == signed_digests == signed["apk_sha256"],
+               "Tier input hashes differ from the common signed pair")
+          need(signed["v2"] and (signed["app"], signed["test"], signed["target"], signed["runner"]) ==
+               (app, test, app, runner), "Signed pair package or scheme proof differs")
+          guest_user = lines("guest-installed-user.txt")
+          need(len(guest_user) == 1 and re.fullmatch(r"[0-9]+", guest_user[0]), "Invalid installed guest user")
+          preinstall = lines("preinstall-package-absence.txt")
+          need([line for line in preinstall if line.startswith("preinstall package query: ")] ==
+               [f"preinstall package query: pm list packages -u --user {guest_user[0]}"],
+               "Installed APKs were read from a different user")
+          manifest = lines("guest-installed-apks.tsv")
+          need(len(manifest) == 3 and manifest[0] == "user\tpackage\tpath\tsha256", "Invalid installed APK manifest")
+          installed_paths = set()
+          for index, (label, package) in enumerate((("app", app), ("test", test)), 1):
+              row = manifest[index].split("\t")
+              need(len(row) == 4, "Malformed installed APK row")
+              user, actual_package, path, digest = row
+              need(user == guest_user[0] and actual_package == package and
+                   re.fullmatch(r"/data/app/[-A-Za-z0-9._~=/+]+/base\.apk", path) and path not in installed_paths and
+                   digest == signed_digests[f"{label}.apk"], f"{label} installed APK identity or digest differs")
+              installed_paths.add(path)
+              exact(f"guest-{label}-package-path.txt", "package:" + path)
+              guest_hash = lines(f"guest-{label}-apk-sha256.txt")
+              need(len(guest_hash) == 1 and re.split(r"[ \t]+", guest_hash[0], maxsplit=1) == [digest, path],
+                   f"{label} installed APK raw digest differs")
+              sign = lines(f"{label}-signature.txt")
+              need(sign.count("Verified using v2 scheme (APK Signature Scheme v2): true") == 1 and
+                   [line for line in sign if line.startswith("Number of signers: ")] == ["Number of signers: 1"] and
+                   [line for line in sign if re.match(r"Signer #\d+ certificate SHA-256 digest:", line)] ==
+                   ["Signer #1 certificate SHA-256 digest: " + signed["signer_sha256"]], f"{label} installed signer differs")
+              need(preinstall.count(package + ": absent") == 1 and package + ": present" not in preinstall,
+                   f"{label} package was not proven absent before installation")
+              need(lines(f"{label}-install.txt").count("Success") == 1, f"{label} install was not acknowledged")
+          if api == "29":
+              expected = {f"Package verifier {app}: Success", f"Package verifier {test}: Success"}
+              dex = lines("pre-instrumentation-dex-verification.txt")
+              need(len(dex) == 2 and set(dex) == expected, "API29 DEX proof differs")
+          else:
+              need(any(line.startswith("Stock Home input focus verified. Launcher restarted: ")
+                       for line in lines("home-readiness.txt")), "API35 Home proof is missing")
+              need(any(f"{test}/{runner}" in line for line in lines("launch-readiness.txt")),
+                   "API35 instrumentation readiness is missing")
+              exact("guest-dispatch.exit-code.txt", "0")
+              exact("guest-terminal.txt", "0")
+              exact("guest-capture-status.txt", "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0")
+
+          raw = lines("ordinary.instrumentation.txt")
+          records, fields, end, guest_start, guest_exit = [], {}, [], [], []
+          wanted = {"class": cls, "test": method, "current": "1", "numtests": "1"}
+          failure_keys = {"shortmsg", "longmsg", "stack", "error", "failure"}
+          result_seen = False
+          for i, line in enumerate(raw):
+              marker = line.lstrip()
+              if marker.startswith("INSTRUMENTATION_STATUS_CODE"):
+                  match = re.fullmatch(r"INSTRUMENTATION_STATUS_CODE: ([10])", line)
+                  need(match is not None, f"Unexpected raw test status code: {line}")
+                  need(fields == wanted, "Raw test identity or inventory differs")
+                  records.append((i, match.group(1)))
+                  fields = {}
+              elif marker.startswith("INSTRUMENTATION_STATUS"):
+                  key, separator, value = line.removeprefix("INSTRUMENTATION_STATUS: ").partition("=")
+                  need(line.startswith("INSTRUMENTATION_STATUS: ") and separator and
+                       re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", key), "Malformed Android status prefix")
+                  need(key.casefold() not in failure_keys, f"Android status reported failure: {key}")
+                  if key in wanted:
+                      need(key not in fields, "Repeated raw status field")
+                      fields[key] = value
+              elif marker.startswith("INSTRUMENTATION_RESULT"):
+                  key, separator, _ = line.removeprefix("INSTRUMENTATION_RESULT: ").partition("=")
+                  need(line.startswith("INSTRUMENTATION_RESULT: ") and separator and
+                       key == "stream" and not result_seen, f"Unexpected Android result field: {key}")
+                  result_seen = True
+              elif marker.startswith("INSTRUMENTATION_CODE"):
+                  need(line == "INSTRUMENTATION_CODE: -1", f"Invalid Android terminal marker: {line}")
+                  end.append(i)
+              elif marker.startswith(("INSTRUMENTATION_", "FAILURES!!!")):
+                  need(False, f"Unexpected Android protocol or failure: {line}")
+              elif marker.startswith("GZ_SHARD_INSTRUMENTATION"):
+                  need(api == "35" and line in {"GZ_SHARD_INSTRUMENTATION_START", "GZ_SHARD_INSTRUMENTATION_EXIT=0"},
+                       f"Invalid durable guest marker: {line}")
+                  (guest_start if line.endswith("_START") else guest_exit).append(i)
+          need(not fields and [code for _, code in records] == ["1", "0"], "Expected one exact raw start and pass")
+          summary = [i for i, line in enumerate(raw) if re.fullmatch(r"OK \(\d+ tests?\)", line)]
+          need(len(summary) == len(end) == 1 and re.fullmatch(r"OK \(1 tests?\)", raw[summary[0]]) and
+               records[0][0] < records[1][0] < summary[0] < end[0], "Raw success and terminal proof differ")
+          if api == "35":
+              need(len(guest_start) == len(guest_exit) == 1 and
+                   guest_start[0] < records[0][0] and end[0] < guest_exit[0], "Durable raw guest markers differ")
+
+          reports = sorted(p.rglob("TEST-*.xml"))
+          need(reports == [p / "ordinary/TEST-android-shard.xml"], "Expected one ordinary JUnit file")
+          suite = ET.parse(reports[0]).getroot()
+          cases = list(suite.iter("testcase"))
+          need(suite.tag == "testsuite" and
+               {k: suite.get(k) for k in ("tests", "errors", "failures", "skipped")} ==
+               {"tests": "1", "errors": "0", "failures": "0", "skipped": "0"} and
+               len(cases) == 1 and (cases[0].get("classname"), cases[0].get("name")) == (cls, method) and
+               not any(node.tag in {"failure", "error", "skipped"} for node in suite.iter()),
+               "JUnit is not one clean exact test")
+          print(f"PASS API {api}: {selector}, one raw start, one pass and one JUnit case")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: s04-regular-back-receipts-api-${{ matrix.api }}
+          path: pilot-receipts/
+          if-no-files-found: error
