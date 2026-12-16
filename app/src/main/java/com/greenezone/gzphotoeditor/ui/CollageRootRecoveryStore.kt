@@ -125,7 +125,8 @@ internal object CollageRootRecoveryStore {
     @Synchronized fun read(context: Context, slot: Slot = Slot.PRIMARY): Snapshot = read(file(context, slot))
 
     @Synchronized fun publish(context: Context, expected: Snapshot, draft: Draft, slot: Slot = Slot.PRIMARY,
-        preserveOtherOwner: Boolean = false, checkActive: () -> Unit): Snapshot {
+        preserveOtherOwner: Boolean = false, onCandidateVerified: (() -> Unit)? = null,
+        checkActive: () -> Unit): Snapshot {
         val path = file(context, slot)
         val previous = read(path)
         check(previous.version == expected.version) { "Collage recovery changed." }
@@ -146,7 +147,8 @@ internal object CollageRootRecoveryStore {
         if (previous.draft == draft) return previous
         val payload = encode(draft, checkActive)
         checkActive()
-        return Snapshot(draft, commit(path, payload, checkActive))
+        return Snapshot(draft, commit(path, payload, onCandidateVerified = onCandidateVerified,
+            checkActive = checkActive))
     }
 
     @Synchronized fun discardOwned(context: Context, ownerId: String, expectedVersion: String?,
@@ -175,10 +177,12 @@ internal object CollageRootRecoveryStore {
         commit(path, bytes) {}
     }
 
-    private fun commit(path: File, bytes: ByteArray, checkActive: () -> Unit): String =
+    private fun commit(path: File, bytes: ByteArray, onCandidateVerified: (() -> Unit)? = null,
+        checkActive: () -> Unit): String =
         NamedProjectIdentity.publish(path, bytes, MAX_BYTES) { base, encoded, cap ->
             checkActive()
             NamedProjectIdentity.verify(base, encoded, cap)
+            onCandidateVerified?.invoke()
             checkActive()
         }
 

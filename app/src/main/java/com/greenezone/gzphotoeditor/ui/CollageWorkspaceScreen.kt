@@ -415,6 +415,7 @@ internal fun CollageWorkspaceScreenContent(
     onSession: (CollageWorkspaceSession) -> Unit,
     onTrySwitch: ((WorkspaceMode, () -> Boolean) -> Boolean)? = null,
     beforePreviewRender: suspend () -> Unit = {},
+    onParentRootVerified: ((CollageRootRecoveryStore.Slot, String?, CollageRootRecoveryStore.Draft) -> Unit)? = null,
     beforeCompletedTileWrite: suspend () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -2333,7 +2334,12 @@ internal fun CollageWorkspaceScreenContent(
                     val preserveOther = keepOtherRoot
                     expected = withContext(Dispatchers.IO) {
                         val coroutine = currentCoroutineContext()
-                        CollageRootRecoveryStore.publish(context, expected, draft, slot, preserveOther) {
+                        val predecessorVersion = expected.version
+                        val onCandidateVerified = onParentRootVerified?.let { observer ->
+                            { observer(slot, predecessorVersion, draft) }
+                        }
+                        CollageRootRecoveryStore.publish(context, expected, draft, slot, preserveOther,
+                            onCandidateVerified = onCandidateVerified) {
                             coroutine.ensureActive()
                         }
                     }
