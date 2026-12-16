@@ -274,7 +274,75 @@ class AndroidCollageHeaderInsetsTest {
                 second.assertIsSelected()
                 awaitParent("Tools Photos reopens the same selected photo", initial, selected)
                 revealRemovePhoto().performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
-                verifyRemovalAndUndo("Accessible Remove photo", 3L)
+                val afterComposeUndo = verifyRemovalAndUndo("Accessible Remove photo", 3L)
+
+                photoList.performScrollTo()
+                target(second)
+                second.performTouchInput { click(center) }.assertIsSelected()
+                awaitParent("Photo 2 is selected before Android Remove photo", initial,
+                    afterComposeUndo.copy(selectedPhoto = 1))
+                revealRemovePhoto()
+
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                val automation = instrumentation.uiAutomation
+                val appPackage = instrumentation.targetContext.packageName
+                val actionClick = android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK
+                val exactRemoveLabel = "Remove photo"
+                rule.waitUntil("Android exposes the enabled Remove photo action for Photo 2", 5_000) {
+                    val root = automation.rootInActiveWindow ?: return@waitUntil false
+                    val nodes = mutableListOf(root to (null as android.view.accessibility.AccessibilityNodeInfo?))
+                    try {
+                        val activeWindowId = root.windowId
+                        val bounds = android.graphics.Rect()
+                        fun isInActiveAppWindow(node: android.view.accessibility.AccessibilityNodeInfo) =
+                            node.windowId == activeWindowId && node.packageName?.toString() == appPackage
+
+                        if (!isInActiveAppWindow(root)) return@waitUntil false
+
+                        fun isVisibleAndEnabled(node: android.view.accessibility.AccessibilityNodeInfo): Boolean {
+                            node.getBoundsInScreen(bounds)
+                            return isInActiveAppWindow(node) && node.isVisibleToUser &&
+                                node.isEnabled && !bounds.isEmpty
+                        }
+
+                        fun hasRemoveLabel(node: android.view.accessibility.AccessibilityNodeInfo) =
+                            node.text?.toString() == exactRemoveLabel ||
+                                node.contentDescription?.toString() == exactRemoveLabel
+
+                        fun supportsClick(node: android.view.accessibility.AccessibilityNodeInfo) =
+                            isVisibleAndEnabled(node) && node.actionList.any { it.id == actionClick }
+
+                        val targets = linkedMapOf<android.view.accessibility.AccessibilityNodeInfo,
+                            android.view.accessibility.AccessibilityNodeInfo>()
+                        var index = 0
+                        while (index < nodes.size) {
+                            val (node, clickableParent) = nodes[index++]
+                            if (!isInActiveAppWindow(node)) continue
+                            // Android may expose the label on a child and the click on its row.
+                            val action = if (node != root && supportsClick(node)) node else clickableParent
+                            if (action != null && isVisibleAndEnabled(node) && hasRemoveLabel(node)) {
+                                targets.getOrPut(action) { node }
+                            }
+                            for (childIndex in 0 until node.childCount) {
+                                node.getChild(childIndex)?.let { nodes.add(it to action) }
+                            }
+                        }
+
+                        assertTrue("Multiple Android Remove photo action targets: ${targets.size}", targets.size <= 1)
+                        val (action, label) = targets.entries.singleOrNull() ?: return@waitUntil false
+                        assertTrue("Android Remove photo label became stale",
+                            label.refresh() && isVisibleAndEnabled(label) && hasRemoveLabel(label))
+                        assertTrue("Android Remove photo action target became stale or disabled",
+                            (action === label || action.refresh()) && supportsClick(action))
+                        assertTrue("Android rejected ACTION_CLICK on Remove photo", action.performAction(actionClick))
+                        true
+                    } finally {
+                        @Suppress("DEPRECATION")
+                        nodes.forEach { (node, _) -> node.recycle() }
+                    }
+                }
+
+                verifyRemovalAndUndo("Android ACTION_CLICK Remove photo", 5L)
                 assertArrayEquals(original, requireNotNull(activity.contentResolver.openInputStream(source)).use { it.readBytes() })
             }
         }
