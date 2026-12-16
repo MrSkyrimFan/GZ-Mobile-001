@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor
 
+import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -27,9 +28,13 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import com.greenezone.gzphotoeditor.ui.RegularDevelopLookTags
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.zip.CRC32
+import java.util.zip.InflaterInputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -417,6 +422,181 @@ class AndroidRegularDngRouteTest {
             malformedReplacement = aliased,
             reexportNamed = true
         )
+    }
+
+    @Test fun namedNeutralDngReopenRecoversClippedHighlightWithFreshExposure() {
+        val sourceBytes = losslessDngWithRenderedPreviews()
+        val identity = RegularPrecisionSource.Identity(
+            "24f3654226681a32bf799066e8b9cf46455dd3fa5fff0e05e1c4749fabf0def8", 916L, 3, 4
+        )
+        assertEquals(identity.byteLength, sourceBytes.size.toLong())
+        assertEquals(identity.sha256, MessageDigest.getInstance("SHA-256").digest(sourceBytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) })
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.sensor("highlight-original", sourceBytes)
+            val ordinary = fixture.png("highlight-ordinary", RegularDngTestBytes.regularPng())
+            val sentinel = RegularDngTestBytes.destinationSentinel
+            val neutralOutput = fixture.png("highlight-neutral", sentinel)
+            val recoveredOutput = fixture.png("highlight-recovered", sentinel)
+            assertNotEquals(neutralOutput, recoveredOutput)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            val project = "Named DNG highlight"
+            val neutral = EditDocument()
+            val reduced = neutral.copy(grade = Grade(exposure = -1f))
+
+            fixture.withEditor(compose) { editor ->
+                editor.openDng(source)
+                editor.exposureValue("+0.00")
+                val opened = editor.awaitRegular { it.uri == source && it.precision == identity }
+                assertEquals(RegularPrecisionFormat.DNG, opened.precisionFormat)
+                assertEquals(neutral, opened.document)
+                assertTrue(opened.history.undo.isEmpty())
+                assertTrue(opened.history.redo.isEmpty())
+
+                fun exportPng(work: NativeRegularState, destination: Uri): ByteArray {
+                    editor.sendExport(destination) {
+                        assertArrayEquals(sentinel, fixture.read(destination))
+                        val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                        val request = requireNotNull(PhotoExportRequest.decode(pending))
+                        assertEquals(work.ownerId, pending.nativeOwnerId)
+                        assertEquals(source, request.source)
+                        assertEquals(identity, request.precision)
+                        assertEquals(RegularPrecisionFormat.DNG, request.precisionFormat)
+                        assertEquals(work.document, request.edits)
+                    }
+                    editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
+                    compose.waitUntil(15_000) {
+                        journal.read(ExportWorkspace.PHOTO) == null && !fixture.read(destination).contentEquals(sentinel)
+                    }
+                    return fixture.read(destination)
+                }
+
+                val clipped = exportPng(opened, neutralOutput)
+                assertNeutralDngPngClipsBlue(clipped)
+                val afterNeutralExport = editor.awaitRegular { it.ownerId == opened.ownerId }
+                assertEquals(neutral, afterNeutralExport.document)
+                assertEquals(opened.contentRevision, afterNeutralExport.contentRevision)
+                assertEquals(opened.history, afterNeutralExport.history)
+                assertEquals(identity, afterNeutralExport.precision)
+                assertEquals(source, afterNeutralExport.uri)
+                editor.saveProject(project, scrollToCommand = true)
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(project, saved.project.name)
+                assertEquals(source, saved.content.image)
+                assertEquals(neutral, saved.content.document)
+                assertNotNull(saved.content.linkedWork)
+                val savedWorking = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.savedRef == saved.project && it.clean == neutral
+                }
+                assertEquals(neutral, savedWorking.document)
+                assertTrue(savedWorking.history.undo.isEmpty())
+                assertTrue(savedWorking.history.redo.isEmpty())
+
+                editor.openOrdinary(ordinary)
+                val ordinaryWork = editor.awaitRegular { it.uri == ordinary && it.precision == null }
+                editor.openProject(project, scrollToCommand = true)
+                editor.exposureValue("+0.00")
+                val reopened = editor.awaitRegular {
+                    it.savedRef == saved.project && it.uri == source && it.precision == identity
+                }
+                assertNotEquals(savedWorking.ownerId, reopened.ownerId)
+                assertNotEquals(ordinaryWork.ownerId, reopened.ownerId)
+                assertEquals(RegularPrecisionFormat.DNG, reopened.precisionFormat)
+                assertEquals(neutral, reopened.document)
+                assertEquals(neutral, reopened.clean)
+                assertTrue(reopened.history.undo.isEmpty())
+                assertTrue(reopened.history.redo.isEmpty())
+
+                editor.setExposure(-1f, "-1.00")
+                val recovered = editor.awaitRegular { it.ownerId == reopened.ownerId && it.document == reduced }
+                assertEquals(reopened.contentRevision + 1, recovered.contentRevision)
+                assertEquals(reopened.sourceRevision, recovered.sourceRevision)
+                assertEquals(reopened.sourceId, recovered.sourceId)
+                assertEquals(source, recovered.uri)
+                assertEquals(identity, recovered.precision)
+                assertEquals(saved.project, recovered.savedRef)
+                assertEquals(neutral, recovered.clean)
+                assertEquals(listOf(neutral), recovered.history.undo)
+                assertTrue(recovered.history.redo.isEmpty())
+                RegularDngTestBytes.assertNativePngAtMinusOneEv(
+                    exportPng(recovered, recoveredOutput), intArrayOf(25_939, 35_834, 49_786)
+                )
+                val afterRecoveryExport = editor.awaitRegular { it.ownerId == reopened.ownerId }
+                assertEquals(recovered.contentRevision, afterRecoveryExport.contentRevision)
+                assertEquals(reduced, afterRecoveryExport.document)
+                assertEquals(recovered.history, afterRecoveryExport.history)
+                assertEquals(saved.project, afterRecoveryExport.savedRef)
+
+                editor.undo()
+                editor.exposureValue("+0.00")
+                val undone = editor.awaitRegular {
+                    it.ownerId == reopened.ownerId && it.document == neutral && it.history.redo == listOf(reduced)
+                }
+                assertTrue(undone.history.undo.isEmpty())
+                assertEquals(neutral, undone.clean)
+                assertEquals(saved.project, undone.savedRef)
+                assertEquals(source, undone.uri)
+                assertEquals(identity, undone.precision)
+                assertEquals(saved, ProjectStore.loadNamed(fixture.storage, project))
+                assertArrayEquals(clipped, fixture.read(neutralOutput))
+                assertArrayEquals(sourceBytes, fixture.read(source))
+                editor.assertLaunchCounts(dng = 1, ordinary = 1, destination = 2)
+            }
+        }
+    }
+
+    private fun assertNeutralDngPngClipsBlue(bytes: ByteArray) {
+        val compressed = ByteArrayOutputStream()
+        val chunkNames = mutableListOf<String>()
+        DataInputStream(bytes.inputStream()).use { png ->
+            assertEquals(0x89504E470D0A1A0AuL.toLong(), png.readLong())
+            while (true) {
+                val size = png.readInt()
+                assertTrue(size in 0..1024)
+                val type = ByteArray(4).also(png::readFully)
+                val payload = ByteArray(size).also(png::readFully)
+                val crc = CRC32().apply {
+                    update(type)
+                    update(payload)
+                }
+                assertEquals(crc.value.toInt(), png.readInt())
+                val name = type.toString(Charsets.US_ASCII)
+                chunkNames += name
+                when (name) {
+                    "IHDR" -> DataInputStream(payload.inputStream()).use { header ->
+                        assertEquals(3, header.readInt())
+                        assertEquals(4, header.readInt())
+                        assertArrayEquals(byteArrayOf(16, 2, 0, 0, 0), header.readBytes())
+                    }
+                    "sRGB" -> assertArrayEquals(byteArrayOf(0), payload)
+                    "gAMA" -> assertEquals(45_455, DataInputStream(payload.inputStream()).use { it.readInt() })
+                    "IDAT" -> compressed.write(payload)
+                    "IEND" -> {
+                        assertEquals(0, size)
+                        assertEquals(-1, png.read())
+                        break
+                    }
+                    else -> error("Unexpected neutral DNG PNG chunk $name")
+                }
+            }
+        }
+        assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunkNames)
+        DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { pixels ->
+            repeat(4) { row ->
+                assertEquals(0, pixels.readUnsignedByte())
+                repeat(3) { column ->
+                    // The exact -1 EV codes bound neutral red and green across their rounding intervals.
+                    val red = pixels.readUnsignedShort()
+                    val green = pixels.readUnsignedShort()
+                    assertTrue("Neutral DNG red at $column,$row: $red", red in 35_831..35_832)
+                    assertTrue("Neutral DNG green at $column,$row: $green", green in 49_039..49_040)
+                    assertEquals("Neutral DNG blue at $column,$row", 65_535, pixels.readUnsignedShort())
+                }
+            }
+            assertEquals(-1, pixels.read())
+        }
     }
 
     @Test fun actualSubTileBlockDngReopensByItsOriginalIdentityAndExportsExactPng16() =
