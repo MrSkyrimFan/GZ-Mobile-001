@@ -8,6 +8,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Rect as AndroidRect
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -22,8 +23,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -54,6 +59,8 @@ import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
 import java.util.Base64
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class AndroidGifProjectIdentityTest {
@@ -702,6 +709,151 @@ class AndroidGifProjectIdentityTest {
         assertWorkingAndUnrelatedRecords()
     }
 
+    @Test fun compactUnreadableGifDeleteCanBeCanceledWithoutChangingWork() = withProjects { storage ->
+        val red = photo("gz-compact-shelf-red.png", Color.RED)
+        val blue = photo("gz-compact-shelf-blue.png", Color.BLUE)
+        val originalBytes = listOf(red, blue).associateWith { uri ->
+            requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+        }
+        val recipe = GifDocument(frames = listOf(red.toString(), blue.toString()))
+        val protected = (1..11).associate { slot -> "Protected GIF $slot" to recipe.copy(delayMs = 350 + 10 * slot) }
+        val editingName = "Protected GIF 1"
+        val brokenName = "Broken saved GIF"
+
+        fun recordFile(name: String): File {
+            val key = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
+            return File(storage.filesDir, "gz_gif_projects/$key.gzgif")
+        }
+
+        protected.forEach { (name, document) -> assertTrue(GifStore.save(storage, name, document)) }
+        val saved = GifStore.saveNamed(storage, ProjectSaveIntent.Create(brokenName), recipe)
+        assertTrue("The unreadable record must start as an acknowledged save", saved is ProjectSaveResult.Saved)
+        assertNotNull(GifStore.loadNamed(storage, brokenName))
+        val brokenFile = recordFile(brokenName)
+        val unreadable = JSONObject(brokenFile.readText()).apply { assertNotNull(remove("frames")) }
+        brokenFile.writeText(unreadable.toString())
+        assertNull(GifStore.loadNamed(storage, brokenName))
+        val shelfNames = protected.keys + brokenName
+        val shelfBytes = shelfNames.associateWith { recordFile(it).readBytes() }
+        assertEquals(shelfNames, GifStore.names(storage).toSet())
+
+        mount(storage.filesDir, compact = true)
+        videoOpen(editingName)
+        waitPhotoColor(Color.RED)
+        rule.onNodeWithText("Timing", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("Play once", substring = false).assertIsDisplayed().performClick()
+        val draft = protected.getValue(editingName).copy(forever = false)
+        rule.waitUntil(15_000) { current == draft }
+
+        val dialog = hasAnyAncestor(isDialog())
+        fun dialogText(text: String) = hasText(text, substring = false) and dialog
+        fun dialogAction(text: String) = dialogText(text) and hasClickAction()
+        val row = dialogAction(brokenName)
+        val rowDelete = hasContentDescription("Delete $brokenName", substring = false) and hasClickAction() and dialog
+        val shelfTitle = dialogText("Saved GIF projects")
+        val promptTitle = dialogText("Delete GIF project?")
+        val scrollViewport = dialog and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+
+        rule.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.onNodeWithText("Open project…", substring = false)
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { rule.onAllNodes(shelfTitle).fetchSemanticsNodes().size == 1 }
+        rule.onAllNodes(rowDelete).assertCountEquals(1)
+        rule.onNode(rowDelete).performScrollTo()
+        rule.onNode(row).assertIsDisplayed().assertIsEnabled()
+        tapCompactGifDialogAction(rowDelete, row, scrollViewport)
+
+        rule.waitUntil(15_000) { rule.onAllNodes(promptTitle).fetchSemanticsNodes().size == 1 }
+        rule.onNode(promptTitle).assertIsDisplayed()
+        rule.onNode(dialogText("Delete “$brokenName”? Your source media and current edits stay available."))
+            .assertIsDisplayed()
+        tapCompactGifDialogAction(dialogAction("Cancel"), dialogAction("Delete"))
+
+        rule.waitUntil(15_000) { rule.onAllNodes(shelfTitle).fetchSemanticsNodes().size == 1 }
+        rule.onNode(promptTitle).assertDoesNotExist()
+        rule.onAllNodes(row).assertCountEquals(1)
+        rule.onAllNodes(rowDelete).assertCountEquals(1)
+        assertEquals(draft, rule.runOnIdle { current })
+        assertEquals(shelfNames, GifStore.names(storage).toSet())
+        assertNull(GifStore.loadNamed(storage, brokenName))
+        shelfBytes.forEach { (name, bytes) -> assertArrayEquals(name, bytes, recordFile(name).readBytes()) }
+        originalBytes.forEach { (uri, bytes) ->
+            assertArrayEquals(uri.toString(), bytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        }
+    }
+
+    private fun tapCompactGifDialogAction(
+        action: SemanticsMatcher,
+        competingAction: SemanticsMatcher,
+        scrollViewport: SemanticsMatcher? = null,
+    ) {
+        rule.onAllNodes(isDialog()).assertCountEquals(1)
+        val dialog = rule.onNode(isDialog()).assertIsDisplayed()
+        val dialogNode = dialog.fetchSemanticsNode()
+        val actionNode = rule.onNode(action).assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+        val competingNode = rule.onNode(competingAction).assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+        val density = dialogNode.layoutInfo.density
+        assertEquals("Dialog font scale", 2f, density.fontScale, 0f)
+        assertEquals("Action font scale", 2f, actionNode.layoutInfo.density.fontScale, 0f)
+        assertEquals("Action density", density.density, actionNode.layoutInfo.density.density, 0f)
+        assertTrue("Dialog content is wider than 320 dp: ${dialogNode.size.width / density.density}",
+            dialogNode.size.width <= 320f * density.density + 1f)
+        assertSame(dialogNode.root, actionNode.root)
+        assertSame(dialogNode.root, competingNode.root)
+
+        val dialogContent = dialogNode.boundsInWindow
+        val rootView = (dialogNode.root as? ViewRootForTest)?.view ?: error("Expected an Android dialog root")
+        val nativeViewport = rule.runOnIdle {
+            val visible = AndroidRect()
+            check(rootView.getLocalVisibleRect(visible)) { "The Android dialog root is not visible" }
+            val origin = IntArray(2)
+            rootView.getLocationInWindow(origin)
+            Rect(
+                (origin[0] + visible.left).toFloat(), (origin[1] + visible.top).toFloat(),
+                (origin[0] + visible.right).toFloat(), (origin[1] + visible.bottom).toFloat(),
+            )
+        }
+        val dialogWindow = dialogContent.intersect(nativeViewport)
+        val rootToWindow = dialogNode.positionInWindow - dialogNode.positionInRoot
+        val actionViewport = scrollViewport?.let {
+            dialogWindow.intersect(rule.onNode(it).fetchSemanticsNode().boundsInWindow)
+        } ?: dialogWindow
+        val hitBounds = actionNode.touchBoundsInRoot.translate(rootToWindow)
+        val visibleBounds = hitBounds.intersect(actionViewport)
+        val minimum = (48f * density.density).roundToInt()
+        assertEquals("Clipped dialog action: $hitBounds vs $actionViewport", hitBounds, visibleBounds)
+        assertTrue("Visible action is smaller than 48 dp: $visibleBounds",
+            visibleBounds.width >= minimum && visibleBounds.height >= minimum)
+        assertTrue("Action layout is clipped: ${actionNode.boundsInWindow} vs ${actionNode.size}",
+            actionNode.boundsInWindow.width + 1f >= actionNode.size.width &&
+                actionNode.boundsInWindow.height + 1f >= actionNode.size.height)
+
+        val visibleActions = rule.onAllNodes(hasAnyAncestor(isDialog()) and hasClickAction() and isEnabled())
+            .fetchSemanticsNodes()
+        val scrolledActionIds = scrollViewport?.let { viewport ->
+            rule.onAllNodes(hasAnyAncestor(viewport) and hasClickAction() and isEnabled())
+                .fetchSemanticsNodes().map { it.id }.toSet()
+        }.orEmpty()
+        for (peer in visibleActions) {
+            if (peer.id == actionNode.id) continue
+            val viewport = if (peer.id in scrolledActionIds) actionViewport else dialogWindow
+            val peerBounds = peer.touchBoundsInRoot.translate(rootToWindow).intersect(viewport)
+            assertFalse("Action overlaps dialog control ${peer.id}: $visibleBounds vs $peerBounds",
+                !peerBounds.isEmpty && visibleBounds.overlaps(peerBounds))
+        }
+
+        val direction = competingNode.boundsInWindow.center - visibleBounds.center
+        val inset = 3f * density.density
+        val tapInWindow = if (abs(direction.x) >= abs(direction.y)) {
+            val x = if (direction.x < 0f) visibleBounds.left + inset else visibleBounds.right - inset
+            Offset(x, visibleBounds.center.y)
+        } else {
+            val y = if (direction.y < 0f) visibleBounds.top + inset else visibleBounds.bottom - inset
+            Offset(visibleBounds.center.x, y)
+        }
+        dialog.performTouchInput { click(tapInWindow - rootToWindow - dialogNode.boundsInRoot.topLeft) }
+    }
+
     @Test fun stalePhotoUpdateAndReplaceRequireAnExplicitNewProject() = withProjects { storage ->
         val red = photo("gz-stale-save-red.png", Color.RED)
         val blue = photo("gz-stale-save-blue.png", Color.BLUE)
@@ -1001,6 +1153,7 @@ class AndroidGifProjectIdentityTest {
     private fun mount(
         folder: File,
         initial: GifDocument = GifDocument(),
+        compact: Boolean = false,
         chooseVideo: () -> Uri? = { null }
     ) {
         current = initial
@@ -1025,6 +1178,17 @@ class AndroidGifProjectIdentityTest {
                 LocalContext provides isolated,
                 LocalActivityResultRegistryOwner provides owner
             ) {
+                if (compact) {
+                    val configuration = base.resources.configuration
+                    val displayMetrics = base.resources.displayMetrics
+                    val density = LocalDensity.current
+                    assertEquals("Native window width in dp", 320, configuration.screenWidthDp)
+                    assertEquals("Native font scale", 2f, configuration.fontScale, 0f)
+                    assertEquals("Editor density", displayMetrics.density, density.density, 0f)
+                    assertEquals("Editor font scale", 2f, density.fontScale, 0f)
+                    assertEquals("Native window width in pixels",
+                        320f * density.density, displayMetrics.widthPixels.toFloat(), 1f)
+                }
                 key(workspaceGeneration) {
                     var document by remember {
                         mutableStateOf(if (workspaceGeneration == 0) initial else GifDocument())
