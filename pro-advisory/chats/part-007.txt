@@ -1,0 +1,879 @@
+
+=== T068 | Worker of T062 ===
+
+----- T068-00016 | 2026-11-25T08:18:02.950Z | Assistant -----
+Completed the assigned Pro test migration against `efbfd7ae6f811093cf4e88e512f446585b4a972d`. **Nine changed blobs; two files unchanged.** No production edits, branch/ref updates, builds, test execution, or CI runs.
+
+All paths below are under `app/src/androidTest/java/com/greenezone/gzphotoeditor/`.
+
+| File | Replacement blob |
+|---|---|
+| `AndroidBackRotationTest.kt` | `ecaac99e91956df0197094757a108f08035af331` |
+| `AndroidProLassoGestureTest.kt` | `7f1224b0d5ef5d9cd4c6d36b858ee9dd97e07756` |
+| `AndroidProExportRecoveryTest.kt` | `cec3c3ba805bb069116373264deab2ad512e36f1` |
+| `ProBlendRasterTest.kt` | `3d5fbf3094ab72563735e20e3ded4622c4ea63a0` |
+| `ProCanvasInteractionTest.kt` | `b9dbffe3281b3b7fa9af888ab29cc9b8971b0d6c` |
+| `ProImportedGeometryTest.kt` | `2bbe4edd54221afb9ee3b6309db91329503f1667` |
+| `ProNamedSaveTest.kt` | `3c03ced8eb8bbdd9e800190852fc9bedd85db110` |
+| `ProToolOwnershipTest.kt` | `c1067e9e6fe8ad4c73bca5c84acabfa38f2571d3` |
+| `ProWorkingDocumentTest.kt` | `b5698eb3ec27c78b16e0c88746c1e9ddc1fbcf67` |
+
+`ProCanvasLifecycleTest.kt` and `WorkspaceHelpTest.kt` remain byte-for-byte unchanged.
+
+The assertion mapping is:
+
+| File / cases retained | Route changes and preserved evidence |
+|---|---|
+| **AndroidBackRotation — 1** | Replaces the removed blank-canvas action with Add layer → Draw / Brush, then adds the original second Shape. Preserves selected Shape 2, selected Transform tool, enabled Undo, exact viewport equality, rotation, and orientation restoration. |
+| **AndroidProLassoGesture — 2** | Uses Options and history content descriptions. Named Save updates directly; waits for the same saved-project ID with a changed payload version and confirms no naming dialog. Preserves complete and canceled contour cases, preview samples, mask point bounds/endpoints, rendered pixel checks, history, saved data, and recreation. |
+| **AndroidProExportRecovery — 3** | Only Options and Export image… selectors change. Preserves original-snapshot export after recreation, duplicate delivery protection, canceled destination bytes, original-source overwrite protection, output dimensions/pixel, and journal assertions. |
+| **ProBlendRaster — 2** | Only Undo selector changes. Preserves all independent blend equations, modes, opacity samples, per-channel tolerances, masked/outside pixels, transparent output, and visible UI results. |
+| **ProCanvasInteraction — 6** | History selectors and Options → Help change. Preserves held-pointer rendering, second-pointer cancellation, hidden controls, source-coordinate bounds, brush/eraser history, long-gesture endpoints, saved/reopened content, raster samples, mask dimensions, and repair-source/target coordinates. |
+| **ProImportedGeometry — 1** | Replacement explicitly chooses Save at the dirty-work prompt, names the imported composition, and continues the queued picker. An added assertion confirms the pre-replacement composition was saved. Final Save directly updates that named project. Preserves panorama/EXIF aspects, hit tests, coordinate math, source colors, reopened document equality, and final raster samples. |
+| **ProNamedSave — 2** | Copy and canonical collision paths use Save project as…. Dirty named Save updates directly. Save-target checks now assert clean Save is disabled and the copy field defaults to `"$name copy"`. Collision Cancel closes the complete save flow. Added readiness waits cover asynchronous lists, opens, and deletion. Preserves A/B/C saved-document contents, layer order, center pixels, activity recreation, Undo/Redo target identity, replacement, and deletion. |
+| **ProToolOwnership — 5** | Only Undo/Redo selectors change. Preserves selection ownership after delete/reorder, unapplied mask isolation after source loss, adjustment grade/mask preservation, replacement rotation/crop geometry, and history. |
+| **ProWorkingDocument — 7** | Options, command labels, Back, history, and legacy-text Save as routes change. The named reset-baseline test explicitly saves its hidden branch under a second fixture before reopening the original; this preserves the existing hidden → edited Undo/Redo assertions while respecting discarded-history removal. Adds verification/cleanup of that saved branch. Preserves reset outcomes, source bytes, saved files, pixels, named deletion confirmation/cancel, Back draft unwinding, and legacy text compatibility. |
+| **ProCanvasLifecycle — 1; WorkspaceHelp — 1** | Unchanged. Existing repeated mount/hide/draw/dispose and help-search assertions remain intact. |
+
+Static source reconciliation retained **all 31 case identities** and **all 210 original assertion-bearing lines**, allowing only history-selector changes and the documented Save-as target-text change. Additional assertions strengthen the new routes; numeric, pixel, source, document, and history expectations were preserved.
+
+One integration detail: the actual shared header exposes **Options as visible text and the `workspace-options` tag**, without an Options content description. These blobs use `onNodeWithText("Options")`; Undo, Redo, and Back use their content descriptions. Runtime validation remains with the root’s combined candidate.
+
+----- T068-00017 | 2026-11-25T08:31:04.799Z | Assistant -----
+I’m checking the five root-owned test migrations against their Stage 3 versions, focusing on preserved assertions and whether the new save, departure, and child-editor routes match the current UI.
+
+
+----- T068-00018 | 2026-11-25T08:32:41.455Z | Assistant -----
+The migrated labels match the current headers and child-editor dialogs, and the original test identities are intact. I’m checking the few asynchronous save/open helpers now, where a route can fail even when the assertions themselves were preserved.
+
+
+----- T068-00019 | 2026-11-25T08:35:01.460Z | Assistant -----
+**One bounded test-route finding; no weakened output, history, or source assertions found.** Read-only comparison was against Stage 3 `6f7c574f223e5349a74e622e97433736a07f4a44`, using candidate `0cc910ce1ca486f5a3da296855fe3f516a9bc193`.
+
+- **[P2] Wait for Pro’s asynchronous reopen before exporting again.** In [AndroidBackNavigationTest.kt:909](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/0cc910ce1ca486f5a3da296855fe3f516a9bc193/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidBackNavigationTest.kt#L909), the test immediately selects the project, then treats disappearance of “Saved Pro projects” as completion. Current production shows the chooser before its names finish loading, and hides it immediately upon selecting a project—before the guarded open finishes. See [ProWorkspaceScreen.kt:668](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/0cc910ce1ca486f5a3da296855fe3f516a9bc193/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L668). Consequently, project selection can race the list population, or the following `exportAndCheck()` can click Export while departure handling still disables commands. Add a name-presence wait before selection and a completion wait afterward, such as the enabled workspace selector together with the restored preview/open notice. Preserve all existing export assertions.
+
+The five files retain **all 43 baseline test identities within this assigned subset**:
+
+| File | Cases | Assessment |
+|---|---:|---|
+| `AndroidBackNavigationTest.kt` | 19 | Save fixtures preserve the intended retained-history paths. Child Save remains separate from Apply; new Apply/Discard labels match production. One asynchronous Pro-reopen issue above. |
+| `AndroidExportRecoveryTest.kt` | 3 | Dimensions, pixels, duplicate-destination bytes, journal state, and recovered native collage equality remain asserted. Collage Save as starts with an empty name, so the existing text-input action is valid. |
+| `CollageExportUiTest.kt` | 4 | Format, resolution, per-tile pixel tolerances, source preservation, failure destination bytes, and cancellation/retry assertions are unchanged. |
+| `CollageReopenUiTest.kt` | 4 | Reorder/history, missing-source relink and edit preservation, atomic-write bytes, and reopened document equality remain. Position stability now appropriately checks the permanent Options control, then checks Export availability inside it. |
+| `PhotoFirstUiTest.kt` | 13 | Updated landing/header routes match production. Shape creation, independent tool behavior, numerical transforms, and feature exclusions remain intact. |
+
+I did not independently recount the other files contributing to the **193-case baseline**. No files, blobs, refs, builds, tests, or CI were changed or run during this review.
+
+----- T068-00020 | 2026-11-25T08:58:57.073Z | Assistant -----
+I’m tracing the two failures to their exact state transitions before changing anything. I’ll preserve the new GIF cases, check whether Delete is merely asynchronous or leaves stale ownership, and return only the bounded fixes supported by those failures.
+
+
+----- T068-00021 | 2026-11-25T09:03:00.283Z | Assistant -----
+The save timeout came from the test’s copy name: the dialog limits names to 28 characters, so appending “hidden” produced the original name again and opened a collision dialog. The Delete test also read retained session metadata before the completed UI update. I’m correcting those two test conditions while keeping the production behavior and all recovery assertions intact.
+
+
+----- T068-00022 | 2026-11-25T09:03:57.000Z | Assistant -----
+Completed the two bounded fixes. **Both changes are in tests; Pro production remains unchanged.**
+
+| File | Replacement blob | Base preserved |
+|---|---|---|
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/ProWorkingDocumentTest.kt` | `b9240f0da673a89355756a4855ae6487a849250f` | Root’s pending `11009eeba91dfd20a67a412793b836c9de47e9fb`, including every added Delete wait |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidNativeDepartureReviewTest.kt` | `60cef01df42cfb58f53522dd8d372bb44a9569dd` | Latest `4f856cbc0b34d040148c246869b1b409f6d84481`, including all three new GIF cases |
+
+The **save/open timeout was a fixture-name collision**, unrelated to Delete. `SaveNameDialog` truncates entered names to 28 characters at [EditorDialogs.kt:199](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/c819db57bc7fb33d0c46d83019cb5d9e7c428caa/app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDialogs.kt#L199). The original name, `"Reopen baseline " + 12-character suffix`, already occupies all 28 characters. Appending `" hidden"` therefore entered the original name again and opened the replacement dialog. The hidden fixture now uses `"Hidden " + name.takeLast(12)`: 19 characters and distinct from the first project. The hidden snapshot, reopened original, Undo/Redo sequence, reset baseline, and both saved-document assertions are unchanged.
+
+The **native-owner assertion observed the retained parent session too early**. Delete already assigns a fresh `ProSaveTarget(nextWorkId++)` before publishing the reset document, while `onSession` is published through `SideEffect`. The fixture’s content condition could become true during the intervening parent composition. The three successful Delete paths now wait for:
+
+- The exact original document.
+- The Delete confirmation to close.
+- The workspace selector to become enabled.
+- Compose to become idle before reading retained ownership/history.
+
+The failure-and-retry case still verifies the failed disposition first, then uses this completion wait after its explicit retry. The journal identity, recipe, restoration flag, owner-change, history, and departure-count assertions remain intact.
+
+Static reconciliation retained **all 18 case identities**—7 working-document cases and 11 native-review cases—and **all 133 assertion-bearing lines** across the supplied bases. No refs, builds, test execution, or CI were performed; the combined candidate still needs runtime verification.
+
+----- T068-00023 | 2026-11-25T09:10:11.278Z | Assistant -----
+I’m checking the new GIF cancellation case against the actual export callbacks, with particular attention to when timing starts, when cancellation becomes visible, and whether the assertions can race the worker.
+
+
+----- T068-00024 | 2026-11-25T09:12:03.537Z | Assistant -----
+**Pass for this bounded source review.** I found no compile/API mismatch or cancellation false-pass in profile blob `c1838f5292b15be2691f48b85c869a88644267d5` and recovery blob `a210465c30cc870c907b968c1a6664e48907b291`.
+
+The test uses the actual Options → Export GIF… → Cancel export UI. Production emits the exact `"GIF export cancelled"` notice only after joining the canceled worker, successfully discarding the journal record, and clearing active export state. Waiting for that notice therefore supports the subsequent assertions: zero picker launches, unchanged working recipe, cleared journal, and unchanged source hash.
+
+Two measurement details should remain explicit in the evidence:
+
+- **The ≤1000 ms assertion measures observed UI cancellation completion.** Its clock starts immediately before `performClick()` and ends when the cancellation notice is observed, so it includes test dispatch and observation overhead. `cancelWorkerStopMs` remains the separate worker-stop measurement.
+- **The test does not prove cancellation at exactly frame 8.** Production first publishes progress at frame 8, then every eighth frame, but the predicate accepts any `"Writing frame "` message. Polling could observe a later update. Describe the result as cancellation during frame preparation unless the recorded progress value establishes the exact frame.
+
+The added `cancel-visible` timing report runs after the existing frame acknowledgement. It changes logging only; it does not alter frame selection, sampling, dimensions, encoding, or output.
+
+No edits, builds, tests, refs, or CI operations were performed.
+
+----- T068-00025 | 2026-11-25T09:33:02.734Z | Assistant -----
+I’m checking the discard publication order and the failing fixture’s observation point. I’ll keep the document, journal, and departure-count assertions intact and change the test only if the production callbacks already publish the correct state before navigation.
+
+
+----- T068-00026 | 2026-11-25T09:33:49.319Z | Assistant -----
+**The production discard order is correct; the failure is the fixture’s composition timing.** Replacement blob:
+
+`app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidNativeDepartureReviewTest.kt`  
+**`72ace4744f739d45041428601b185ea52a49ddbe`**
+
+At candidate `713ed191`, `finishDeparture` performs these operations in order:
+
+1. Awaits durable native-recovery revocation.
+2. Resolves and installs the original baseline.
+3. Calls `publishDocument(retained)`, which invokes `onDocument`.
+4. Publishes the retained session through `onSession`.
+5. Invokes `onBack`.
+
+The fixture updates its Compose `document` state in `onDocument`, but assigns the external `currentPro` mirror only during the parent’s next composition. Its `departures` counter increments immediately in `onBack`. Therefore, `departures == 1` can become visible while `currentPro` still contains the earlier transparent document.
+
+The correction preserves the existing 15-second departure wait, then checks the exact departure count and original document inside `rule.runOnIdle`. The journal recipe and suppressed-restoration assertions remain unchanged.
+
+All **11 test identities**, previous Delete synchronization fixes, and GIF cases are retained. **No production changes, refs, builds, tests, or CI actions were performed.**
+
+----- T068-00027 | 2026-11-25T10:22:59.314Z | Assistant -----
+I’m checking the agreed performance gates against the B1 delivery instructions. I’ll separate what the measured improvement proves from what remains unmet, then give a finite judgment on whether a fully green candidate can proceed to handset evaluation.
+
+
+----- T068-00028 | 2026-11-25T10:24:01.042Z | Assistant -----
+The instructions explicitly allow a coherent B1 handset candidate with F03 still open, and they allow representative GIF gains to be credited separately. The current measurements still miss the fixed picker-time target and include a 250 ms acknowledgement miss, so neither B2 acceptance nor F03 closure can be claimed.
+
+
+----- T068-00029 | 2026-11-25T10:25:03.396Z | Assistant -----
+**Yes: once the corrected candidate passes the complete required checks, it is valid to merge the coherent B1 correction with the bounded GIF improvement, then deliver it after merged-app qualification. A third speculative optimization is not required to unlock B1. B2’s unmet targets and F03 must remain explicitly open. There is no merge approval from the current API29 failures.**
+
+I checked the active instructions at `32341cac97c0fe3b4595ff4dd909aeac2ffd9490`. The distinction is expressly supported by the agreed contract:
+
+- **CQ18 permits representative gains to receive separate credit while F03 remains open**, and says missing phone evidence does not block B1 or independent durability work. [CQ18, lines 331–337](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/32341cac97c0fe3b4595ff4dd909aeac2ffd9490/docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md#L331)
+- **CQ19 requires truthful foreground ownership, cancellation, and visible states**, while distinguishing responsiveness from completion speed. It does not require general background export before these corrections. [CQ19, lines 349–355](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/32341cac97c0fe3b4595ff4dd909aeac2ffd9490/docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md#L349)
+- The resume instruction requires a coherent candidate **before** its phone confirmation and allows focused delivery with F03 openly unresolved when that artifact enables the missing observation. The release gate repeats that boundary. [Resume, lines 105–107](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/32341cac97c0fe3b4595ff4dd909aeac2ffd9490/docs/coordination/ENGINEERING_RESUME_2026-11-24.md#L105), [release gate, lines 34–39](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/32341cac97c0fe3b4595ff4dd909aeac2ffd9490/docs/RELEASE_GATE.md#L34)
+
+Using the supplied candidate-3 measurements, the disposition must remain:
+
+| API35 measurement | Result against the recorded target |
+|---|---|
+| Picker: 26.262 → 13.698 seconds | **47.84% improvement, but target unmet.** It exceeds 10 seconds and misses the required 50% reduction; that relative threshold is 13.131 seconds. |
+| Source reader: 22.354 → 9.339 seconds | **58.22% improvement:** the source-reader relative target is met for this reported sample. |
+| UI acknowledgement: 257 ms | **250 ms target unmet.** Preserve the miss; do not round it into compliance or discard it as noise. |
+| Cancellation: 84 ms | Within the reported 1,000 ms bound; retain the precise distinction between observed completion and worker-stop measurements. |
+| Exact selected ARGB and independent output | Supports unchanged-fidelity credit within those executed fixtures, not universal media equivalence or handset acceptance. |
+
+The prospective targets explicitly require recording unmet conditions rather than changing them after execution. They should remain unchanged in the ledger. [Recorded experiment exits](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/32341cac97c0fe3b4595ff4dd909aeac2ffd9490/docs/B1_WORKSPACE_VERIFICATION.md#L100)
+
+The finite next sequence is:
+
+1. **Correct the demonstrated API29 environment failure and obtain the complete green candidate checks.** Preserve the failed receipts and all established assertions, fidelity checks, and 6-second/15-second gates.
+2. **Record both bounded experiments as evaluated, with partial measured gains and unmet acceptance targets.** Do not mark B2 complete or say that only owner evidence remains: the local picker and acknowledgement misses also remain.
+3. **Merge the qualified B1 candidate, then complete merged-app JVM/API29/API35/build/signing and artifact verification.** Deliver one coherent handset candidate with the focused B1 and original GIF-workload script.
+4. **Continue the ordered R1.1 work while retaining B2/F03 follow-up.** A further optimization should have a specific measured cause and bounded hypothesis. The current target miss does not justify another unbounded search or another planning cycle.
+
+Appropriate delivery wording is: **“B1 interaction corrections qualified for handset confirmation; representative GIF preparation improved with unchanged tested output; B2 performance targets not fully achieved and F03 remains open.”** This preserves the agreed targets and full roadmap without treating incomplete performance acceptance as a reason to withhold the artifact needed for the owner’s actual phone test.
+
+----- T068-00030 | 2026-11-25T10:42:01.894Z | Assistant -----
+I’m reviewing these as unpublished document templates only. I’ll check active pointers, preserved scope, and the separation between engineering qualification, handset confirmation, performance targets, and later release gates.
+
+
+----- T068-00031 | 2026-11-25T10:44:32.740Z | Assistant -----
+The full scope is preserved: all 77 capability IDs, statuses, and required exits match the earlier matrix, and the R1–R11 delivery plan is unchanged. I found a few older phrases that still describe B1 activation or 0.12.10 as current; I’m checking their exact locations so the final pointers stay unambiguous.
+
+----- T068-00032 | 2026-11-25T10:44:56.784Z | Assistant -----
+Four bounded wording fixes before publication:
+
+1. **`AGENTS.md:22`** — “**Apply the agreed PRODUCT_SPEC … contracts in B1 after activation**” still directs a future activation/B1 implementation. Replace with preservation wording, such as “Preserve the qualified B1 PRODUCT_SPEC common-header/Options, hideable chrome, child/dirty/async and Regular-cleanup contracts.”
+
+2. **`docs/GZ_ENGINEERING_ROADMAP.md:16` and `:38`** — The active “Current direction and authority” section says “**The completed correction wave supplied the qualified 0.12.10 Test handset build**”; the PR #29 history says “**is now superseded by 0.12.10 Test**.” Explicitly identify 0.12.10 as the historical PR #31 build and PR #37/0.12.11 as the current application wave. This removes the remaining ambiguous current-version selectors.
+
+3. **`docs/GZ_ENGINEERING_ROADMAP.md:10`** — “**B2 measures and corrects … independently alongside B1 where possible … Then R1.1 → R1.2**” can still imply finishing B2 before R1.1, despite the correct next-package instruction at line 28. State directly that **R1.1 is next while B2’s unmet exits and F03 remain open**, followed by R1.2 and the remaining ordered roadmap.
+
+4. **`docs/CONTINUITY.md:80–81`** — The undated top-level heading “**Final integration polishing**” introduces “**The collage header … exposes an always-available Add action once photos exist**.” Label this retained section **historical, pre-B1** so it cannot override the current shared Options/major-command contract.
+
+The requested scope checks otherwise pass: all **77 capability IDs, statuses, and required exits are unchanged**, and the roadmap body from **“Ordered delivery plan” onward is identical** to the reviewed baseline. The templates preserve full R1–R11 scope; bounded B1 qualification remains separate from handset acceptance and workspace locks; B2 numeric misses, matched cold/warm evidence and F03 remain open; R1.1 remains future work; and the Video, onboarding, website and Console gates remain intact.
+
+This is a document-continuity judgment only; I did not assess or assume the pending candidate/merge qualification results.
+
+=== T069 | Worker of T062 ===
+
+----- T069-00001 | 2026-11-25T07:56:02.892Z | Assistant -----
+**Changes are still required before this snapshot can be treated as a candidate.** I reviewed the shared/Regular/gesture and named-project adapter changes at [`406c42829aa2b536a69f0169c7ce773a3984ec19`](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/406c42829aa2b536a69f0169c7ce773a3984ec19) against the relevant Stage 3 contracts. This was a source review only: I made no changes and ran no builds or tests.
+
+1. **[P1] Discarded work can return through export recovery.** Regular’s `commitDiscard` and `closeCurrentPhoto` clear live work/history but leave the export controller’s pending record intact. After exporting unsaved edits unsuccessfully, dismissing recovery and choosing Discard, a recreated/cold host can reload those same discarded edits through `recoveredRequest`. This violates CQ07’s explicit recovery boundary. Bind or suppress native restoration for the discarded owner/revision while preserving truthful export retry and destination-uncertainty custody. Test failed export → Discard → recreation/cold host; the discarded editable branch must stay discarded.  
+   Anchors: [Regular discard/close](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L848), [export controller pending state and closeDialog](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoExportController.kt#L81).
+
+2. **[P1] Post-publication verification failures are reported as ordinary failed saves.** Collage, GIF and Pro finish the atomic write before verifying the published bytes. If verification subsequently fails, they return `Rejected`/`Failed` after the new payload may already have replaced the previous healthy save and its rollback backup. Pro also performs another fallible version read after successful publication. Preserve recoverable previous bytes until validation succeeds, or represent and reconcile a committed-but-unconfirmed result honestly. Add a fault-injection case that fails verification after publication and checks both stored content and the active identity/version.  
+   Anchors: [Collage save](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/editor/CollageStore.kt#L155), [GIF save](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/editor/GifStore.kt#L180), [Pro save](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt#L354).
+
+3. **[P2] Canceled asynchronous decisions can reopen dialogs.** Regular save completion checks the document owner, but `Exists` and `Rejected` still open collision/naming UI after `cancelDeparture`. The saved-project delete lookup similarly opens its confirmation after cancellation without validating the lookup’s operation token. Successful explicitly requested saves should remain recorded; canceled operations must not resurrect their presentation or continuation. Test delayed failure/collision/delete lookup → Cancel → completion.  
+   Anchors: [save completion](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1041), [delete lookup](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1607).
+
+4. **[P2] Named-save retry changes or ignores the requested operation.** Regular displays an editable name dialog after a failed named Update, but its Save callback ignores that name and retries the same stale Update. A `TARGET_CHANGED` result therefore cannot be resolved by entering another name as that UI suggests. Inactive Pro does the reverse: a failed Update moves into a Create/name flow. Retain a typed captured request for Retry/Cancel, with Save as or target replacement offered as explicit separate choices.  
+   Anchors: [Regular failure and retry](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1073), [naming callback](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1555), [inactive Pro failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L959).
+
+5. **[P2] The child’s local PHOTO route prevents switching to standalone Regular.** `requestWorkspaceChange` checks `mode == workspaceNavigation.current` before handling the tile child. The child has its own PHOTO navigation, so selecting “Photo editing” returns immediately instead of requesting the parent’s transition to Regular. Apply the same-route check in the appropriate parent/document context.  
+   Anchor: [workspace request](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1012).
+
+6. **[P2] Independent tool actions can still commit a provisional gesture.** The Regular dock remains enabled while `gestureStart` exists. Some callbacks cancel ownership first, but Add/Delete privacy, stroke actions, generic `onCommit` and Auto tone/WB do not. A toolbar or keyboard action while a pointer remains held can checkpoint a provisional document, and the old pointer can continue afterward. Resolve/invalidate ownership before these independent mutations, or make them unavailable while the pointer owns the edit. Test a held drag followed by a toolbar action and then late move/up events.  
+   Anchor: [Regular dock callbacks](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1453).
+
+Two earlier findings were sent immediately and **root reports draft corrections**, but I have not inspected or executed those corrections yet:
+
+- The reusable photo-picker callback could accept an old result against a newer pending action—or create a fresh replacement after cancellation. Root reports replacing it with launch-token-bound registration and rejecting unmatched/consumed results.
+- Back restored gesture values without terminating the active text/shape/privacy/crop pointer stream, allowing late movement/release to recommit the canceled edit. Root reports adding cancellation generations to pointer ownership and lifecycle cancellation.
+
+There are also two concrete presentation follow-ups: [WorkspaceHelp.kt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/406c42829aa2b536a69f0169c7ce773a3984ec19/app/src/main/java/com/greenezone/gzphotoeditor/ui/WorkspaceHelp.kt#L107) still directs users to removed More/File/Save GIF routes, and `HistoryArrow` always paints `EditorWhite`, so disabled Undo/Redo ignore the button’s disabled color. The 320dp/200% font matrix should additionally verify that wrapped Options remains in the intended right-side location and that real operations remain reachable.
+
+The known unfinished Collage/GIF integration and existing-test migration were excluded from findings. These findings need correction and focused behavioral evidence before the combined compilation, complete regression runs and final independent candidate review can establish readiness.
+
+----- T069-00002 | 2026-11-25T08:10:53.697Z | Assistant -----
+Created and read back **two new test blobs containing 14 actual UI regression cases**. Both contents exactly match the authored source. No production files, existing tests, branch references, builds, or test runs were changed or executed.
+
+| New repository path | Blob SHA | Cases |
+|---|---|---:|
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularDepartureContractTest.kt` | `960b2422f2b34b2ddc2f673907adc7566b523c99` | 7 |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularObjectGestureContractTest.kt` | `2f5eb43a58998751640799e39c897a7db10f0651` | 7 |
+
+The departure cases exercise:
+
+- Old successful and canceled picker results arriving while a newer import is pending, followed by duplicate delivery after completion.
+- Discarding for a replacement, then canceling its picker, preserving the original dirty photo and Undo/Redo.
+- Dirty Regular Back resolving before returning to its actual prior workspace.
+- Dirty mode-switch cancellation, followed by Undo to the saved baseline and departure without another dirty prompt.
+- A standalone tile save followed by choosing **Photo editing** inside the child, preserving the separate Apply-to-tile requirement and delivering the proposed tile to the parent callback.
+- Cancel during a blocked native Create failure, ensuring the late failure cannot reopen naming/collision UI or continue the canceled departure.
+- Failed named Update presenting typed Retry, Cancel retaining the previous saved content, and Retry updating the same project identity.
+
+The gesture cases exercise held text, shape, privacy-region, and crop drags across **Back → late Move/Up**; held text across an actual mutating **Classic font** toolbar action; held text across Activity stop/resume; and a completed text drag with numerical coordinate assertions and exactly one Undo/Redo checkpoint.
+
+All tests use `junit4.v2`, real MediaStore `content:` sources, isolated native storage, native save/reload assertions, and unchanged-source-byte checks. The gesture tests additionally compare the saved document and rendered pixels after cancellation. The canceled Create case injects a bounded storage refusal through the real `ProjectStore` SharedPreferences commit path.
+
+Alignment against `efbfd7ae6f811093cf4e88e512f446585b4a972d` found one remaining production repair, already sent separately: **PhotoEditorScreen.kt:1447 still omits `gestureEpoch` from the shape overlay’s `targetKey`**, while the text overlay includes it. The new held-shape case directly covers that omission.
+
+This is **authorship and source inspection evidence only**. Compilation, emulator execution, cold export-recovery coverage, and the final independent production review remain outstanding.
+
+----- T069-00003 | 2026-11-25T08:12:08.961Z | Assistant -----
+I’m migrating the four assigned Regular test files to the new Options menu and departure flows, preserving their existing test methods and numerical, rendering, history, source-byte, and save-budget checks. I’ll keep the histogram coverage in a test-only harness and verify that its removed UI entry stays absent.
+
+
+----- T069-00004 | 2026-11-25T08:18:27.576Z | Assistant -----
+The migrations now use Options for project and export commands, and direct Save for an already named project. The save-budget test still checks the full rejected draft and healthy saved bytes; it now also requires the replacement picker to remain unopened after Save fails. The histogram test retains its 50% → 0% → 50% clipping checks using pixels captured from the real Regular canvas.
+
+
+----- T069-00005 | 2026-11-25T08:25:56.507Z | Assistant -----
+The four assigned migrations are complete, and the additional held-text Duplicate regression is authored. All blobs were read back exactly. No production files, branch references, builds, or test runs were changed or executed.
+
+All paths below are under `app/src/androidTest/java/com/greenezone/gzphotoeditor/`.
+
+| File | Current blob SHA | Test methods |
+|---|---|---:|
+| `AndroidRegularEraseInteractionTest.kt` | `d233290d6b3d71a1eb07ed154c3fe874156bd71f` | 5 existing |
+| `AndroidRegularGestureCustodyTest.kt` | `3422b5fb463760a6b5775546a97df23d09b253f6` | 5 existing |
+| `AndroidRegularSaveBudgetTest.kt` | `c49bdf3148928a935781f435128d01af499698b9` | 3 existing |
+| `AndroidRegularToolsTest.kt` | `d7e67c8cf58a2be9de567e220fc84f2af5fd03c7` | 11 existing |
+| `AndroidRegularObjectGestureContractTest.kt` | **`937e5fd83418156fcdd8e7ae2c4abc09a4ecb795`** | 8 new |
+
+The last blob supersedes `2f5eb43a58998751640799e39c897a7db10f0651`. The previously delivered departure test remains unchanged at `960b2422f2b34b2ddc2f673907adc7566b523c99`, containing seven new cases.
+
+**Assertion preservation is source-verified.** All 24 existing test method identities remain unchanged. Of the 152 original non-UI assertions, 151 remain verbatim after whitespace normalization; the sole replacement is the authorized, stronger SaveBudget assertion:
+
+```kotlin
+assertEquals("Failed Save must not launch the replacement picker", 1, opens)
+```
+
+Its previous value was `2`, reflecting the obsolete flow that launched the picker before resolving dirty work. The test still verifies healthy stored bytes, retained dirty text, Undo availability, the original source’s red pixels, and independent reopening of the near-2 MB recipe. Numerical limits, stroke endpoints, capacity checks, sibling-tile preservation, decoded PNG checks, and history assertions remain intact.
+
+The histogram test retains its existing method identity, full-bitmap channel/luminance counting assertions, RGB/luminance chart assertions, and **50% → 0% → 50%** clipping expectations. Its test-only dialog receives equal-area interior samples captured from the actual Regular canvas after hiding chrome; this excludes letterboxing and the device-scaled center seam without recalculating the editor recipe. It also asserts that **More** and the production **Histogram** menu entry are absent.
+
+**The finite independent production review of `a990aab0a03de36127d56cd6100f02b872f344c3` is complete.** It found two actionable defects, both already acknowledged by root:
+
+1. **Recovered Regular export drafts become incorrectly clean.** The recovery call at PhotoEditorScreen.kt:713–714 retained `establishBaseline = true`, so an unsaved recovered recipe could close on Back without a dirty-work guard. Root confirmed the baseline repair and corresponding recovery test.
+2. **Rejected combined document/selection actions can still change selection.** During a held drag, Text Duplicate or Shape Add could have its document mutation canceled while its subsequent selection callback selected a nonexistent new object. Root confirmed the `onCommitAndSelect` repair. The newly added Duplicate test checks that the original overlay survives cancellation and late Move/Up, the saved document and rendered pixels match entry, and Undo/Redo remain empty.
+
+The reviewed source includes the repaired shape epoch key, operation-bound picker callbacks, typed save retries, late-result UI gating, lifecycle cancellation, child Photo routing, and revised help/disabled-history presentation. I found no additional actionable defects within the assigned Regular/shared/gesture scope.
+
+Compilation and execution remain for root’s candidate validation. The two confirmed production repairs occur after the reviewed commit, so this receipt does **not** claim that their final implementations or the complete candidate have passed review or tests.
+
+----- T069-00006 | 2026-11-25T08:27:05.324Z | Assistant -----
+I’m checking the confirmed fixes against the new commit, then adding a focused header layout test at 320 dp and 200% font scale. The test will measure actual control bounds, touch targets, command reachability, and disabled history semantics.
+
+
+----- T069-00007 | 2026-11-25T08:32:13.890Z | Assistant -----
+Created **`AndroidWorkspaceHeaderLayoutTest.kt`** at:
+
+`app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidWorkspaceHeaderLayoutTest.kt`
+
+**Blob:** `920f5a0f34bdd878a8f95d1207c684da80b0becb`  
+**Readback:** exact match.  
+**Execution:** not run; no branch references or CI changed.
+
+Its two cases render the production common header for Photo, Pro, Collage, and GIF at **320 dp width and `fontScale = 2f`**. They check:
+
+- Actual measured bounds, containment, nonoverlap, and minimum 48 dp control dimensions.
+- Options remaining at the trailing edge, separate from the title.
+- Disabled Undo/Redo semantics and real taps producing no history callbacks.
+- Exactly one entry per supplied major command, actual popup scrolling and activation, one matching callback, and menu closure.
+
+The command list is an explicit fixture input to the real header. These cases test shared presentation and interaction; native workspace command ownership remains covered by the integration tests.
+
+**Confirmed-fix review:** the repairs in `f61c786e0da534fdc06d5683b7cf82047a6182a6` address the reviewed defects:
+
+- Recovered nondefault Regular edits remain dirty against the original-photo baseline.
+- Text and shape mutations that also change selection now reach one guarded root callback.
+- Native-resolution publication uses verified previous bytes and recovery through `NamedProjectIdentity.publish`; the two new journal tests exercise failed publication rollback and owner-qualified suppression across export retry.
+
+The two-row header in `0cc910ce1ca486f5a3da296855fe3f516a9bc193` resolves the identified structural problem with wrapped Options alignment.
+
+**One exact-commit blocker remains in `0cc910`:** the new `recoveryResolved` condition was inserted into `closeCurrentPhoto()`, where the variable is undefined, while `commitDiscard()` still performs the duplicate journal operation. Root acknowledged this and corrected the intended block in its draft. That correction has **not yet been verified at a supplied commit**, so `0cc910` itself is not approved. No additional issues were found within this bounded confirmed-fix review.
+
+----- T069-00008 | 2026-11-25T08:34:01.124Z | Assistant -----
+I’m checking only the three acknowledged fixes at `805f97a3dc05702ec9c424de3d8e2a68573d0657`, without changing files or running tests.
+
+
+----- T069-00009 | 2026-11-25T08:34:45.936Z | Assistant -----
+**Confirmed-fix source review passes at `805f97a3dc05702ec9c424de3d8e2a68573d0657`.** No remaining findings within the three requested checks.
+
+- **Recovery flag placement is corrected.** `closeCurrentPhoto()` unconditionally calls `resolveNativeDraft(photoOwnerId)`. Only `commitDiscard()` conditions that operation on `!recoveryResolved`. The Regular-to-Pro path adopts the completed batch disposition and calls `commitDiscard(..., recoveryResolved = true)`, avoiding duplicate journal IO.
+- **The final two-row header is intact.** The weighted title keeps Options at the trailing edge of the first row. Workspace/Back and fixed history controls occupy the second row. The source matches the layout targeted by the integrated test.
+- **Unknown resolution state is rejected during live departure.** Batch suppression validates `resolvedIds()` before treating an empty matched-record set as success. Single-owner suppression also validates it before returning an already suppressed record. The conservative restoration fallback therefore cannot silently authorize a live departure when resolution storage is unreadable.
+
+This verdict is **source verification only**. Compilation, layout-test execution, and the full runtime suite remain with the validation already starting. No edits, new tests, references, or CI actions were performed.
+
+----- T069-00010 | 2026-11-25T08:59:08.482Z | Assistant -----
+I’ll separate the selector and held-pointer test failures from the Collage save/reopen failures, then fix the assigned cases without weakening their assertions. I’ll inspect the run’s exact source and failure output before changing persistence code.
+
+
+----- T069-00011 | 2026-11-25T09:04:00.174Z | Assistant -----
+The Collage relink timeout comes from a new confirmation step that the test skipped. The atomic-save failure is a product issue: API 29 and API 35 use different staging behavior, and rollback tried to rewrite an already intact old file through the same blocked path. I’ve prepared a shared persistence fix and retained the old-byte, reopen, identity, and obstacle-preservation checks.
+
+
+----- T069-00012 | 2026-11-25T09:06:31.697Z | Assistant -----
+The assigned failures are diagnosed and repaired in **six blobs**, with exact readback verified. The evidence came from the API 29 and API 35 artifacts for [run 45577786262](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45577786262), both built from `c819db57bc7fb33d0c46d83019cb5d9e7c428caa`.
+
+| Repository file | Replacement blob SHA |
+|---|---|
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularObjectGestureContractTest.kt` | `82240610237c48bc3252903803f572bae3ca3c2b` |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidBackNavigationTest.kt` | `0cbc3649c92d490c45017769e4350c9b6e6f69e1` |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularDepartureContractTest.kt` | `62359efa2c9a8c5102ca632bd0c57fb998232524` |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularToolsTest.kt` | `b385306fcb8fa6451c4fe4f0d712d2e3628c7758` |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/CollageReopenUiTest.kt` | `23bcc6cc8117540703c462feb1f0bcdad7313f65` |
+| `app/src/main/java/com/greenezone/gzphotoeditor/editor/NamedProjectIdentity.kt` | `9fb8cd19f5a9327b2dc2bcbbb0d638cbcc04d0f0` |
+
+Seven of the eight assigned failures on each API were harness defects:
+
+- **Crop:** the test measured `crop-frame` before the asynchronous crop preview published it. It now waits for that actual overlay before measuring and injecting the same gesture.
+- **Held text → font/Duplicate:** Android `performClick()` injected another pointer-0 DOWN during the held drag. These two actions now invoke the real `SemanticsActions.OnClick`, preserving the held pointer and subsequent late Move/Up.
+- **Two Cancel selectors and the Delete selector:** the queries matched both modal buttons and underlying editor controls. They now explicitly select buttons within a dialog.
+- **Collage relink:** the test skipped the new **Confirm original source → Use this source** step. It now verifies that the document remains unchanged before confirmation, confirms the source, and retains the original edit/sibling assertions.
+
+The atomic Collage failure was a **production persistence regression**. `NamedProjectIdentity` used platform `android.util.AtomicFile`, producing different staging behavior across APIs: API 29 ignored the `.new` obstacle, while API 35 rejected the write but then attempted to restore an already intact old payload through that same blocked path. The latter left a pending marker that made the healthy project unavailable.
+
+The approved helper repair uses `androidx.core.util.AtomicFile` consistently and verifies whether the base already contains the previous payload before attempting a rollback copy. A changed payload still requires the verified previous copy; an unchanged healthy payload can finish rollback by clearing the transaction marker. No Collage format change was needed.
+
+**Assertion preservation:** all original test method identities and all **151 existing non-UI assertions** across the five assigned test files remain. Nine assertions were added, including stable saved identity, readable previous content, cleared pending-publication state, and preservation of the staging obstacle.
+
+These repairs are **not yet execution-verified**. No local source files, builds, branch references, or CI runs were created or changed.
+
+----- T069-00013 | 2026-11-25T09:07:13.759Z | Assistant -----
+I’ll check that specific staging-path edge case and add a regression for an empty `.new` directory, while preserving the existing healthy-project recovery checks.
+
+
+----- T069-00014 | 2026-11-25T09:11:38.574Z | Assistant -----
+I’m finishing the bounded persistence correction: an obstructed staging path must survive both save attempts and reads, while the existing healthy project stays readable. I’m checking the exact changes and the added regression before handing the blobs back for integration.
+
+
+----- T069-00015 | 2026-11-25T09:13:01.203Z | Assistant -----
+Completed the bounded staging-obstruction repair. These unreferenced blobs are ready for integration; each was fetched back from GitHub and matched the authored source exactly.
+
+| Repository path | Replacement blob SHA |
+|---|---|
+| `app/src/main/java/com/greenezone/gzphotoeditor/editor/NamedProjectIdentity.kt` | `e9990fa160cd912ededf169c35ee20b78be2b41e` |
+| `app/src/main/java/com/greenezone/gzphotoeditor/editor/CollageStore.kt` | `02f41f9df449054dfb06fd970b6282a3c1aeeacc` |
+| `app/src/androidTest/java/com/greenezone/gzphotoeditor/CollageReopenUiTest.kt` | `1b611229c4fa11db85e87eecefd409fca964aa3f` |
+
+The helper supersedes `9fb8cd19f5a9327b2dc2bcbbb0d638cbcc04d0f0`, and the test supersedes `23bcc6cc8117540703c462feb1f0bcdad7313f65`. The other four previously returned test-repair blobs remain unchanged.
+
+The correction addresses the actual read-before-publish route:
+
+- **Publication preflight**, at `NamedProjectIdentity.kt:330`, rejects non-file occupants at the base, `.bak`, or `.new` path before publication recovery, hashing, or copying.
+- **Nondestructive reads**, at `NamedProjectIdentity.kt:144`, read the healthy base directly when `.new` is a non-file and no backup exists. This preserves the staging directory while retaining project readability. Non-file base/backup paths and the ambiguous backup-plus-obstruction case remain unavailable without mutation.
+- **Legacy Collage loading**, at `CollageStore.kt:193`, now uses the same bounded shared reader and existing decoder. Payload format and identity behavior are unchanged.
+
+The new test at `CollageReopenUiTest.kt:201` verifies that an **empty `.new` directory** survives both legacy and named save attempts, both attempts reject the replacement, and both load APIs still return the original project. It checks unchanged payload bytes, unchanged named identity, an intact empty directory, and no pending publication marker.
+
+All four prior test methods and all 25 prior assertions in that file are retained. The existing nonempty staging-obstacle regression is unchanged. This is source review and blob-readback evidence only; no build, test execution, local source files, ref changes, or CI dispatch occurred.
+
+----- T069-00016 | 2026-11-25T10:22:27.150Z | Assistant -----
+I’m checking the API 29 job’s emulator configuration and runtime logs to explain the 16 MiB app limit. The investigation is limited to CI configuration; the app behavior and test requirements stay intact.
+
+
+----- T069-00017 | 2026-11-25T10:23:43.858Z | Assistant -----
+The job did not launch with the heap flags we expected. Its runner wrote `hw.heapSize=256M`, but the emulator reported a different boot heap value, and the app still ran with a 16 MiB limit. I’m checking the platform’s actual property handling so the repair can verify the guest’s effective settings before running the full suite.
+
+
+----- T069-00018 | 2026-11-25T10:25:40.960Z | Assistant -----
+The platform source confirms two separate settings: maximum heap and normal app growth limit. I’m preparing a CI-only change that sets both to the intended 256 MiB, restarts the framework so the zygote reads them, and fails before tests if the new properties or restart cannot be verified. The full test command remains unchanged.
+
+
+----- T069-00019 | 2026-11-25T10:27:31.158Z | Assistant -----
+The intended 256 MiB limit was **not enforced by candidate 3’s CI configuration**. The exact workflow and completed job used `ram-size: 2048M` and `heap-size: 256M`; they did not pass `-memory 2048` or a `-prop dalvik.vm.heapsize=256m` option. The job appended `hw.heapSize=256M`, whereas the emulator’s documented hardware property is `vm.heapSize`, an integer number of megabytes. [Candidate workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/32341cac97c0fe3b4595ff4dd909aeac2ffd9490/.github/workflows/android-ci.yml), [runner implementation, lines 40–44](https://github.com/reactivecircus/android-emulator-runner/blob/v2/src/emulator-manager.ts#L40), [AOSP hardware property definition](https://github.com/aosp-mirror/platform_external_qemu/blob/master/android/avd/hardware-properties.ini#L260).
+
+The precise evidence from [API 29 job 139118314691](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45589117594/job/139118314691) is:
+
+| Job-log lines | Observation |
+|---|---|
+| 1311–1314 | Runner inputs specify `2048M` RAM and `256M` heap, with no explicit memory/property launch flags. |
+| 1384 | Runner writes `hw.ramSize=2048M` and `hw.heapSize=256M` to `config.ini`. |
+| 1388–1389 | Emulator 37.3.10.0 launches with the headless/GPU flags only. |
+| 1539 | Emulator advertises `qemu.dalvik.vm.heapsize=512m` in its boot properties. |
+| 2263 and 2270 | The application’s failed allocations report an actual growth limit of `16777216` bytes. |
+
+The boot-side `qemu.*` value does not establish what the application’s zygote consumed. Android 10 reads `dalvik.vm.heapsize` and `dalvik.vm.heapgrowthlimit` separately at VM startup, and explicitly falls back to `16m` when the maximum-heap property is absent. That matches the observed limit, but the old receipts contain no guest `getprop` values, so they cannot distinguish an absent maximum-heap property from a separately restricted growth limit. [Android 10 VM startup, lines 766–775](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-10.0.0_r47/core/jni/AndroidRuntime.cpp#L766).
+
+Two proposed, unreferenced blobs are ready for your review:
+
+| Path | Blob SHA |
+|---|---|
+| `.github/workflows/android-ci.yml` | `ca64cbc2b7eb29c960a94b378050b762da34d56a` |
+| `.github/scripts/android-test-with-receipts.sh` | `2aff326ee0ea53c6a45553b40bfc74551d153001` |
+
+Both were fetched back and matched the authored strings exactly.
+
+The workflow change is confined to API 29. It sets the real AVD key through the runner’s supported prelaunch hook, supplies `-memory 2048`, and opts that job into the guest setup with `GZ_CI_HEAP_MIB: '256'`. The explicit memory flag overrides the AVD’s RAM setting. [Runner hook declaration](https://github.com/reactivecircus/android-emulator-runner/blob/v2/action.yml#L74), [Android emulator memory option](https://developer.android.com/studio/run/emulator-commandline#common).
+
+The script then:
+
+1. Requires an emulator running API 29 and the exact intended budget.
+2. Logs the original maximum-heap and growth-limit properties.
+3. Obtains emulator root, stops the framework, and waits for the zygote to stop.
+4. Sets **both** `dalvik.vm.heapsize=256m` and `dalvik.vm.heapgrowthlimit=256m`.
+5. Restarts the framework and verifies boot completion, a changed `zygote64` PID, and both exact guest property values.
+6. Runs the original full `connectedDebugAndroidTest` command.
+
+Every ADB command has a 15-second timeout; the stop wait is bounded to 30 seconds and the framework boot wait to 120 seconds. A failed setup stops the job before instrumentation. The existing Gradle command and failure-receipt block are preserved exactly. API 35’s workflow configuration is unchanged.
+
+This deliberately avoids relying on direct `-prop dalvik.*` flags: Android’s command-line documentation restricts that mechanism to properties labeled `qemu_prop`. [Android emulator property option](https://developer.android.com/studio/run/emulator-commandline#advanced).
+
+No application flags, memory behavior, test assertions, or test selection were weakened. The proposal has source and blob-readback verification; it has **not** been executed. Its new receipt proves guest configuration plus a fresh zygote, while the unchanged full suite remains the runtime validation gate.
+
+----- T069-00020 | 2026-11-25T10:33:28.677Z | Assistant -----
+I’m checking the proposed PID selector against Android 10’s init and process-list behavior. The correction should identify the service process without rejecting its child processes, while retaining the property and restart checks.
+
+
+----- T069-00021 | 2026-11-25T10:34:38.794Z | Assistant -----
+**Approved as a bounded preflight correction.** Select the init-owned `zygote64` process using `PPID == 1`, apply the same helper before and after the restart, and retain the exact numeric/changed-PID checks plus `init.svc.zygote == running`.
+
+```bash
+zygote_pid() {
+  adb_ci shell ps -A -o PID,PPID,NAME |
+    tr -d '\r' |
+    awk '$2 == 1 && $3 == "zygote64" {print $1}'
+}
+```
+
+Do not truncate this output with `head`: the existing full-string numeric validation should continue rejecting zero or multiple matching parent processes.
+
+The primary-source basis supports this selector:
+
+- Android 10 defines the primary `zygote` service as `/system/bin/app_process64 ... --zygote`, and init directly forks service processes. [Service declaration](https://github.com/aosp-mirror/platform_system_core/blob/android-10.0.0_r47/rootdir/init.zygote64_32.rc#L1), [init fork](https://github.com/aosp-mirror/platform_system_core/blob/android-10.0.0_r47/init/service.cpp#L958).
+- The 64-bit launcher assigns the process name `zygote64`. [Name definition](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-10.0.0_r47/cmds/app_process/app_main.cpp#L167), [zygote name selection](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-10.0.0_r47/cmds/app_process/app_main.cpp#L264).
+- Toybox supports `-A`, explicitly ordered output fields, `PPID`, and `NAME`; its `NAME` field comes from the process’s `argv[0]`. [Selection and output options](https://github.com/landley/toybox/blob/0.8.0/toys/posix/ps.c#L64), [field definitions](https://github.com/landley/toybox/blob/0.8.0/toys/posix/ps.c#L319).
+
+I independently verified [candidate 4’s API 29 job](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45595436544/job/139140147036):
+
+- Before setup: `dalvik.vm.heapsize=512m`; growth limit empty.
+- After restart: both properties equal `256m`.
+- `pidof zygote64` returned `3180 4097`, which caused the preflight failure.
+
+The extra PID’s exact role is **not established** by that receipt. Avoid recording it as a confirmed USAP process: Android 10 normally renames a settled pool child to `usap64`. A transitional child retaining the inherited name is plausible, but the job did not capture its parent relationship. [USAP naming](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-10.0.0_r47/core/java/com/android/internal/os/Zygote.java#L505).
+
+Candidate 4 therefore proves the property change, but provides **zero API 29 instrumentation-test results**. The proposed selector fixes the overstrict process-name check without weakening the property, restart, or full-suite gates. No files or refs were changed during this review.
+
+=== T070 | Worker of T062 ===
+
+----- T070-00001 | 2026-11-25T20:11:57.556Z | Assistant -----
+Live `main` is still **`3cd1ed578d73610548465c29a27bae8e2cef1480`**. I checked the current roadmap, all **77 capability rows**, release gate and focused handset script. The qualified app remains **PR #37 / `46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30`**; PR #38 changes documentation only.
+
+The review prompt should explicitly request three separate conclusions:
+
+1. **Is PR #37 sound enough for the focused 0.12.11 phone run?**
+2. **What defects, evidence gaps and unmet B2 targets remain?**
+3. **What remains across the entire roadmap before professional release?**
+
+Do not let the reviewer conflate those conclusions. A B1 handset candidate can be qualified while R1–R11 and F03 remain open. Conversely, 258 green tests cannot establish whole-app completion or owner acceptance.
+
+The full remaining scope, in the current order, is:
+
+| Package | Remaining scope the prompt must preserve |
+|---|---|
+| **B2 / F03** | The actual pre-picker 120–300-second phone case; unchanged-fidelity performance work; prospective completion/response targets; matched cold/warm evidence; actual phone confirmation. Missing media/device information holds that specific closure only. |
+| **R1** | R1.1 metadata-only project listing and selected-only loading with bounded migration of twelve near-budget saves; R1.2 acknowledged durable drafts and bounded history; then schema/render-version migration, actual new-process recovery, source grants/relink, provider write uncertainty, immutable repeated Regular↔Pro native-parent exchange, portable embedded/link-only bundles, complete Back/gesture/command ownership. |
+| **R2** | Pro’s stable layer tree, groups, clipping, locks, multiselect, transforms and alpha/blend semantics; bounded reference/tile compositor and measured capacity tiers; valid zero-layer canvas save/reopen/export. B1’s protected but unsaveable empty setup does not close R2. |
+| **R3** | Compound selections/channels/masks; precise transforms, paths/guides/snapping; deterministic brush/eraser dynamics; editable clone/heal/patch/inpaint and donor policies; ordered effects/styles; declared layered interchange and actions with loss reporting. Preserve legacy Text; no new Pro Text authoring. |
+| **R4** | Conventional, offline, non-AI subject extraction/background replacement, editable/refined alpha, bounded object removal, reversible mesh/liquify and reshaping/retexturing. Include hard edges, holes, hair/fur/glass, outside-region preservation, rights and resource evidence. |
+| **R5** | Complete Regular tone/color/Looks numerical workflows, float/16-bit managed processing, DNG development and later qualified vendor RAW, ICC/wide-gamut/HDR variants, optics/detail, HDR brackets/panorama/focus stacking. No Regular Masks authoring or restored Histogram menu. |
+| **R6** | Transactional catalog/metadata/collections/search, byte-confirmed duplicate handling, virtual copies/sidecars/sync, durable batch, full typography and decoration, and **at least 500 finished usable original/licensed stickers** plus browser/custom-sticker workflow. The 648-concept catalog does not satisfy the artwork requirement. |
+| **R7** | Complete GIF media/lifecycle/performance matrix, actual edited playback, frame/segment assembly, timed overlays, ping-pong, palette/dither and encoded preview, new photo-sequence creation, reversible explicit legacy-v4 aspect upgrades; all seven Collage layouts and 1–20 independent tiles, complete Regular child features, same-source independence, relink/replacement, history, recovery and output. |
+| **R8** | Physical device/OEM/codec/memory tiers, real accessibility/TalkBack/keyboard and usability, long-session/thermal/storage/provider qualification, four separate finite acceptance dossiers and explicit owner locks. |
+| **R9** | After all four locks: separate professional Video project/timebase/proxies/player/export; precision multitrack editing; user audio/voice and professional mixing; compositing/keyframes/transitions/slideshows; color/HDR; moving privacy effects; mastering/interchange/archives; measured resolution/codec/device tiers. GIF remains silent. |
+| **R10** | Complete all-five-workspace editing qualification and owner acceptance, then full English/Spanish localization, contextual help, welcome/language/legal/acceptance flow and corresponding offline/fresh-install/upgrade/decline/accessibility tests. |
+| **R11** | After the functioning app **and Greenezone website**: actual account/identity/testing requirements, current Play policies, SBOM/shipped notices and rights, production key custody/signing/AAB/installed splits/same-ID upgrades, truthful listing/testing, explicit publication approval and maintenance. No account setup or website edits now. |
+
+Sources: [single roadmap](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/GZ_ENGINEERING_ROADMAP.md), [77-family inventory](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/CAPABILITY_MATRIX.md), [release gate](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/RELEASE_GATE.md).
+
+For the **immediate 0.12.11 handset run**, preserve the existing six focused cases:
+
+1. Common top-right Options and Undo/Redo across Regular, Pro, Collage and both relevant GIF routes; larger text if used.
+2. One-tap Collage tile/margin chrome and child edit → departure/Apply → canceled parent decision, retaining both states.
+3. Actual dirty Back/workspace switches: Cancel retains work, Save completes before leaving, Discard affects only its named branch; standalone photo Save remains distinct from parent Apply.
+4. Named Save/update/Save as, independent reopen and canceled collision.
+5. The owner’s approximately 2–3-second trim with other options at defaults: separately record **tap-to-picker** and **after-destination** waits, then inspect real output motion/orientation/duration.
+6. Cancellation during another preparation: acknowledgement, actual completed stop and retained native edits.
+
+The review can add a short targeted test only for a concrete finding or regression risk. It should not tell Lance to repeat the whole historical script, manually create dense budget fixtures, or identify a phone model he has already said he does not know. [Focused script](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/B1_WORKSPACE_VERIFICATION.md#focused-handset-confirmation-after-a-qualified-artifact-is-delivered).
+
+The strongest prompt safeguards are:
+
+- **Read-only review:** inspect source, diffs, tests and existing receipts; no edits, builds, commits, merges, workers performing implementation, publication or local source clone.
+- Verify the **actual PR #37 implementation**, not merely its description or tests; give severity, pinned file/line, minimal reproducible trigger, user consequence and a bounded proposed correction for each finding.
+- Audit assertion migrations and the retained 193 identities; green counts alone cannot prove old behavior was preserved.
+- Inspect the exact-row/YUV cache correctness, matrix/range identities, collisions, reader ownership, reverse storage and unchanged fidelity/schedule—not just faster sample times.
+- Keep all numerical misses explicit: 10-second/50% picker targets remain unmet on both APIs; the source-reader target remains unmet on API29; retain the earlier 257 ms response miss and distinguish current samples from a matched study.
+- Do not use a larger/fixed CI heap to claim the historical 16 MiB condition or supported-device low-memory behavior is now solved.
+- Distinguish Activity recreation from **confirmed new-process loss**, emulator fixture evidence from handset evidence, and the separate v23 package from a **same-ID upgrade**.
+- Require a **77-row reconciliation in the review output**: current bounded evidence, remaining behavior, decisive test, package/dependency and owner gate. Do not reduce “full roadmap” to the next two storage items.
+- Keep R1.1 next while B2/F03 remain open; do not revive onboarding holds, replay the 25/50-question exchange, restart B1 wholesale or create a competing master roadmap.
+- If GitHub artifacts or a particular source cannot be accessed, the reviewer must name the missing evidence and mark its conclusion unverified rather than inventing inspection or requesting an indiscriminate full reupload.
+
+No repository, local source, CI or documentation mutations were made during this supporting review.
+
+=== T071 | Worker of T062 ===
+
+----- T071-00001 | 2026-11-25T20:20:32.318Z | Assistant -----
+No publication-blocking issues found. The complete file contains the full R0–R11 roadmap scope, mandatory reconciliation of all 77 capability families, the six focused phone checks, separate proposed engineering tests, exact review identities, and explicit evidence limitations. I found no secrets or private local source paths.
+
+Your planned change from “Current documentation/main commit” to “Pinned documentation baseline before this review-brief publication” resolves the only wording that would become stale when this document is merged. The brief remains a read-only review request and does not claim new qualification. No files or repository state were changed.
+
+=== T072 | Worker of T062 ===
+
+----- T072-00001 | 2026-11-25T20:32:33.427Z | Assistant -----
+I audited the nine active documents at `ac4e1ee2652db139d8862d91a660abe82450bc57`. **The app identity and PR37 qualification are still correct. The stale material is chiefly execution routing, a genuinely outdated “current” PR31 product summary, and several B1 planning sentences still written as pending work.** No files or repository state were changed.
+
+Use one common current-state paragraph across the active entry points:
+
+> November 25, 2026: Lance requested custody transfer to a new GPT‑6.2 Sol Ultra chat while GPT‑6 Pro performs its independent review. The successor must complete the repository handoff reads, acknowledge verified custody, and remain idle pending the review relayed by Lance. This is the current handoff/review gate; the older Audit 2 onboarding and Stage 3 activation gates were already consumed. The app remains PR37 merge `46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30`, 0.12.11 Test/code23, with bounded candidate/merge 258/258 per API29/API35 evidence. PR38 and PR39 are documentation only. R1.1 remains the next planned independent engineering package after the review is reconciled with Lance’s directions; B2/F03 and handset/release gates remain open. Follow the new successor handoff and the existing single ledger/roadmap.
+
+Link that paragraph to the new handoff and existing `docs/coordination/GPT_6_PRO_REVIEW_BRIEF_2026-11-25.md`. Do not invent a replacement master roadmap.
+
+| File | Precise stale routing/content to repair |
+|---|---|
+| **AGENTS.md** | Line3 currently says “Latest owner instruction — B1 qualified; R1.1 next.” Give the new handoff/review gate precedence. Line7’s immediate “Continue R1.1/R1.2…” must become the planned sequence after the current review gate. Line13 permits the local `For Codex` area as supplemental handoff material; tighten this to **all new work/handoffs/review documents in GitHub**, retaining existing originals and APK deliveries as evidence—not a new source workspace. Line15’s PR26 hold-lift remains historical, not a cancellation of the new gate. Lines19/25/26 describe standing engineering authorization and should explicitly remain subject to current owner routing. |
+| **README.md** | Add successor handoff/review status and PR39 brief near the beginning. Line9’s “Next ordered package” is correct as a plan, but must not dispatch work during onboarding/review hold. Preserve PR37 current APK/download details at lines91–93. Old version sections already have a historical umbrella at line13; do not rewrite their historical UI routes as if PR37 existed then. |
+| **docs/CONTINUITY.md** | Replace the line3 current heading with the new custody state, keeping November24 owner phone evidence dated. Lines13/15 should name R1.1 as the next engineering package after review reconciliation. Lines23/29/39 contain prior activation/hold statements; keep their history explicit so “hold is lifted” cannot override the new review gate. Line45’s supplemental “active task package” wording and line65’s “repository and supplemental intake” should yield to repository-only new work. Clarify line53 as **production ID** `com.greenezone.gzphotoeditor`; current separate phone-test package is `.phonetest.v23`. |
+| **docs/WORK_LEDGER.md** | Add the new **current task: successor handoff / pending GPT‑6 Pro review** before completed A1. Line5 says routine engineering proceeds; qualify as historical consumed activation plus current gate. **Line41 is stale:** it says PR31/193-case evidence remains until a changed candidate is qualified; change to historical activation baseline, now superseded by PR37. **Line43** says no active workers but uses present-tense owns/performs; make all names historical completed assignments, not inherited worker ownership. Line45’s “execute the R1.1 baseline” and lines178–180’s immediate next action must follow the new gate. **Line55** says “current 193-case” and future qualification; label original B1 exit planning, with all193 inherited and final258 qualification already complete. Line101’s “final owner-relayed resume prompt activates this work” should say that Stage3 activation was consumed. Preserve the detailed R1.1 readiness at lines121–131. Line188’s standing authorization needs the current-gate qualifier. |
+| **docs/GZ_ENGINEERING_ROADMAP.md** | Add the new custody/review paragraph above completed alignment. Lines9/15/27 currently imply direct continuation; retain R1.1 order but make its execution follow the current handoff/review gate. Line15’s “successor onboarding hold is lifted” refers to the old hold and must be dated explicitly. The standing independent-work rules at lines189/248 remain valid after the new review gate and must not accidentally bypass it. All R0–R11 children should remain unchanged. |
+| **docs/CAPABILITY_MATRIX.md** | Add current handoff/review status and links; identify PR38/39 as documentation-only developments since the PR37 evidence update. Keep **all77 IDs, statuses and required exits unchanged**. This migration does not promote any family to completion or alter owner acceptance. |
+| **docs/RELEASE_GATE.md** | Add a separate current successor/review gate, with no fabricated checked review/acceptance result. Line48’s next engineering item should follow review reconciliation. Preserve the entire PR37 evidence, B2 misses, pending owner checks and release prerequisites. **Do not “fix” the old Histogram/File/More test instructions at lines90/107:** lines84–86 already clearly define them as the historical control catalog superseded by F04–F06. |
+| **docs/PRODUCT_SPEC.md** | This contains the clearest independently stale summary. **Line86 labels PR31/0.12.10/193 as “Current engineering result.” Replace that with PR37/0.12.11/258 and current receipt**, retaining PR31 correction details explicitly as historical. Line7 says requirements are “not claims the current APK already implements them”; say these were the November24 requested targets, with bounded PR37 implementation recorded separately and owner/product completion still open. Line19 still says Codex activates only after the owner relays Stage3; mark that activation consumed and link current successor routing. Line81’s “proposed 250ms” should say retained engineering target and refer to actual observations in the B1 receipt, including the257ms miss, without turning it into a universal guarantee. Preserve every interaction/product contract. |
+| **docs/B1_WORKSPACE_VERIFICATION.md** | Add only a short status/custody link and PR38/39 documentation note. The existing app, run, APK, signature and measurement identities are accurate. Line57’s independent R1.1 direction can explicitly defer to the current ledger/review gate. The old intermediate “execution still required” entries are part of the chronological failure record and should remain historical; final candidate/merge outcomes already resolve them at the top. Do not overwrite failure history or measurement values. |
+
+The successor’s handoff should explicitly retain these boundaries:
+
+- The deleted local review file is no longer the handoff source. PR39’s full repository brief is the source.
+- New GitHub work uses branches/PRs/exact-SHA merges and readback. No source clone, checkout or mirror on SSD/OneDrive.
+- One active roadmap, one ledger, one owner per changed file; previous agent names are historical assignments.
+- Earlier authorized passes are reused. A new failure, changed dependency, evidence gap or owner report must justify reopening them.
+- All193 inherited test identities remain within the final258. Test counts are not full-workspace acceptance.
+- B2’s10-second and50% picker targets remain unmet on both APIs; source-reader50% remains unmet on API29; matched cold/warm and actual handset evidence remain open.
+- The2–5-minute phone wait was **before the picker**, on roughly2–3seconds with defaults otherwise. Device/source details remain unknown; do not repeatedly ask for unknown information.
+- The six focused0.12.11 phone checks remain the immediate handset script. R1.1 engineering budget/fault fixtures are separate from Lance’s phone work.
+- Activity recreation, genuine new-process loss, physical-phone evidence and same-ID upgrades remain distinct.
+- All77 families and R1–R11 scope stay intact; empty Pro save remainsR2;648 sticker concepts are not500 finished assets.
+- Four explicit workspace locks gate Video; all five editing workspaces gate final bilingual/customer onboarding; the working app plus completed Greenezone website precede Play Console setup.
+- The new review hold is current and distinct from consumed old holds. Once Lance supplies the review and direction, reconcile it into the canonical ledger before engineering; do not repeat the25/50 exchange or require another unnecessary permission cycle.
+
+----- T072-00002 | 2026-11-25T20:42:15.981Z | Assistant -----
+**PASS — no blocking documentation finding** in candidate `3a0d716691293a97235227a899de9205114d2403`.
+
+I read the new successor handoff in full and reviewed changes to the nine active documents. The current read-only onboarding/review gate consistently takes precedence over historical activation language. The repository-only workflow, retained engineering authority after review reconciliation, historical worker assignments, and finite next action are clear.
+
+The changes preserve:
+
+- Exact PR37 app/candidate/CI/APK identities; documentation revisions do not become replacement binaries.
+- All **77 capability rows**, unchanged apart from the current-custody banner, and the complete R0–R11 roadmap scope.
+- B2’s unmet targets, F03’s unknown phone details, focused handset confirmation and the process-loss/upgrade evidence boundaries.
+- Four workspace locks before Video, all-five acceptance before final bilingual onboarding, and working app plus website before Console setup.
+- Historical failure records and earlier evidence without fabricated new acceptance.
+- A specific stopping condition: complete onboarding, acknowledge custody, then idle for Lance’s review and directions.
+
+No repository or local changes were made during this review.
+
+=== T073 | Worker of T062 ===
+
+----- T073-00001 | 2026-11-25T20:32:46.142Z | Assistant -----
+The legacy routing audit found **six coordination documents with stale activation/delivery wording**, several old phone scripts that can still look actionable, and historical package entrypoints that need clear current routing. No files were changed.
+
+The highest-priority updates are:
+
+| File | Stale directive or ambiguity | Recommended correction |
+|---|---|---|
+| `docs/NEW_CHAT_HANDOFF_2026-11-24.md` | Lines 3–5 require the new chat to deliver **0.12.10/v22 first**, say the owner has not tested it, and block R1.1 until that delivery. The final paragraph repeats this immediate task. | Add a prominent **superseded delivery checkpoint** banner before the original heading. Route to the new 6.2 Sol Ultra handoff. State the owner’s v22 report was subsequently received and PR37/v23 is the current qualified app. Preserve the original artifact table and historical script. |
+| `docs/coordination/ENGINEERING_RESUME_2026-11-24.md` | First status says “ready for owner to relay”; Section 1 says activation is still pending; Section 2 selects B1 as first work; final paragraph repeats “once the owner relays.” | Add a **consumed Stage 3 activation** banner. Activation/read happened November 25; B1 subsequently qualified in PR37. This document remains the settled design/execution contract, but its old trigger and first-batch instruction are historical. Current successor onboards and waits for Lance’s Pro review; R1.1 remains next planned engineering afterward unless a concrete review defect takes precedence. |
+| `docs/coordination/CODEX_RESPONSE_TO_25_2026-11-24.md` | Top status says “awaiting ChatGPT answers” and “engineering remains paused.” Its embedded full old roadmaps include many obsolete current-state claims. | Add a **completed Stage 2 historical record** banner. Preserve the entire 25 answers, complete frozen appendices, original hashes and pinned references. Explicitly say embedded “current/next/paused” language belongs to its original date. |
+| `docs/coordination/CODEX_QUESTIONS_50_2026-11-24.md` | Says engineering paused and directs ChatGPT to answer all CQ01–CQ50/create resume. | Add **all 50 answered; exchange closed** banner linking the actual answers and new handoff. Do not rewrite questions or replay the exchange. |
+| `docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md` | Top status and closing reconciliation describe activation as pending; B1 is still prospective. | Add **settled Stage 3 decisions, activation consumed** banner. Keep all answers and original evidence claims untouched; link current B1 receipt/ledger/new successor gate. |
+| `docs/CODEX_ALIGNMENT_HANDOFF_2026-11-24.md` | Already says Stage 1 historical/exchange complete, but its banner still describes the final prompt/reads as activating engineering prospectively. | Replace/strengthen that banner with completed activation, PR37 qualification, and the new current handoff route. Original 25-question sequence remains historical. |
+
+A suitable common banner, adjusted for each record’s role, is:
+
+> **Historical checkpoint; current routing updated November 25, 2026.** The delivery/alignment/activation described below has been consumed. The complete Stage 3 exchange was read and activated, and PR #37 subsequently qualified 0.12.11 Test/code23 at application commit `46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30`. Follow the new successor handoff, current ledger and current product contracts. The successor’s immediate task is read-only onboarding followed by a hold for Lance’s supplied GPT‑6 Pro review. Do not repeat the old delivery task, question exchange, activation or completed audits. Original text and evidence below retain their original date and scope.
+
+The remaining dated standalone documents should receive a short historical/current-route notice unless their existing notice already makes their role unambiguous:
+
+- `docs/AUDIT_2_REPAIR_VERIFICATION.md` — PR26/v20/174-case evidence; retain it, route current testing to B1/v23.
+- `docs/ERASER_REPAIR_VERIFICATION.md` — heading says **Current outcome** and v22 is qualified for phone testing. Mark as retained PR31 checkpoint; owner later supplied scoped passes/exceptions and PR37 supersedes the download.
+- `docs/AAA_RELEASE_AUDIT_013.md` — a dated v0.12 source audit, correctly says full release unqualified; preserve verdict/evidence and link current release gate.
+- `docs/PHONE_QA_014.md` — historical v14 correction evidence.
+- `docs/PHONE_TEST_WAVE2.md`, `PHONE_TEST_WAVE3.md`, `PHONE_TEST_WAVE4.md` — already superseded, but their chains lead to other old scripts. Route directly to the current focused B1 script instead of leaving readers to follow the old chain.
+- `docs/PHONE_TEST_WAVE5.md` — particularly important: still tells the owner to uninstall an older debug app on signature conflict, which would remove projects. Add an explicit historical-only/no-retest/no-uninstall instruction before the original text.
+- `docs/PHONE_TEST_WAVE6.md`, `PHONE_TEST_WAVE7.md`, `PHONE_TEST_WAVE8.md`, `PHONE_TEST_WAVE9.md` — old direct test commands and obsolete controls/Pro Text/transfer expectations; make historical status explicit and route to the six current tests.
+- `docs/PRODUCTION_REBUILD_010.md`, `docs/PRO_GIF_REBUILD_011.md` — historical feature-branch/candidate claims, not live work.
+- `docs/PROFESSIONAL_ENGINEERING_ROADMAP.md` — already explicitly superseded and routes to the single roadmap; optional new handoff link only.
+- `docs/UNIFIED_PRODUCT_SCOPE_09.md` — already says historical, but calls current specification “Revision 4”; remove that obsolete label in the routing sentence.
+- `docs/W0_NAVIGATION_001.md` — already distinguishes historical automatic seeding and current ownership; optional current handoff link only.
+
+Historical package entrypoints require special care:
+
+| Package | Routing changes | Integrity treatment |
+|---|---|---|
+| `docs/gz-editor-pro-audit-2-20261123/` | `00_REPOSITORY_START_HERE.md` ends “Start engineering…”; `CODEX_EXECUTION_PROMPT.md` says implement old findings; `README.md`, `START_CODEX.txt`, `FIX_ORDER.md` contain old immediate actions. | The original `SHA256SUMS.txt` covers README, FIX_ORDER, START_CODEX, chapters, evidence and proof files. **Preserve that manifest and its original evidence meaning.** Safest change is current-routing banners in the repo-added `00_REPOSITORY_START_HERE.md` and `CODEX_EXECUTION_PROMPT.md`, plus an explicit historical-package classification in the new global handoff/doc registry. Original package files can remain immutable historical records. |
+| `docs/gz-editor-pro-field-guide/` | `00_START_HERE.md` still says continue engineering and finish visible histogram journeys; README grants engineering authority and directs to old checkpoint. | `SHA256SUMS.txt` is the **original ZIP manifest** and must remain untouched. `REPO_FILE_SHA256SUMS.txt` is the **current committed-file manifest**, including README and 00_START_HERE. If those files get banners, recompute their entries in this current manifest from the resulting bytes. Keep the original guide chapters, fixtures and source ZIP identities. |
+| `docs/review-handoff-2026-11-23/` | README and `GPT_PRO_REVIEW_PROMPT.md` select PR23/v19, and `ENGINEERING_EVIDENCE.md` calls that the final app on main. | Add dated/superseded routing to those three entry/evidence wrappers. Preserve the three actual transcript files byte-for-byte; README publishes their byte lengths and hashes. Current Pro review is the PR39 brief in `docs/coordination/GPT_6_PRO_REVIEW_BRIEF_2026-11-25.md`. |
+
+Keep these **historical evidence files untouched**, while identifying them in the new document registry:
+
+- All old transcript content files.
+- `docs/qualification/PR31_0.12.10.json`.
+- Original audit/field-guide checksum manifests.
+- Audit evidence JSON/TXT, proof sources and synthetic assets.
+- Full historical roadmap snapshots embedded in the Stage 2 response.
+- Historical technical chapters and fixture descriptions where a package-level route clearly establishes their cutoff.
+
+This approach updates every active entry route and explains every retained historical document without rewriting old evidence as if it were authored against PR37. It also avoids breaking original hash claims or accidentally resurrecting a stale engineering/phone-test command.
+
+----- T073-00002 | 2026-11-25T20:42:52.449Z | Assistant -----
+**PR #40 candidate `3a0d716691293a97235227a899de9205114d2403` passes the requested historical-document and routing verification. No critical omissions found.**
+
+- All **30 historical wrapper files** retain their complete original bodies verbatim beneath the new banners.
+- Every one of those banners links to `docs/NEW_CHAT_HANDOFF_2026-11-25.md`.
+- The new audit manifest accounts for **all 95 baseline documentation/package files**, including **61 Markdown documents**. No missing or unexpected entries.
+- All **54 files classified as preserved historical evidence** retain identical Git blob identities and byte counts. This includes the original checksum manifests, historical transcripts, qualification JSON, proof materials and synthetic assets.
+- The field guide’s `REPO_FILE_SHA256SUMS.txt` changes exactly the intended two hashes. Independent SHA‑256 calculations match:
+  - `00_START_HERE.md`: `0a8db782d476f5487d0be7436b08990ad3545b07ab047f2c3477fe091477f273`
+  - `README.md`: `285cee745bd32774fc85d6539f89673811296363ff677920c107bf9cf8a09279`
+  - Revised manifest: `fbed70fdb544ef7f1e571fa002f20efe4b6bb7d0d5e878f547c7d0e7e02cba7f`
+- New handoff independently matches its audit record: **18,411 bytes**, SHA‑256 `6056c80c2d451ea4c5091e7227c027bf3e82f2e63afeea7c1cea687db144843e`.
+- The comparison contains **44 documentation paths only**. No application/build/test/workflow mutation was found in that diff.
+
+The successor instructions clearly preserve the repository-only workflow, exact app/evidence boundary, completed historical exchanges, all roadmap scope, and read-only onboarding followed by standby for Lance’s GPT‑6 Pro review.
+
+No writes or application tests were performed during this verification.
+
+=== T074 | Worker of T062 ===
+
+----- T074-00001 | 2026-11-25T20:34:40.687Z | Assistant -----
+The original source and attachments are intact. I made **no filesystem or repository changes**.
+
+The pinned current-chat snapshot is:
+
+| Field | Verified value |
+|---|---|
+| Source chat | `T062` |
+| Complete-line prefix | **34,283,512 bytes**, **6,832 JSONL lines** |
+| Prefix SHA‑256 | `ec0f036c4c8072e2e2452fc49351227c18be52bb97b8265190b99bb8d5f9baf0` |
+| First source timestamp | `2026-11-24T07:05:05.078Z` |
+| Last prefix timestamp | `2026-11-25T20:30:26.530Z` |
+| Last visible entry in prefix | Source line **6784**, `2026-11-25T20:29:11.156Z` |
+| Visible-context entries | **145** |
+| Breakdown | 10 actual user messages; 126 assistant commentary; 6 assistant final answers; 2 async question cards; 1 initial delegated handoff |
+| Excluded injected messages | 3 environment-context messages |
+| Canonical JSON bytes | **104,999**, UTF‑8, **no trailing newline** |
+| Canonical JSON SHA‑256 | `17f00fb5b01d08c78267256ee4a64b52f5d1be435362f6a8951773054ddc3c3f` |
+
+The source file is still growing because this handoff is in progress. Treat the above as an immutable **byte-prefix checkpoint**, not a claim that the entire live chat has been sealed. The successor should read later handoff/setup messages through this chat’s cursor after reading the pinned material.
+
+Private same-host source route:
+
+```text
+[local]/.codex\sessions\2026\11\24\rollout-2026-11-24T00-05-04-T062.jsonl
+```
+
+The deterministic extraction below reproduces the **exact canonical digest above**. It reads the original without writing anything. Set `sourcePath` privately from the bootstrap route. Only `visibleContext` should be rendered to the successor; do not print `records`, system/developer envelopes, reasoning, or general tool payloads.
+
+```javascript
+const fs = await import("node:fs/promises");
+const crypto = await import("node:crypto");
+
+const prefixBytes = 34283512;
+const expectedPrefixHash =
+  "ec0f036c4c8072e2e2452fc49351227c18be52bb97b8265190b99bb8d5f9baf0";
+const expectedCanonicalHash =
+  "17f00fb5b01d08c78267256ee4a64b52f5d1be435362f6a8951773054ddc3c3f";
+
+const file = await fs.readFile(sourcePath);
+if (file.length < prefixBytes) throw new Error("Source is shorter than checkpoint");
+
+const prefix = file.subarray(0, prefixBytes);
+if (prefix.at(-1) !== 10) throw new Error("Prefix does not end at a complete line");
+
+const sha256 = bytes =>
+  crypto.createHash("sha256").update(bytes).digest("hex");
+
+if (sha256(prefix) !== expectedPrefixHash)
+  throw new Error("Source-prefix integrity mismatch");
+
+const lines = prefix.toString("utf8").split("\n").filter(Boolean);
+if (lines.length !== 6832) throw new Error("Source line count mismatch");
+
+const records = lines.map((line, i) => ({
+  line: i + 1,
+  data: JSON.parse(line)
+}));
+
+const messages = records.filter(r =>
+  r.data.type === "response_item" &&
+  r.data.payload.type === "message" &&
+  ["user", "assistant"].includes(r.data.payload.role)
+);
+
+const visibleMessages = messages.filter(r =>
+  !(
+    r.data.payload.role === "user" &&
+    r.data.payload.content.every(c =>
+      (c.text || "").trimStart().startsWith("<environment_context>")
+    )
+  )
+);
+
+const directVisible = visibleMessages.map(r => ({
+  line: r.line,
+  timestamp: r.data.timestamp,
+  id: r.data.payload.id,
+  role: r.data.payload.role,
+  phase: r.data.payload.phase || null,
+  text: r.data.payload.content.map(c => c.text || "").join("")
+}));
+
+const directAssistantIds = new Set(
+  messages
+    .filter(r => r.data.payload.role === "assistant")
+    .map(r => r.data.payload.id)
+);
+
+const agentEvents = records.filter(r =>
+  r.data.type === "event_msg" &&
+  r.data.payload.type === "item_completed" &&
+  r.data.payload.item.type === "AgentMessage"
+);
+
+const questionCards = agentEvents
+  .filter(r => !directAssistantIds.has(r.data.payload.item.id))
+  .map(r => ({
+    line: r.line,
+    timestamp: r.data.timestamp,
+    id: r.data.payload.item.id,
+    role: "assistant",
+    phase: "async_question",
+    text: r.data.payload.item.content.map(c => c.text || "").join("")
+  }));
+
+if (
+  questionCards.length !== 2 ||
+  questionCards[0].line !== 220 ||
+  questionCards[1].line !== 2130
+) throw new Error("Unexpected async-question coverage");
+
+const delegated = records[12];
+if (
+  delegated.line !== 13 ||
+  delegated.data.type !== "response_item" ||
+  delegated.data.payload.type !== "function_call_output" ||
+  delegated.data.payload.namespace !== "codex_app" ||
+  delegated.data.payload.name !== "create_thread" ||
+  !delegated.data.payload.output.startsWith("<codex_delegation>")
+) throw new Error("Initial delegated handoff identity mismatch");
+
+const visibleContext = [
+  ...directVisible,
+  ...questionCards,
+  {
+    line: 13,
+    timestamp: delegated.data.timestamp,
+    id: delegated.data.payload.id,
+    role: "delegated_handoff",
+    phase: null,
+    text: delegated.data.payload.output
+  }
+].sort((a, b) => a.line - b.line);
+
+const canonicalBytes = Buffer.from(JSON.stringify(visibleContext), "utf8");
+if (
+  visibleContext.length !== 145 ||
+  canonicalBytes.length !== 104999 ||
+  sha256(canonicalBytes) !== expectedCanonicalHash
+) throw new Error("Canonical visible-context integrity mismatch");
+```
+
+Property order in the objects and JSON serialization must remain as shown to reproduce that digest. The canonical data preserves all original response text, including three trailing memory-citation blocks that the UI renderer suppresses.
+
+The 145 entries contain **80,379 text characters**; the largest entry is **9,949 characters**. Read them consecutively in batches totaling roughly **12,000 text characters**, outputting every entry’s ordinal/source line/role/text. This is practical without truncating a message or reading the 34 MB of tool and internal data into context.
+
+Reconciliation against corresponding UI event records:
+
+- All **10 user messages** match their chronological `UserMessage` UI texts exactly. Their UI IDs differ from response IDs, so pair by chronological position and verify exact text.
+- **129 of 132 assistant messages** match same-ID UI `AgentMessage` texts exactly.
+- The other **3** differ only by trailing `` blocks suppressed in the renderer; stripping that suffix and trailing whitespace reconciles them exactly.
+- The **2 async question cards** appear only as UI `AgentMessage` records, at source lines **220** and **2130**, so a response-message-only export would lose them.
+- The initial handoff appears at source line **13** as the specific `codex_app.create_thread` output. It must be deliberately included; ordinary tool outputs remain excluded.
+- Current-chat user/assistant message parts are text only; there are no image parts to transfer in these entries.
+
+The existing private intake sources were independently hashed:
+
+| Source | Bytes | Logical lines | SHA‑256 |
+|---|---:|---:|---|
+| Historical `START_HERE.md` | 15,230 | 86 | `30684abf5cbb46857a42894829cc8d8f6b7bbc2b739e328f9c4bb35472dde490` |
+| Historical `FULL_CHAT_TRANSCRIPT.txt` | 157,615 | 2,084 | `0ac69b97f5eb7c0a30455ec240e84f9f64842d4e8fea672d500485a8085d6566` |
+| Historical `TRANSCRIPT_VERIFICATION.json` | 1,622 | 35 | `7aaa621f638638b6ceb1d3591243b0d58d8c86d40bed8ffff3321185c190b8b5` |
+| Subject/Background attachment | 5,017 | 77 | `d9f15333707f9542ae27a289b8adef960df26fe8bca0fed509452207d2bdae5f` |
+| Initial **CHANGES REQUIRED** review | 24,304 | 315 | `ec019ac8ef48e4367ce981e1ba49bb8680d1359c2d129ed1373d8b049250dd58` |
+| Stage 1/2 conversation and prompt | 9,776 | 95 | `e3eaeb1ae8a1622c141ff4e4d5b5ea4d5bed5983fbe3b108e3375744c198ee4b` |
+| Stage 3 conversation and prompt | 10,422 | 98 | `3c03d5dfd13ba1a4389a166559c4cf4899a47c6b3164ba028100b83cfd1c0252` |
+
+Private path mapping for the successor bootstrap:
+
+```text
+Historical folder:
+[local]/OneDrive\Documents\Google Play App Development\For Codex\GZ Audit 2 Successor Handoff 2026-11-23
+
+Files in that folder:
+START_HERE.md
+FULL_CHAT_TRANSCRIPT.txt
+TRANSCRIPT_VERIFICATION.json
+ATTACHMENT_Subject_and_Background_Pasted_Text.txt
+
+Initial review:
+[local]/.codex\attachments\[private ID]\Pasted text.txt
+
+Stage 1/2:
+[local]/.codex\attachments\[private ID]\Pasted text.txt
+
+Stage 3:
+[local]/.codex\attachments\[private ID]\Pasted text.txt
+```
+
+The historical receipt binds **201 visible messages**—20 user, 168 assistant progress, 13 assistant final—to source chat `T001`, with last visible message at **2026‑11‑24T06:57:55.842Z**. It records a source prefix of **76,726,251 bytes**, cutoff line **18,777**, SHA‑256 **`6c19c025f1340baab598f810515fce7a415daee3ee996769567191a994f2e1fd`**, and canonical visible-tuple hash **`3367b489c63e5abb926fafa782f6023de500240d70e928c50fb1b29cde9a95a6`**. I independently verified the transcript and attachment files, not that older 76 MB source-prefix digest in this subtask.
+
+The older public `docs/review-handoff-2026-11-23/` transcript is a **different cutoff**: 176 messages, ending **November 23 at 08:46:02 MST**, with 17 user/148 progress/11 final. It masks local roots, a private attachment folder and four conversation image URLs. It must not be represented as the complete 201-message prior intake or the current 145-entry conversation.
+
+A public repository receipt containing only these identifiers, counts, hashes, extraction rules and coverage boundaries is appropriate. Keep exact local paths in the private successor bootstrap; leave original sources untouched. This avoids a second local export and avoids publishing private/tool/system history while preserving a verifiable route to all source context.

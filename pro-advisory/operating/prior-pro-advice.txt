@@ -1,0 +1,197 @@
+# GZ Editor Pro — engineering advisory to Astra
+
+**Keep both Sol teams and the single integration queue. Change how work is prepared, selected and handed back.**
+
+My first change would be to strengthen the existing pre-dispatch review using a previously successful, compatible test configuration as the starting point. The evidence shows a substantial opportunity to recover engineering time before changing staffing or CI capacity.
+
+I reviewed the [oversight index](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650), [advisory assignment](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7754164225), [active engineering instructions](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/AGENTS.md), [parallel handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/docs/PARALLEL_HANDOFF.md), completion blueprint, child dispositions, ledger and relevant GitHub receipts. I used #465 as the integration baseline and considered the subsequent assignment notices.
+
+## 1. Where time is actually going
+
+I reconstructed five new signed qualification batches from the coordination records. Times below measure posted preparation and outcome timestamps, so they include coordination time.
+
+| Qualification batch | Claim to first dispatch notice | First attempt | Dispatch notice to positive receipt |
+|---|---:|---|---:|
+| [Ordinary Pro Save](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7753052895) | 15m 10s | Missing scripts, then fixture compiler failure | ≤37m 27s |
+| [GIF popup and Pro Tab](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7753074711) | 14m 28s | Both fixtures failed before intended actions | 32m 27s |
+| [Unreadable GIF Delete](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7753216368) | 23m 33s | Passed | 16m 33s |
+| [Collage viewport recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753629307) | 19m 58s | Passed | 16m 34s |
+| [Clipped Visible Clone](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753781697) | 21m 58s | Passed | 16m 11s |
+
+Outcome receipts — [Save](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753849655), [popup/Tab](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753766456), [Delete](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753568339), [viewport](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753969638), [Clone](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7754119190).
+
+**Three of five batches succeeded immediately. The other two consumed three additional dispatches.** Interestingly, the successful batches spent longer preparing. That association deserves testing, although five observations cannot establish causation.
+
+### My diagnosis, in order
+
+1. **Preventable qualification failures.** This is the strongest demonstrated source of wasted elapsed time. The ordinary Save correction took 22m 46s just to reach the third dispatch notice.
+2. **Work distributed across too many unfinished requirements.** Four integrations in the [hourly review](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753881547) produced valuable improvements and zero original closures. The sixteen remaining requirements need more deliberate concentration.
+3. **Shared-file dependencies and lead interruption costs.** S07, inline Save and Tools converge on `ProWorkspaceScreen.kt`. Their ordering matters more than another available author.
+4. **Repeated coordination overhead.** Likely material to shared usage, although current evidence cannot quantify it.
+
+The single queue is **not yet demonstrated to be the dominant bottleneck**. The posted Standard occupation-to-verification intervals for #460, #461, #462, #464 and #465 were approximately 6–10 minutes each.
+
+I would reverse that diagnosis if qualified work consistently spends longer waiting for integration than it spends recovering from failed qualification or resolving shared dependencies.
+
+## 2. Ranked improvements
+
+| Rank | Improvement | Expected benefit | Risk |
+|---|---|---|---|
+| 1 | Reuse proven qualification configurations and review actual differences | Very high time savings, fewer failed attempts | Low |
+| 2 | Concentrate work on finishing existing requirement conditions | Very high completion benefit | Medium |
+| 3 | Strengthen human-use checks inside implementation | Very high product-quality benefit | Low |
+| 4 | Combine repeated coordination and accelerate worker handbacks | Moderate time and usage savings | Low |
+
+### 1. Prepare the complete qualification package before dispatch
+
+**Enforce at the existing author and lead review.**
+
+Start with the nearest successful configuration for the same kind of qualification. Compare the final composed candidate against it, including every dependency, setup action, script mode, selector and phase. Check new fixture calls against actual declarations and previously compiled examples.
+
+For mounted tests, trace the real control from the current Activity through its settled state, including the negative state and intended recovery.
+
+This would have intercepted:
+
+- [Save's five missing scripts and incompatible sixth script](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7753193046).
+- [Chaining an assertion after a Unit-returning Compose operation](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753429078).
+- [The missing SDK setup in the S07 diagnostic](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7752880036).
+- [The destroyed landscape Activity and incorrect unselected-chip assumption](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753387623).
+
+**What still escapes:** compiler-generated bytecode defects, timing races and unexpected Android behavior. S07's [D8 local-variable failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7753076336) illustrates the limit of source review.
+
+Do not add another approval or universal preliminary CI run. Improve the review already required.
+
+### 2. Assign a finishable original outcome to each team
+
+**Enforce at Astra's prioritization and each lead's successor planning.**
+
+Before starting another independent variant, identify the original outstanding condition, evidence already available, remaining decisive checks and shared dependencies. Keep this in the existing child record.
+
+For the current work, I would prioritize:
+
+- **Main Sol — S07.** Complete the linked receiving workflow through refusal, correction, successful adoption, named reopen and independent output, resolving the revision discrepancy first.
+- **Sol 2 — P09.** After Main releases the dependency, address clipped Heal and explicit donor Refresh as distinct remaining conditions. Combine their qualification when their inputs genuinely align.
+
+Keep existing Collage and Tools assignments progressing. Avoid expanding into another sampling topology while the newly admitted topology still has required, unproved behavior.
+
+The [P09 original disposition](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L78) and [Clone receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7754119190) support this distinction.
+
+**What still escapes:** an apparently finishable condition may reveal a genuine architectural dependency. Report that immediately and move to the nearest useful independent outcome.
+
+### 3. Test whether a person can accomplish the task
+
+**Enforce during fixture design, before implementation is declared READY.**
+
+For every affected interaction, require the author to answer four questions using the actual workflow:
+
+- How does a new user discover the action?
+- Can they tell what will change?
+- Can they correct an error without losing existing work?
+- Can they confirm the intended result after leaving and returning?
+
+Two immediate applications stand out.
+
+**Keyboard navigation.** Nineteen Tab presses establish reachability on the measured layout. They also expose considerable interaction cost. The [current Tools proposal](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7754196700) is worth pursuing. Record the complete natural focus sequence, including the previously unrecorded initial presses, and compare the effort from the same starting state. Verify explicit activation, visible focus, unchanged selection and harmless cancellation. Preserve normal touch behavior.
+
+**Caption editing.** The [original truncation finding](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7750540048) demonstrates why a passing expectation can still represent unacceptable behavior. Middle insertion into a full caption must preserve the existing suffix and leave the user able to correct it. The [corrected Timed Caption evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7752277512) is a good model.
+
+**What still escapes:** discoverability problems experienced by unfamiliar people, OEM behavior, sustained physical interaction and real TalkBack usability. Preserve separate handset acceptance.
+
+### 4. Remove duplicate narration and shorten worker handbacks
+
+**Enforce in the existing reporting and worker-return procedures.**
+
+| Stop or combine | Retain |
+|---|---|
+| Repeating complete evidence narratives in READY, acceptance, direct reports and audit summaries | One complete primary receipt, linked from subsequent decisions with applicable differences |
+| Sending a scheduled summary immediately after an equally substantive material report | Each lead's independent deadline and full worker/decision content |
+| Reconstructing unchanged runner or source evidence repeatedly | Exact identity comparison and independent review of changed assumptions |
+| Preparing unrelated integration prose while a worker's result awaits disposition | Finish the safe write, consume the return, verify profile and issue the prepared successor |
+| Repeating historical evidence throughout the active index | Current authority, active dependencies, holds, unresolved decisions and durable historical links |
+
+For example, the [P09 authorization](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753753860) and [dispatch confirmation](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753781697) could share the same complete evidence description. The second entry can identify the approved receipt, reconfirm its exact inputs, record publication and identify the sole reader.
+
+Keep both board reconciliation intervals, independent verification, immediate material reports, pre-retry reports and the hourly audit.
+
+**What still escapes:** intervening edits, forgotten dependencies and stale applicability. These are why the actual pre-open and pre-merge checks must remain separate.
+
+## 3. Proposed next active hour
+
+This schedule assumes the #465 baseline and the subsequent [combined carry](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7754183012), [inline Save](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7754126212), [Collage Text](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753964493) and Tools assignments remain applicable. Reconcile newer decisions before acting.
+
+| Owner | Minutes 0–15 | Minutes 15–35 | Minutes 35–60 |
+|---|---|---|---|
+| **Astra** | Confirm priorities, holds and shared-file order. Identify remaining original conditions for S07 and P09. | Resolve genuine cross-team dependencies. Verify the integrated carry independently. | Review actual progress against those conditions. Complete the independent audit when due. |
+| **Main Ultra** | Advance the qualified Clone/viewport carry through the existing queue. Agree the Tools interface. | Resolve S07 applicability and serialize the shared host changes. Bind the Collage codec correction. | Integrate the next eligible verified candidate. Review inline Save and Tools against the resulting actual base. |
+| **Max 19f0** | Sole S07 evidence owner for the approved corrected input. | Establish the first exact state divergence or reconcile the successful workflow. | Return evidence and remaining conditions. If failed, isolate the affected correction before any retry. |
+| **Extra High 5985** | Finish the claimed inline Save fixture. | Verify Reset-only source replacement refusal and restored deliberate retry with Main's host. | Own the scoped evidence if designated, then resume the distinct named-storage failure journey. |
+| **Extra High 36a8** | Check viewport evidence applicability for the combined carry. | Independently review Collage codec compatibility and affected saved-record callers. | Review the next shared-state dependency or take a separately assigned signed evidence scope. |
+| **Sol 2 Ultra** | Confirm Tools API with Main and review the Collage fixture. | Coordinate compatible signed checks and return exact READY evidence. | Advance the next released P09 condition through independent review and submission to Main. |
+| **High bb54** | Establish the real clipped-tab/Tools activation precondition. | Implement only the released strip and fixture after agreement. | Verify focus, selection, invalidation and normal touch behavior on the joined host. |
+| **High d46f** | Finish the actual Collage Text resize and Done fixture. | Join Main's codec correction for the approved proof. | Return evidence, then resume the parked external-picker source work if its prerequisites are satisfied. |
+| **High eee5** | Compare the clipped Clone evidence with existing Heal and Refresh behavior. | Define independent target-tone, donor-change and unchanged-outside-pixel expectations. | Take the released fixture after explicit claim, or report the precise sampler dependency to Main. |
+
+These are sequencing targets. No scheduled time authorizes an unreviewed dispatch, path transfer or merge.
+
+### Specific failure branch for S07
+
+The [original failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753655430) established revision 6 becoming 7. It did not establish revision 7's payload or cause. The [corrected retry disposition](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7754021087) is appropriately narrow.
+
+Max should distinguish three outcomes:
+
+1. **Revision changes before the picker.** Investigate mounted checkpoint publication. Preserve the complete predicted state.
+2. **Revision changes only after wrong-source refusal.** Treat this as a potential product mutation until the changed payload and responsible transition are established. Hold the affected submission.
+3. **Refusal preserves state.** Continue through failed reconstruction, valid relink, fresh named Open, exact history and decoded output.
+
+If the run stalls, retain the same evidence owner and normal status interval. Main continues the independent qualified carry and Collage work. No duplicate reader, inferred success, unchanged retry or relaxed revision comparison.
+
+## 4. Reversible evaluation
+
+Run the trial over the **next five consecutive new qualification batches**, using existing timestamps and receipts. Freeze the intended outcomes before dispatch. Include failed and unfinished work in the denominator.
+
+| Measure | Observed baseline | Proposed success criterion |
+|---|---:|---:|
+| First attempt reaches decisive checks on both tiers | 3/5 | At least 4/5 |
+| Signed dispatches per five batches | 8 | At most 6, subject to genuine product failures |
+| Median dispatch-notice-to-positive-receipt time | 16m 34s | ≤20 minutes |
+| Batches taking over 30 minutes to positive receipt | 2/5 | ≤1/5 |
+| Largest avoidable worker-return gap | ~218s supplied | Under 90s when an eligible successor exists |
+| Original requirements remaining | 16 | Track actual integrated exits and outstanding conditions without a closure quota |
+
+Also compare claim-to-verified-merge time. Among the three sampled batches with completed integrations, the observed times were approximately **54, 66 and 67 minutes**. Keep the two pending integrations explicitly outstanding until verified.
+
+**Falsification.** If preparation grows materially and first-attempt reliability stays flat, simplify the added review. If reliability improves but end-to-end time remains poor, investigate shared-host waiting, qualified READY age and queue occupancy. If worker gaps shrink without improving useful outcomes, stop optimizing the gaps.
+
+**Rollback.** Immediately reverse any reporting compression that obscures a blocker, evidence owner, failure or deadline. Restore the previous preparation approach if the trial creates more avoidable work than it prevents. Preserve all safety and qualification obligations throughout.
+
+Without reliable usage data, use dispatch count, failed preparation attempts, duplicate evidence summaries, avoidable return gaps and elapsed time per original outcome as cost proxies. The reported five percentage points are insufficient for model-level cost attribution.
+
+No credit for splitting work into smaller rows, postponing difficult cases, hiding failures or keeping workers occupied without useful assignments.
+
+## 5. Proposed active-guide wording
+
+**AGENTS.md — Batching and verification**
+
+> Start each qualification from the nearest compatible proven configuration. Compare the complete final runner dependency tree, setup, compiled calls, mounted controls, signed inputs and actual selectors or phases. Review changed assumptions against the real user journey. Preserve applicable evidence and independently verify differences during the existing author and lead review.
+
+**PARALLEL_HANDOFF.md — Live coordination**
+
+> Select successors against the next unproved original condition and its dependencies. Prefer completing compatible outstanding conditions before expanding into another variant. Preserve one complete primary evidence receipt. Subsequent reports link it and state applicable changes, decisions, ownership and remaining risks. Retain independent verification, deadline content, material notices and both integration decisions.
+
+**Oversight instructions**
+
+> During the existing hourly audit, compare first-attempt reach, preparation failures, claim-to-integration time, qualified waiting, useful worker handbacks and outstanding original conditions. Investigate the largest demonstrated delay. Preserve failures, unresolved cases and independent human-use evidence. Do not reward activity volume or subdivided requirements.
+
+## 6. Authority and final recommendation
+
+Astra can implement these as technical workflow refinements within the existing authorization, with Main owning canonical guide changes and normal integration.
+
+Lance retains decisions involving staffing or model changes, product scope, protected UI redesign, reduced acceptance requirements, release policy, handset acceptance and halt/resume.
+
+**All existing gates remain intact**, including exact integration, signed API29/35 qualification, complete Q01 inventory, ordered recovery phases, four workspace acceptance dossiers, integrated APK and owner acceptance. APK and Video remain held.
+
+My strongest recommendation is to implement improvement **#1 immediately**, followed by concentrating existing work on S07 and P09. There is sufficient demonstrated waste to justify that experiment before increasing engineering capacity.
+
+I independently reviewed GitHub documentation and coordination receipts only. I did not inspect CI, logs, artifacts, private reporting records or actual usage telemetry. The worker-gap figure, initial three missing keyboard observations and usage estimate remain supplied facts.
+
+**Advisory assignment complete. Returning to standby.**

@@ -1,0 +1,1033 @@
+
+=== T351 | Worker of T075 ===
+
+----- T351-00120 | 2026-12-16T00:04:32.296Z | Assistant -----
+The signed Collage viewport fixture remains applicable to actual #464 and pending #465. Both retain the exact `cf6577dc` preimage, and #465 changes none of the exercised Collage recovery paths. The reviewed fixture can carry on the next eligible base without a scoped rerun. [Qualified receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753969638) · [Pending #465](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/465)
+
+Q01 should count the existing selector **once** in the ordinary inventory. On each API, it should separately enumerate `viewport-seed → viewport-resume` and `held-done-seed → held-done-resume` under `gzCollageChildPhase`. Each stopped seed contributes an external phase receipt with zero completed methods. Each fresh reopen contributes its own external result, outside the ordinary JUnit count. Viewport proves Resume with the child still pending. Held-Done proves a fresh intentional Apply and one parent Undo. Earlier ordinary and P79 receipts retain their own scope, and final integrated Q01 qualification remains open. [Q01 selection contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7666784644) · [Held-Done proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7750839484)
+
+----- T351-00121 | 2026-12-16T00:04:54.320Z | Assistant -----
+I’ll trace the expanded Tools action to the selected Pro tab and identify where a one-time reveal request can safely be issued and retired.
+
+----- T351-00122 | 2026-12-16T00:06:11.386Z | Assistant -----
+The host seam is the Pro-specific `WorkspaceToolsBar.onOpenTools` callback in `ProWorkspaceScreen.kt:10683`. When the panel is already expanded, a Tools activation can issue one request for the selected tab. The strip should reuse its existing `Blend → Layers` normalization. Opening a collapsed panel should keep its current behavior. [Pro host](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3ae0a1718124ccbd09fdfaafc3f64da64af1631e/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L10674) · [Tool strip](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3ae0a1718124ccbd09fdfaafc3f64da64af1631e/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProStudioMenus.kt#L86)
+
+Bind the request to the current work owner, revision, selection, and section. Retire it if any of those change, the panel collapses, or editing becomes unavailable. After layout settles, reveal the selected tab and consume the request once. Move hardware focus only if keyboard mode was active at activation and is still active at consumption. This path can use the strip’s scroll and focus controls directly, keeping tab selection, deck state, history, and source unchanged.
+
+----- T351-00123 | 2026-12-16T00:06:53.155Z | Assistant -----
+I’ll check whether #465 changes the Save or identity path exercised by the qualified Clone test, then verify the three leaves for the proposed carry.
+
+----- T351-00124 | 2026-12-16T00:08:07.597Z | Assistant -----
+The qualified Clone and Collage viewport changes are compatible for one carry after #465 merges. Actual #464 and pending #465 retain all three exact preimages, so the sampler and two fixtures can carry as their signed blobs without another focused run.
+
+The Clone fixture exercises real Save and fresh named Open. Its three PNGs use `.nativework` URIs under `collage-package-sources-v1`. #465’s new Save check authenticates only `ora-sources` URIs, so the fixture still reaches the same ProStore save path that preserves the project UUID and name while advancing its version. The shared identity change adds a GIF-only lookup and preserves the Pro and Collage paths used here. [Pending #465](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/465) · [Clone qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7754119190) · [Viewport qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753969638)
+
+----- T351-00125 | 2026-12-16T00:08:53.583Z | Assistant -----
+I’ll compare the two S02 fixture inputs on actual #465 and check whether the Text-width decoder can affect the v144 Save retry.
+
+----- T351-00126 | 2026-12-16T00:10:38.153Z | Assistant -----
+The Collage Text-width fix and Pro v144 storage fixture can share one scoped signed input on actual #465. All three base files match their expected preimages, and the two ordinary selectors can run once on each of API 29 and API 35.
+
+The Collage fixture drives the real Text handle to `.05`, taps Done, and checks the exact completed tile, one parent Undo/Redo, and unchanged named and source bytes. The Pro fixture uses an ordinary photo and two Shapes, with distinct opaque resources in Current and Reset. The Text-width decoder change cannot affect those documents. #465’s managed-ORA check leaves that MediaStore source on the existing Save path, so the fixture still exercises its own `.gzpro.new` obstruction and retry. Both workflows await their first mounted results. [Collage scope](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753950778) · [Pro storage scope](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753877481)
+
+----- T351-00127 | 2026-12-16T00:11:51.989Z | Assistant -----
+I’ll check that the fixture drives the inline Save path with the Reset-only managed original and preserves the existing Cancel and publication boundaries.
+
+----- T351-00128 | 2026-12-16T00:13:44.948Z | Assistant -----
+The P11 fixture drives the intended inline Save path. It changes only B, the managed PNG referenced by Reset and absent from Current. The refusal check preserves the exact live owner, both history sides, named payload, and lease count. After restoring B, the fixture retries through the real chooser, verifies the same named identity with a new version, and checks a fresh Pro owner with the saved Current and Reset.
+
+The existing held-Cancel test body is byte-identical. The joined host check should authenticate the captured Current and Reset immediately before the named write and preserve that test’s authorized publication after Cancel.
+
+I found one teardown edge. The fixture ignores a failed named delete before discarding the managed batch. If deletion fails, that could leave the fixture’s named record pointing to removed files. Guarding batch disposal on confirmed removal of the fixture-owned name would close that edge. Runtime verification remains pending the joined source.
+
+----- T351-00129 | 2026-12-16T00:16:28.635Z | Assistant -----
+I’ll trace the host’s state changes to find where a pending Tools reveal must be retired so it cannot regain authority after collapse or a target change.
+
+----- T351-00130 | 2026-12-16T00:17:32.411Z | Assistant -----
+The existing host token covers owner, work ID, source revision, and content revision. A Tools reveal request also needs the raw section and active leaf or group identity because those can change without a document edit. Issue the request only when the actual Tools action is activated while the panel is already expanded. [Host token and ownership](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3ae0a1718124ccbd09fdfaafc3f64da64af1631e/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L4659) · [Tools action](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3ae0a1718124ccbd09fdfaafc3f64da64af1631e/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L10674)
+
+Retire the pending request synchronously before collapse, chrome hide, or an actual tab or target change. The consume callback should revalidate the exact nonce against live ownership and availability, then clear it on the main thread before returning success. A recomposition callback can catch observed invalidation, but a busy-to-idle transition within one snapshot needs retirement at its start to prevent the old request from reviving.
+
+----- T351-00131 | 2026-12-16T00:19:19.089Z | Assistant -----
+I’ll compare the assembled P11 tree with #465 and trace the verifier, captured Save, Cancel behavior, and cleanup through the final sources.
+
+----- T351-00132 | 2026-12-16T00:20:18.953Z | Assistant -----
+The assembled P11 tree passed source preflight on #465. It changes exactly the two host files and `AndroidU1ReviewProSaveTest.kt`. Ordinary Pro Save keeps its existing verifier and error handling. Inline Save authenticates the captured Current and Reset after the existing hold and before the named write, preserving the authorized captured Save after Cancel. The existing cleanup releases staged work on success, refusal, and cancellation.
+
+The new fixture verifies deletion of the exact named record and retirement of its native working state before discarding its managed originals. The existing held-Cancel test body is unchanged and should accompany the new Reset-only refusal and retry test because both exercise the affected inline path. Both mounted results remain pending.
+
+----- T351-00133 | 2026-12-16T00:20:55.643Z | Assistant -----
+I’ll assemble the detached P11 application and wrapper on #466, preserving the six proven scripts and limiting each Android tier to the two inline Save methods.
+
+----- T351-00134 | 2026-12-16T00:23:09.884Z | Assistant -----
+The detached P11 inline Save envelope is ready on #466.
+
+| Object | Commit | Tree |
+|---|---|---|
+| Application | `0cc7edc2daa69421f020614d744a4854706dce34` | `3d9997822a64d31797da93641cd52688665062cd` |
+| Signed-check wrapper | `7e21217224b575f3dfcdc503ddfddf43b249fafc` | `07493a30649e2ccf94ba1c93e50d5b57a7cfd122` |
+
+I verified both parents, both complete tree deltas, and workflow blob `bcb9866009e06df86b47f4cb62ae82d74bc9cb7b`. The wrapper preserves all six scripts, both SDK setups, and API 35 durable capture. Its six YAML edits bind the application and select the Reset-only refusal/retry and held-Cancel methods once per tier. Both selector commands passed Bash syntax validation.
+
+The intended branch, `codex/p11-inline-pro-save-bound-1215`, was absent at preflight. The objects remain detached, and no CI was dispatched.
+
+=== T352 | Worker of T075 ===
+
+----- T352-00001 | 2026-12-15T18:54:30.270Z | Assistant -----
+I’ll trace the Collage touch and Back requirements against the existing mounted evidence and identify any remaining engineering check.
+
+----- T352-00002 | 2026-12-15T18:57:53.614Z | Assistant -----
+**One Collage S08/Q01 workflow remains unqualified on #441.** In a populated 320 × 360 dp parent Collage at 200% text, verify that **Spacing → Outside margin** has a reachable 48 dp touch target, that a physical drag commits one layout edit, and that system Back during a second held drag restores the last acknowledged layout without opening departure. The existing compact passes cover the parent header, Photos, Photo 2 and Edit selected, then the child’s Golden, Options, IME, Back and Cancel. The standard-size Collage test physically adjusts Outside margin. The W0 test uses `SetProgress` and the AndroidX dispatcher after release. Each retains its recorded scope. [S08 and Q01 requirements](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/bb5047d170615a0294d2448dfcd9bfc75b8812bd/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L294-L306) · [Parent compact](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49150534702) · [Child compact](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49153767389) · [Standard-size physical slider](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/bb5047d170615a0294d2448dfcd9bfc75b8812bd/app/src/androidTest/java/com/greenezone/gzphotoeditor/CollageExportUiTest.kt#L424-L438) · [W0 margin route](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/bb5047d170615a0294d2448dfcd9bfc75b8812bd/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidBackNavigationTest.kt#L724-L751)
+
+**Start with one fixture-only method.** Use `AndroidCollageHeaderInsetsTest.kt` preimage `7af69a39c901294324a7dda71352ca28596beb9f` and its isolated duplicate-source MainActivity host. Scroll the parent dock and section strip, target `Outside margin` within `collage-frame-controls`, and measure the slider’s visible bounds against the actual dock viewport. Verify its accessible name and range, then use a physical swipe near the vertical edge. Prove the first release changes only margin and adds one history entry. During the second drag, require changed live geometry with the previous acknowledged checkpoint intact. Send focused `KEYCODE_BACK` using the existing child precedent, then move and release the old pointer. The decisive assertion is that the committed layout, history, selected tile and original bytes remain exact after release, with one Undo restoring the seed. Unmount and settle before fixture cleanup. [Compact host](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/bb5047d170615a0294d2448dfcd9bfc75b8812bd/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageHeaderInsetsTest.kt#L88-L166) · [Existing system Back injection](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/bb5047d170615a0294d2448dfcd9bfc75b8812bd/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageChildCheckpointTest.kt#L847-L850)
+
+The production path is `CollageWorkspaceScreen.kt` blob `78766b9f3b403232d26cfeb0f564d6a8a25829fc` and the shared slider in `EditorDock.kt` blob `d8ae7ddc096bb2191bcfe86b88d75a7a7cc4dd9f`. Back calls `cancelLayout` before departure. That clears the gesture state, while a later `slideLayout` callback can start a gesture when that state is empty. Whether the mounted slider delivers such a callback from the old pointer is precisely what the proposed check would resolve. The work is independent of the selected-tile C03, R14 Frame and C04 provider results. Actual TalkBack use, both predictive gesture edges, partial cancellation, rapid double Back, OEM IME and Back during provider copy retain their separate handset witnesses. [Layout gesture ownership](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/bb5047d170615a0294d2448dfcd9bfc75b8812bd/app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt#L587-L612) · [Back routing](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/bb5047d170615a0294d2448dfcd9bfc75b8812bd/app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt#L1160-L1167) · [Astra’s shared acceptance limits](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7709586557)
+
+----- T352-00003 | 2026-12-15T18:58:05.766Z | Assistant -----
+I’ll add one mounted Collage test for the claimed route. It will verify the real margin drag, then check that Back retires a held gesture before the old pointer moves again.
+
+----- T352-00004 | 2026-12-15T19:00:00.282Z | Assistant -----
+I found that the Collage recovery store requires source identities for every tile in the saved history. The test will give both tiles the same verified original while keeping their tile IDs distinct.
+
+----- T352-00005 | 2026-12-15T19:02:40.424Z | Assistant -----
+Created and read back detached blob `06c20427e657441bda02e229b8e110afc7042e95` for `AndroidCollageHeaderInsetsTest.kt` on #441. It adds one mounted method, `compactParentOutsideMarginBackCancelsHeldDragWithoutAnotherEdit`, and its 16 imports. Removing those additions reproduces the original blob byte for byte.
+
+The method selects Photo 2 by touch in a populated 320 × 360 dp Collage at 200% text. It verifies the Outside margin slider’s accessible name, range, progress action and 48 dp visible touch area. A completed drag must record exactly one edit. A second held drag must change the mounted margin while preserving that acknowledged edit. The test then sends Android Back, deliberately moves and releases the same pointer, and requires the restored layout and checkpoint to stay exact. One physical Undo must restore the original layout and history while preserving Photo 2 and the original source bytes.
+
+The remaining runtime question is whether movement from the old pointer can restart the adjustment after Back. The fixture makes that outcome observable. Compilation and Android execution remain pending.
+
+----- T352-00006 | 2026-12-15T19:12:38.751Z | Assistant -----
+I’ll check the populated Collage tile actions for one accessibility alternative whose behavior still needs a mounted witness.
+
+----- T352-00007 | 2026-12-15T19:14:08.266Z | Assistant -----
+**Populated Collage → Photos → Remove** has one outstanding S08/Q01 check. On #441, the action appears at the end of the horizontal tile-action row. It exposes a standard click action with the label **Remove**. The interaction contract calls for a contextual **Remove photo** action that users can distinguish from **Delete**, which clears the whole Collage. Existing evidence covers Remove while Add Photos is pending and the recovery conflict after Remove. The compact fixture covers reachability through **Edit selected**. [Collage action source](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/bb5047d170615a0294d2448dfcd9bfc75b8812bd/app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt#L3133-L3175) · [Interaction contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/bb5047d170615a0294d2448dfcd9bfc75b8812bd/docs/WORKSPACE_UX_BLUEPRINT.md#L105-L113) · [Recovery evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49147872347)
+
+A focused mounted witness fits `AndroidU1CollageGifCommandTest.kt` preimage `a3d6cda7f1f67b60185fd3f1ff3d0ae4c8c8952a`. At 320 × 360 dp and 200% text, select Photo 2 and scroll both axes to the action. Verify a fully visible 48 dp touch area and a scoped accessible action on that control. In separate fresh activations, a physical tap and semantic OnClick must each remove only Photo 2, preserve the sibling and original bytes, and record one parent Undo. Actual TalkBack focus and announcement remain handset evidence. [Existing mounted fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/bb5047d170615a0294d2448dfcd9bfc75b8812bd/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1CollageGifCommandTest.kt#L265-L318) · [Physical acceptance scope](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7709586557)
+
+----- T352-00008 | 2026-12-15T19:15:10.448Z | Assistant -----
+I’ll reconcile the archived R14 records against the exact signed input and identify which CQ38 outcomes they support.
+
+----- T352-00009 | 2026-12-15T19:20:03.209Z | Assistant -----
+**The original R14 run is reconciled at its scoped boundary.** Both Android tiers passed `RegularInkOrderUiTest#shapeAboveChosenInkKeepsEraseHistoryAndNamedPixels` once, with matching raw start and completion records, JUnit 1/0/0/0, and zero required exits. The tier archives bind to the exact checkout, application tree, selector and signed APK hashes. They record fresh successful installations with the required 256m and 192m heaps. I independently hashed all 11 RAW assets inside the archived signed test APK and matched every filename and digest to the pinned manifest and workflow. The stopped receipt supplies the independently verified APK signatures and JVM/build result. [Original run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49388432112) · [Pinned source and RAW manifest](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/162b13e2fa8c85e1eacd4d0b750d76b0598dee35/docs/pro-work/gz4-order/r3/CHECK.json) · [Stopped receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7746484583)
+
+The passing method verifies the chosen Shape/Ink order, physical Eraser splitting, Undo/Redo, the exact original through named Save and fresh Open, and independent decoded PNG probes. Chrome preparation explicitly invokes the accessibility action. The nine original passes per tier remain on their original input. Both earlier failure records remain intact, including Android 10 stopping before the Eraser and Android 15 reaching fresh Open before failing the original-proof comparison. [Passing fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/380e9eb8481a760c64e8e2def79379e8e540d3b5/app/src/androidTest/java/com/greenezone/gzphotoeditor/RegularInkOrderUiTest.kt) · [Earlier ten-method result](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7712161106) · [Earlier failure disposition and input correction](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7713024390)
+
+**The S03 parent hold still controls integration.** Against #442, the archived application has nine production changes and three fixture changes. The old shared `PhotoEditorScreen.kt` requires Pro 5’s four ordering calls to be composed onto the qualified corrected S03 parent, followed by an applicability review on that exact input. CQ38 still lacks a mounted transform of an already-identified stroke in mixed Frame/Shape/Ink order through crop, history, fresh named Open and decoded output. Physical chrome dismissal, process-death recovery and the broader decoration workflow retain their separate evidence requirements. [S03 hold](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7712964737) · [CQ38 requirements](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/bb5047d170615a0294d2448dfcd9bfc75b8812bd/docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md#cq38)
+
+----- T352-00010 | 2026-12-15T19:21:46.080Z | Assistant -----
+I’ll trace the mounted LinearRaw fixture and calculate its expected PNG16 samples before adding the required Vignette regression test.
+
+----- T352-00011 | 2026-12-15T19:25:02.591Z | Assistant -----
+Created and read back detached blob `554e3015de2b0c88e3615ce0a12703251499c6bd`. It adds one method to `AndroidRegularDngRouteTest.kt` on #442, `actualLinearRawStageTwoVignetteFollowsGainMapsAndPrecedesPlaneDeltas`. Removing that method reproduces the original file byte for byte.
+
+I decoded the fixture’s three-plane LinearRaw samples and independently modeled the gain maps, radial correction, plane deltas, color conversion and PNG16 transfer. At −1 EV, all three channels should match these codes within one:
+
+| Active rows | Expected PNG16 values |
+| --- | --- |
+| Outer | `25586, 24599, 25586` |
+| Inner | `23562, 22466, 23562` |
+
+Applying the deltas before the radial correction changes every expected sample by at least 140 codes. The gain maps and radial multiplier commute for this unclipped fixture, so the ordering check specifically distinguishes radial correction from the subsequent plane deltas.
+
+The method also checks that a NaN center preserves the exact active saved owner, source bytes and prior export, then verifies a fresh named reopen with a byte-identical PNG16 export. The mounted result is pending composition with the Stage 2 parser change and Android execution.
+
+----- T352-00012 | 2026-12-15T19:27:34.863Z | Assistant -----
+I’ll check the same Remove photo route on #442 and staged #443, then pin the smallest mounted test that can verify both touch and accessibility activation.
+
+----- T352-00013 | 2026-12-15T19:30:11.508Z | Assistant -----
+On #442 and staged #443, **Remove photo belongs to the parent Collage’s Photos panel**. The expanded panel uses the same action at every viewport width. Collapsing Tools removes the tile-action row. **Tools → Photos** reopens that same panel with the current selection. The Remove callback checks the mounted action, selected tile ID, parent revision and picker state, then commits one undoable parent edit. **Options → Delete** remains the separate whole-Collage action. The host preimage is `78766b9f3b403232d26cfeb0f564d6a8a25829fc` on #442 and `798a299e4a932b730e3f7b960df516ec77aa6c8b` on staged #443. [Tile ownership and removal](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4f28a3b4026abf788fb3b7bf190d4b9c5ab00f9a/app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt#L1570-L1619) · [Collapsed Tools route](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4f28a3b4026abf788fb3b7bf190d4b9c5ab00f9a/app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt#L2605-L2628)
+
+The smallest mounted extension is `populatedCollageKeepsEditableControlsReachableWithLargeText` in `AndroidCollageHeaderInsetsTest.kt`. The file is `7af69a39c901294324a7dda71352ca28596beb9f` on #442 and `06c20427e657441bda02e229b8e110afc7042e95` on staged #443. Extend the existing 320 × 360 dp, 200% text route after it has selected Photo 2. [Existing compact fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4f28a3b4026abf788fb3b7bf190d4b9c5ab00f9a/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageHeaderInsetsTest.kt#L104-L181)
+
+1. Scroll the dock vertically and the action row horizontally. Measure at least 48 dp of visible touch area on the enabled, contextual **Remove photo** action. Tap it physically and verify that only Photo 2 is removed. One Undo must restore the exact document.
+2. Select Photo 2 again, collapse Tools, and verify that the tile-action row is absent and the document is intact. Open **Tools → Photos**, verify Photo 2 is still selected, and invoke the fresh **Remove photo** `OnClick` through semantics. Verify the same one-edit result, exact Undo, and original bytes.
+
+This covers the outstanding S08/Q01 touch and semantic routes while preserving C03’s existing wrong-owner and kept-draft evidence. A visible rename affects the exact Collage tile selectors at lines 608, 622 and 2163 of `AndroidCollageInheritedDevelopTest.kt` (`a69e03d8adb438926192871a4fb171084bd23ab7`) and lines 293–294 of `AndroidU1CollageGifCommandTest.kt` (`a3d6cda7f1f67b60185fd3f1ff3d0ae4c8c8952a`). The signed held-margin result and the separate 20-tile Photo 12 sticker result retain their original scope. Actual TalkBack and handset evidence remain open. [Contextual Remove contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4f28a3b4026abf788fb3b7bf190d4b9c5ab00f9a/docs/WORKSPACE_UX_BLUEPRINT.md#L107-L111) · [C03, S08 and Q01 evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4f28a3b4026abf788fb3b7bf190d4b9c5ab00f9a/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L228-L304)
+
+----- T352-00014 | 2026-12-15T19:30:59.804Z | Assistant -----
+I’ll update the contextual label and extend the existing compact test. The signed held-Back method will stay byte-for-byte identical.
+
+----- T352-00015 | 2026-12-15T19:33:58.423Z | Assistant -----
+The compact test now checks both activation paths. The touch path measures Remove photo inside both scroll containers. The accessibility path collapses the dock, reopens Photos through the real Tools menu, and invokes the newly mounted action for the same selected tile.
+
+----- T352-00016 | 2026-12-15T19:35:23.359Z | Assistant -----
+Created and read back five detached GitHub blobs on the frozen #443 tree `4f28a3b4`. The production change renames the contextual Collage action to **Remove photo**. Its ownership and history behavior remain byte-for-byte identical.
+
+| File | Detached blob | Affected method or change |
+|---|---|---|
+| `CollageWorkspaceScreen.kt` | `a1f8ffe7d59df4cb4e0a720307c81694d28af630` | Contextual label only |
+| `AndroidCollageHeaderInsetsTest.kt` | `3360f8a119f9ba11ff670663d79f32c7220b4f87` | `populatedCollageKeepsEditableControlsReachableWithLargeText` |
+| `AndroidCollageInheritedDevelopTest.kt` | `f7138ca8f135bf6e4925b3f186bac02807200fba` | `selectedDuplicateTileKeepsItsOwnRgbCurveThroughSeparateSaveBackApplyAndPng`, `keptTileDraftRefusesTargetChangesAndRecoversAfterExplicitParentDiscard` |
+| `AndroidU1CollageGifCommandTest.kt` | `43baf2caf9abfc30230be7d700e692d328e5a72e` | `childDeleteCancelsAndFailsSafelyThenClearsWholeCollageAndRejectsLatePicker` |
+| `CollageReopenUiTest.kt` | `1d8aba7519e36c89f752c797195b3eed84eadd7a` | `duplicateUriSelectionSurvivesMovementAndUndo` |
+
+The compact witness measures a visible 48 dp target inside both scroll containers, removes Photo 2 by touch, and verifies one Undo. It then collapses the dock, reopens Photos through the real Tools menu, and invokes the current accessibility action. Both routes check the exact acknowledged parent document, sibling, history and original source bytes. The signed held-Back method remains byte-for-byte identical.
+
+Compilation and Android execution are pending. Actual TalkBack and handset acceptance retain their separate gates.
+
+----- T352-00017 | 2026-12-15T19:35:51.878Z | Assistant -----
+I’ll map the three existing S07 receipts to the linked Collage missing-original and checksum routes, then identify the nearest remaining requirement.
+
+----- T352-00018 | 2026-12-15T19:37:45.781Z | Assistant -----
+**The remaining linked Collage S07 check is a corrupt archive opened through the real picker while a populated collage is already open.** The existing linked fixture flips an archive byte and calls the decoder directly. Its mounted route already verifies that Open stays disabled until the originals are supplied, rejects a wrong original, preserves state on Cancel, and adopts two verified originals into three stable tiles before a named Save. Its grant-time source replacement uses real media bytes through a direct helper. The Catalog authorization and embedded package/font checks retain their separate scopes. [CQ16 portability contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/9b43e99391f40391740269c4f0a49472dcc0ed46/docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md#cq16) · [Linked Collage fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/9b43e99391f40391740269c4f0a49472dcc0ed46/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidLinkedCollageWorkflowTest.kt#L125-L207) · [S07 evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/9b43e99391f40391740269c4f0a49472dcc0ed46/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L290-L293)
+
+Extend only `linkedFileUsesOneExactOriginalForTwoIndependentTilesAndAdoptsOnlyAfterRelink` in `AndroidLinkedCollageWorkflowTest.kt`, preimage `29a59f72d1b04fb3f46c9e1feaa8a588a13b4baa`. Before the existing remount, flip one stored checksum byte while preserving the header and recipe. Deliver that test-owned file through **Options → Open project → Open linked collage file**. Require the visible message **“The linked collage file is incomplete or changed.”**, zero source-picker launches, no relink or departure dialog, and exact preservation of the populated collage, its originals and both archive files. The existing fresh linked import and named Save supply the positive route. [Checksum gate](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/9b43e99391f40391740269c4f0a49472dcc0ed46/app/src/main/java/com/greenezone/gzphotoeditor/editor/LinkedCollageFile.kt#L64-L90) · [Mounted failure handling](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/9b43e99391f40391740269c4f0a49472dcc0ed46/app/src/main/java/com/greenezone/gzphotoeditor/ui/LinkedCollageFileFlow.kt#L62-L86)
+
+A passing mounted result would cover the remaining linked Collage checksum-refusal outcome identified here. Physical second-device import and provider behavior retain their separate qualification.
+
+----- T352-00019 | 2026-12-15T19:38:25.061Z | Assistant -----
+I’ll add the damaged-archive picker phase to the existing linked Collage test and preserve its direct checksum check, grant check, and positive import.
+
+----- T352-00020 | 2026-12-15T19:40:49.162Z | Assistant -----
+Created and read back detached blob `1ece57ed2ee835858f23da2aca8bbe45dbc0971c` for `AndroidLinkedCollageWorkflowTest.kt`. It changes only `linkedFileUsesOneExactOriginalForTwoIndependentTilesAndAdoptsOnlyAfterRelink`.
+
+The new phase flips one stored checksum byte while preserving the archive header and recipe, then delivers the test-owned file through the app’s **Open linked collage file** picker. It checks the visible checksum message, the absence of relink and departure dialogs, and zero original-picker launches, including after the later successful import. It also checks that the populated receiver, its named copy, both archives and all four source files retain their exact contents.
+
+The existing direct checksum check, grant-time replacement check, and fresh relink and named Save route remain byte-for-byte intact. Compilation and mounted execution are pending.
+
+----- T352-00021 | 2026-12-15T19:41:28.602Z | Assistant -----
+I’ll check the composed Sony fixture from initial Open through named reopen and export, using the mounted helpers at #443.
+
+----- T352-00022 | 2026-12-15T19:46:29.418Z | Assistant -----
+**The composed Sony fixture clears the mounted source review at #443.** I found no fixture correction needed for the named reopen, sized outputs, original-file alias refusal or Retry. The fixture at `c26375ea` matches blob `1d964b9927d92df467f24515291157401934e286`.
+
+- **Named reopen.** The helper launches a fresh Activity against the same isolated store, waits for the mounted Options route, and opens the exact named record. The host revalidates the selected manifest and assigns a fresh owner. The fixture checks the source, document and history, then waits for enabled Exposure at `+0.50`. [Mounted fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/c26375eabeb8ffba5d0451f88225c00a41feccaa/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidArwSizedTest.kt#L185-L207)
+- **Sized delivery and Retry.** The current dialogs and picker contracts match PNG and TIFF at 1060 × 708. The alias helper verifies that the distinct URI resolves to the original file’s device and inode. The TIFF attempt reaches staging, refuses the original before copying, and retains the frozen recipe. A fresh Activity opens **Resume export → Retry export**, obtains a new request, and checks the newly staged TIFF against the failed attempt’s staged bytes. Independent PNG row and TIFF strip readers verify the delivered samples. [Export and retry assertions](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/c26375eabeb8ffba5d0451f88225c00a41feccaa/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidArwSizedTest.kt#L208-L292)
+- **Input and timing.** The fixture verifies the copied Sony asset’s exact byte count and SHA-256 before mounting. The first acknowledgement still has its 15-second wait after picker return. Diagnostics use monotonic elapsed time, and the publication timestamp can precede the helper’s picker-return timestamp. The new Sony preview sampler affects the same API29 journey at initial, restored and named mounts, so the earlier API29 pass retains its original scope. [Timing and input assertions](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/c26375eabeb8ffba5d0451f88225c00a41feccaa/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidArwSizedTest.kt#L302-L408) · [Stopped evidence and unpublished candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7713467489)
+
+Mounted execution of the composed candidate remains pending.
+
+----- T352-00023 | 2026-12-15T19:49:07.083Z | Assistant -----
+I’ll take over the Sony and linked Collage run at the recorded handoff and reconcile both Android results against the signed inputs.
+
+----- T352-00024 | 2026-12-15T20:03:30.417Z | Assistant -----
+Sony and linked Collage passed on Android 10 and Android 15. Each tier ran exactly the two selected methods. The raw instrumentation and JUnit records agree on **2 passed, 0 failures, 0 errors, and 0 skips**, with all required exit codes zero. Both Android jobs used the same verified signed APK pair. The signed input archive, both APK hashes and signatures, and all 11 packaged RAW original digests matched. [Run 49631741594, attempt 1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49631741594)
+
+- **Sony RAW.** Both tiers crossed the existing 15-second post-picker assertion, reopened the named edit in a fresh Activity, verified independent PNG and TIFF output, and completed the protected-original refusal and TIFF Retry. Android 10 recorded a 1,092 ms post-picker wait. The Android 15 archive contains the passing method result and completion timestamp. Its retained logs do not include a separate numeric import timer.
+- **Linked Collage.** Both tiers rejected the bad checksum before relink or adoption and preserved the populated receiving workspace, saved state, and exact original bytes. The valid archive then reopened through the picker, relinked one original to two independently editable tiles, and saved the named result.
+
+The earlier Sony Android 10 pass and two Android 15 first-import timeouts remain part of the record. The sole-reader handoff is complete.
+
+----- T352-00025 | 2026-12-15T20:06:14.893Z | Assistant -----
+I’ll check the R09 fixture against the qualified host, focusing on whether the picker, Cancel, and named-reopen steps are reachable as written.
+
+----- T352-00026 | 2026-12-15T20:08:33.862Z | Assistant -----
+Cleared R09 fixture `7f3ae096` for the combined targeted check. On the qualified [#445 host](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/445), the first picker delivers the conflicting pair in order, Cancel clears the pending departure, and the second selection goes through a newly mounted picker. The fixture verifies that refusal leaves the current work, saved reference, export sentinel, and original bytes intact. The successful path verifies the reviewed stage, fresh named reopen, exact document and history, and independently decoded PNG16 output.
+
+The decoded red, blended, and blue samples establish seam placement and blending. The recipe separately establishes the default feather of 16 pixels. The top-row colors are equally weighted and cannot distinguish feather 16 from feather 0 on their own. This was a source review. No files or CI runs changed.
+
+----- T352-00027 | 2026-12-15T20:09:57.313Z | Assistant -----
+I’ll check the compact Regular Reset fixture against its exact host, from the Save acknowledgment through the popup actions and retained-state assertions.
+
+----- T352-00028 | 2026-12-15T20:11:38.563Z | Assistant -----
+Cleared S08 fixture `4a8da4d3` for the combined targeted check. The existing methods are unchanged. On the [exact host](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b5aec71b56fea16d85df3fe071244081632233be/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt), the held ordinary Save enters the actual busy state, updates the same named project with identical bytes, and acknowledges before Reset becomes enabled in the existing popup.
+
+The fixture checks a visible 48 dp Reset target at 320 × 360 dp and 200% font scale, distinct empty and busy reasons, confirmation without an early edit, and exactly one revision each for Reset and Undo. It compares the full acknowledged state and verifies the saved project and original bytes. Popup dismissal uses the activity’s Back dispatcher. The source review supports that dismissal scope, with mounted results still pending.
+
+----- T352-00029 | 2026-12-15T20:12:50.324Z | Assistant -----
+I’ll take over the three-method run and reconcile each Android result against the signed inputs, raw instrumentation, and JUnit records.
+
+----- T352-00030 | 2026-12-15T20:18:59.475Z | Assistant -----
+The input job passed the full JVM suite and APK assembly. Both Android jobs are running. I’ll verify the signed archive now so the tier receipts can be matched to the same APK pair.
+
+----- T352-00031 | 2026-12-15T20:25:56.397Z | Assistant -----
+**All three targeted checks passed on Android 10 and Android 15.** The full JVM suite and APK assembly also passed. Both Android tiers recorded 3 passed, 0 failures, 0 errors, and 0 skips in raw instrumentation and JUnit, with all required exits zero. I verified the downloaded archive hashes, APK signatures, exact source and selector records, and successful installations from the same signed APK pair. [Run 49636593765, attempt 1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49636593765)
+
+- **Panorama.** The conflicting-depth pair was refused without changing the current work. A fresh picker accepted the aligned pair. The named panorama reopened and delivered the expected independently decoded PNG16 seam. The stored recipe separately confirmed feather 16.
+- **TIFF16.** The delivered sRGB TIFF preserved all 512 independently calculated neutral levels, the exact ICC profile, the original bytes, and edit history.
+- **Compact Regular Reset.** The mounted test verified the empty and Save-held refusals, the enabled confirmation, and exactly one Undo with the saved project and original intact. Popup dismissal used the activity’s Back dispatcher.
+
+The sole-reader assignment is complete. Physical handset verification remains pending.
+
+----- T352-00032 | 2026-12-15T20:29:48.216Z | Assistant -----
+I’ll take over the five-method run and verify each result against the signed APKs and exact selectors for both Android tiers.
+
+----- T352-00033 | 2026-12-15T20:36:28.792Z | Assistant -----
+**The build stopped before Android instrumentation.** Input job `152883876363` failed in `:app:compileDebugAndroidTestKotlin` with one compiler diagnostic. `AndroidRegularPhotoPackageRouteTest.kt:121` passes `flipHorizontal` to `EditDocument`. The exact model declares `mirrored`, and its codec stores that field as `horizontalFlip`. The bounded correction is `EditDocument(mirrored = true)`, which preserves the fixture’s intended horizontal mirror. [Failed input job](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49639956469/job/152883876363)
+
+Source and selector checks and RAW fixture preparation passed. The JVM task reported no failure, but the run published no artifacts or independent JVM receipt. Both Android tiers were skipped, so all five mounted methods remain unverified on this input. Prior R14 results retain their separate scope. The sole-reader assignment is complete. No change or rerun was made.
+
+----- T352-00034 | 2026-12-15T20:36:58.215Z | Assistant -----
+I’ll verify the R07 layered TIFF run’s two selectors per tier and reconcile the signed inputs with the Android receipts.
+
+----- T352-00035 | 2026-12-15T20:49:49.806Z | Assistant -----
+**R07 passed both layered TIFF workflows on Android 10 and Android 15.** Each tier recorded 2 passed, 0 failures, 0 errors, and 0 skips in raw instrumentation and JUnit. All required exits were zero. The full JVM suite and APK assembly passed, and both Android archives matched the exact source, selectors, and signed APK pair. [Run 49641310385, attempt 1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49641310385)
+
+- **Assignment and conversion.** Both tiers rejected the invalid old-label record while preserving the full settled editor state, then selected the valid record from the same open project shelf. Named v40 custody, layered profile assignment and conversion, and independently decoded output samples passed.
+- **Pointwise color.** Both tiers carried the pointwise color edit through named reopen. The earlier pointwise passes, compile failure, and pre-shelf failure remain in the evidence record.
+
+The sole-reader assignment is complete. No changes or reruns were made.
+
+----- T352-00036 | 2026-12-15T20:50:02.383Z | Assistant -----
+I’ll compare the original R07 requirement with the verified v40 evidence and look for any admitted profile workflow that still lacks proof.
+
+----- T352-00037 | 2026-12-15T20:51:43.894Z | Assistant -----
+**Qualify R07’s “complete profile assignment versus conversion” row once #449’s exact merge is verified.** I found no remaining admitted journey under blueprint §5 item 4. The existing evidence covers standalone tagged and untagged PNG16/TIFF16, qualified sRGB and Display P3 working and output profiles, and one-photo editable transfers. The new two-tier v40 run closes the layered case. Assigning sRGB preserves the decoded RGB16 samples. Converting back to Display P3 changes the RGB16 samples as independently predicted and preserves straight alpha. Both operations survive named reopen with the editable layer graph and originals intact. The same run verifies old-label refusal, recovery through the still-open project shelf, and the separate pointwise conversion path. [Original R07 evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6b696d01afd20cc1490b534874cf599fa1cbdc81/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L141-L148) · [v40 run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49641310385)
+
+The public route is **Develop → Color profile → Assign source / Convert working**, with editable transfer through **Bring current work**. The supported boundary remains the two qualified SDR profiles and the admitted layered 16-bit geometry. Keep HDR variants, physical display verification, and wider interchange open under their existing requirements. Preserve the earlier compile and pre-shelf failures with the new passes.
+
+----- T352-00038 | 2026-12-15T20:52:04.350Z | Assistant -----
+I’ll compare the original typography requirement with the retained evidence and the pending indent and Devanagari Bold fixture, keeping verified results distinct from the candidate.
+
+----- T352-00039 | 2026-12-15T20:54:08.381Z | Assistant -----
+**Keep R13’s complete typography and fonts row open.** The pending `eacc5682` input contains the leading-indent and Devanagari Bold fixtures. One distinct admitted journey still lacks end-to-end evidence: author **Bold and Italic together** on an active Noto Naskh Arabic caption, then reopen the named edit and verify that its PNG renders the selected style. The live Style controls enable both actions, and the renderer selects a dedicated bundled-font branch. [Style controls](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e871706f0e6333f2edf7ade7a3d6740eccc8222f/app/src/main/java/com/greenezone/gzphotoeditor/ui/CreativeDecks.kt#L264-L279) · [Bundled typeface selection](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e871706f0e6333f2edf7ade7a3d6740eccc8222f/app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularBundledTypeface.kt#L15-L35)
+
+The retained Arabic evidence covers mounted font selection, upright Bold rasterization, and styled captions in portable Reset and history. The smallest remaining witness fits the existing `AndroidRegularBundledFontRouteTest.kt` fixture. Tap **Bold** and **Italic**, verify the exact edit and history, reopen the named project, and compare its PNG glyphs against an independent reference that distinguishes the selected slant from upright Bold. This is a verification gap in an existing control. The 32-caption limit already has mounted evidence, and this scope requires neither another font nor a physical-device sweep. [Retained typography evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e871706f0e6333f2edf7ade7a3d6740eccc8222f/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L194-L196) · [32-caption evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49155938620)
+
+----- T352-00040 | 2026-12-15T20:55:21.655Z | Assistant -----
+I’ll add one mounted Arabic Bold+Italic fixture, using the shipped font bytes for independent upright and slanted PNG references.
+
+----- T352-00041 | 2026-12-15T20:58:48.234Z | Assistant -----
+Created and verified detached fixture blob `6b9eb511ee8c035f087a185f10d5bce6277853e6`. It adds only `arabicBoldItalicStaysEditableThroughNamedReopenAndPng` to `AndroidRegularBundledFontRouteTest.kt`. The signed Devanagari test, imports, and all other file bytes are unchanged. [Exact fixture preimage](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/eacc5682b372e83f8a587585fc91773763714353/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularBundledFontRouteTest.kt)
+
+The fixture selects **Noto Naskh Arabic**, **Bold**, and **Italic** through the mounted controls. It checks the settled owner and edit history, Undo and Redo, a same-project named save, a fresh named reopen, and unchanged original bytes. Its independent references use only the verified shipped Bold face. The PNG checks require the upright and slanted references to differ by at least 100 pixels, then check each export against its own reference.
+
+Source preflight passed. Runtime verification remains pending. No branch, commit, or CI run was created.
+
+----- T352-00042 | 2026-12-15T20:59:08.891Z | Assistant -----
+I’ll trace the saved Frame ordering change through the model, editor controls, and mounted fixture, then compare that coverage with CQ38.
+
+----- T352-00043 | 2026-12-15T21:02:49.508Z | Assistant -----
+**The Frame-behind-stroke candidate clears source preflight and closes that ordering gap once the mounted check passes and the exact change integrates. The full R14 row stays open.**
+
+The candidate uses the existing v28 typed order and renderer, including the case with no Shapes. Its mounted fixture distinguishes a front Frame from a Frame placed behind only the chosen stroke. It also checks legacy CLEAR refusal, real Back and a retired menu callback, physical Eraser splitting, Undo/Redo, named reopen, and exact source bytes. The old Frame/Shape, Shape/Ink, selected-tile Fit/Fill, and capacity checks retain their existing credit. [Prior R14 evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7746925131)
+
+The smallest compatible gate after R05 is **the new Frame method and the new Arabic style method, once per Android tier**. CQ38 still needs a mounted transform of an already-identified stroke in mixed Frame/Shape/Ink order through a real non-centered crop, history, and fresh named export. The existing mixed-ink fixture can cover it by changing one stroke through **Draw → Transform stroke**, verifying the unchanged siblings and order, and comparing decoded crossings before and after. [CQ38](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/eacc5682b372e83f8a587585fc91773763714353/docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md#cq38) · [Transform handler](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/eacc5682b372e83f8a587585fc91773763714353/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L6672-L6705)
+
+----- T352-00044 | 2026-12-15T21:03:05.560Z | Assistant -----
+I’ll add one mounted test that transforms an already identified stroke, applies an off-center crop, and checks that the named PNG retains the exact mixed order.
+
+----- T352-00045 | 2026-12-15T21:08:51.325Z | Assistant -----
+Created and verified detached fixture blob `7472f2bd46f17153070226c65fdd4386b54b23dc`. It adds only `transformOfIdentifiedStrokeKeepsMixedOrderThroughShiftedCropAndNamedPng` to `RegularInkOrderUiTest.kt`. Imports and every prior method, including the pending Frame-behind-stroke test, are byte-identical.
+
+The new test taps an identified stroke in **Draw → Transform stroke**, rotates it 90°, and physically drags a square crop to the right edge. It checks one history entry per edit, Undo and Redo, stable sibling IDs and paint order, fresh named reopen, and the exact original bytes. Seven independent decoded PNG probes distinguish the shifted source, the stroke’s old and new positions, and its crossings with the Frame, Shape, and sibling stroke.
+
+Source preflight passed. Runtime verification remains pending. The smallest compatible check is this method, the pending Frame-behind-stroke method, and Arabic Bold+Italic, once per Android tier after the separate R05 check. No branch, commit, or CI run was created.
+
+----- T352-00046 | 2026-12-15T21:09:22.697Z | Assistant -----
+I’ll assemble the four reviewed blobs on the frozen base and prepare a detached wrapper for the three affected methods on each Android tier.
+
+----- T352-00047 | 2026-12-15T21:11:56.862Z | Assistant -----
+Prepared and verified the detached R13/R14 application and signed-check wrapper. No launch ref was created, and no CI ran.
+
+| Object | Commit | Tree |
+|---|---|---|
+| Application | `0fc1fdd05a1629078334f2ebb6ec4c012aa8d578` | `6c108b20e4719c50e039b5e0c98f3f5cbb9c24f2` |
+| Signed-check wrapper | `3eda8e5dd7e72f063aad3fc9c4e2f1c0a091cfb5` | `184d67c24bca7c9816ce7ed40c325878019433a3` |
+
+The application has sole parent `eacc5682` and changes exactly the four specified blobs. The wrapper has the application as its sole parent and retains the six existing verification helpers. Workflow blob `f585ecba167d72508a9aeac081074965046aa8f8` selects exactly these three methods once on Android 10 and once on Android 15:
+
+- `arabicBoldItalicStaysEditableThroughNamedReopenAndPng`
+- `frameBehindChosenStrokeWithoutShapesKeepsEraseHistoryAndNamedPixels`
+- `transformOfIdentifiedStrokeKeepsMixedOrderThroughShiftedCropAndNamedPng`
+
+The existing JVM, signed APK, exact-selector, and receipt gates remain in the wrapper. The future launch ref `codex/r13-r14-style-geometry-check` is absent. R05 and the earlier qualified methods remain outside this run’s scope.
+
+----- T352-00048 | 2026-12-15T21:17:08.193Z | Assistant -----
+I’ll take over the R13/R14 run and verify the signed input archive and the exact three Android results per tier.
+
+----- T352-00049 | 2026-12-15T21:31:33.353Z | Assistant -----
+**Five of the six mounted executions passed.** Android 15 passed all three methods. Android 10 passed Arabic Bold+Italic and Frame-behind-stroke. Its mixed Transform/Crop method timed out waiting for the visible Crop overlay after 15 seconds. The stroke transform, Undo/Redo, and centered 1:1 preset had already been verified. The off-center drag, subsequent history checks, named reopen, and PNG comparison were unreached on Android 10. [Run 49649474265, attempt 1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49649474265) · [Android 10 failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49649474265/job/152924126675)
+
+The full JVM suite and APK assembly passed. Both Android archives matched the verified signed APK input hashes and recorded successful fresh installs. Raw results and JUnit agree on the individual method outcomes. Android 10’s JUnit also recorded a converter error, even though the launcher and capture exits were zero.
+
+The archived evidence does not establish whether the Crop overlay was absent or clipped. The bounded follow-up is the affected Android 10 method alone, with a check for dialog and keyboard teardown and diagnostics for Crop overlay count and bounds. The 15-second limit and physical drag remain part of that check. No rerun or source change was made.
+
+----- T352-00050 | 2026-12-15T21:32:28.072Z | Assistant -----
+I’ll use the retained Android 10 failure to narrow the Crop check and add diagnostics while keeping the real drag, named reopen, and pixel assertions intact.
+
+----- T352-00051 | 2026-12-15T21:36:58.401Z | Assistant -----
+Prepared the detached Android 10 Crop diagnostic. The archived failure does not establish whether the overlay was absent or clipped, so the application behavior is unchanged. The fixture now records Transform dialog teardown, keyboard and window state, the selected 1:1 preset, Crop overlay count and bounds, and any visible preview error. The same 15-second wait, physical drag, and exact history, named-reopen, PNG, and source assertions remain in place.
+
+| Object | Exact identity |
+|---|---|
+| Fixture blob | `29be9dbc97495289496087e23d54c24900d8a74d` |
+| Application commit | `7c832eb83fb869a0fa58f50cec6d509854141f8a` |
+| Android 10 wrapper commit | `d4b885e19d58ae60a49e77798af4aa3b1355ce83` |
+
+The wrapper selects only `RegularInkOrderUiTest#transformOfIdentifiedStrokeKeepsMixedOrderThroughShiftedCropAndNamedPng` on API 29. The five passing executions retain their original evidence. No launch ref was created, and no CI ran.
+
+----- T352-00052 | 2026-12-15T21:39:12.251Z | Assistant -----
+I’ll verify the Android 10 diagnostic run and report what it actually observes at the Crop boundary. The five earlier passes stay credited to their original run.
+
+----- T352-00053 | 2026-12-15T21:51:44.490Z | Assistant -----
+**The Android 10 mixed-order Transform/Crop test passed.** It confirmed that Apply closed the Transform dialog, the selected 1:1 Crop control was visible, and both drag points were inside the visible touch area. The physical drag moved the crop off-center. The test then verified the stable object order, Undo/Redo, fresh named reopen, independently decoded PNG pixels, and unchanged original bytes. [Run 49653835765, attempt 1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49653835765)
+
+The full JVM and APK build passed. The Android archive matched the signed APK inputs and recorded successful fresh installs. Raw instrumentation and JUnit agree on **1 passed, 0 failures, 0 errors, and 0 skips**, with all required exits zero.
+
+The earlier Android 10 overlay timeout remains recorded with its cause unresolved. The five earlier passing executions retain their original evidence. No additional run or source edit was made.
+
+----- T352-00054 | 2026-12-15T21:52:15.875Z | Assistant -----
+I’ll reconcile the newly passed mixed-order Crop route with the retained Regular and Collage results, then check whether CQ38 still has a distinct engineering gap.
+
+----- T352-00055 | 2026-12-15T21:54:40.320Z | Assistant -----
+**R14 can close at its supported engineering scope after the exact #455 merge and the qualified mixed Transform/Crop carry.** I found no distinct outstanding Regular or selected Collage tile workflow in CQ38 and blueprint §5. [CQ38](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/eacc5682b372e83f8a587585fc91773763714353/docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md#cq38) · [Blueprint §5](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/1ab5550aa6d593b2ef776a81829b4be1662f1dd9/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md#5-complete-regulars-photographic-studio)
+
+- **Selected Collage tile.** The retained mounted checks cover Move and Transform, rotated Shape resizing, typed order and Eraser behavior, Frame controls, and named Fit/Fill delivery with independent layout-border pixel checks. They also verify sibling and original custody, Done, and parent Undo/Redo. [R14 child evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/1ab5550aa6d593b2ef776a81829b4be1662f1dd9/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L200) · [Retained typed-order receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7746925131)
+- **Regular.** #455 adds the actual Frame-behind-chosen-stroke action, including cancellation, stale-action protection, Eraser fragment order, Undo/Redo and independently decoded named output. The separate mixed fixture verifies a selected stroke transform and a real off-center Crop with stable Frame, Ink and Shape order, full history, named reopening and independent PNG checks. Credit Android 15 from the original run and Android 10 from the affected-only run. Keep the original Android 10 invisible-overlay failure recorded with its cause unresolved. [#455](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/455) · [Original grouped run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49649474265) · [Affected Android 10 run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49653835765)
+
+Both hosts use the same stable-ID operation paths. The mounted receipts establish each host’s ownership and output boundaries. Physical handset acceptance and final integrated qualification remain separate and open.
+
+----- T352-00056 | 2026-12-15T21:54:56.233Z | Assistant -----
+I’ll trace the pinned Android runner and the existing picker tests to see what they can prove about an external Back gesture.
+
+----- T352-00057 | 2026-12-15T21:58:31.737Z | Assistant -----
+**The signed emulator harness can support one real external-picker gesture test on API 29 and API 35.** The existing harness has the input and window-observation APIs. It still needs a gesture-mode preflight and a positive, in-progress observation from the actual guest. The current receipts establish neither. [Signed wrapper](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d4b885e1/.github/workflows/android-sharded-pilot.yml#L193-L228) · [S04 handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7751102906)
+
+- **Picker and focus.** Use the mounted GIF workspace with its real Activity result registry. From a dirty GIF, choose **Open GIF…** and **Discard** to launch `OpenDocument("image/gif")`. Resolve and record the actual external component on each guest, then require the visible picker and its focused window before injecting touch. The existing GIF test helpers already correlate the active accessibility root with the focused window and inject display-coordinate touchscreen events. [Real registry mount](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/221c1daac0f42a30b0093e46fa28bf13e4169bde/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt#L3506-L3535) · [Picker contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/221c1daac0f42a30b0093e46fa28bf13e4169bde/app/src/main/java/com/greenezone/gzphotoeditor/ui/GifMakerScreen.kt#L560-L585) · [Focus and input helpers](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/221c1daac0f42a30b0093e46fa28bf13e4169bde/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt#L1015-L1122)
+- **Gesture recognition.** Record the guest fingerprint and effective mode, require SystemUI’s `navigation_mode=2` and an enabled edge handler, and restore the original mode if the dedicated wrapper changes it. For the half gesture, capture the full display at baseline and again after the inward move while touch is still down. Require the identifiable SystemUI edge arrow before reversing toward the same edge and releasing. Android 10’s arrow activates after its swipe threshold and retracts on reverse motion. Android 15 can additionally report `BackPanelController`’s `ENTRY` or `ACTIVE` state and side if the packaged guest exposes that dump. An enabled handler, successful injection, or the app’s own Back callback cannot establish recognized movement in the picker. [Android 10 mode readback](https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/android-10.0.0_r1/packages/SystemUI/src/com/android/systemui/statusbar/phone/NavigationModeController.java#L172-L205) · [Android 10 arrow and reversal](https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/android-10.0.0_r1/packages/SystemUI/src/com/android/systemui/statusbar/phone/NavigationBarEdgePanel.java#L550-L619) · [Android 15 gesture state](https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/android-15.0.0_r1/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/BackPanelController.kt#L985-L989) · [Android UiAutomation](https://developer.android.com/reference/android/app/UiAutomation)
+- **Custody and qualification.** Verify the same picker stays focused after the reversed gesture. Open a fresh request for each left and right commit, require exactly one return to the GIF workspace without a second pop, and compare the acknowledged owner, recipe, checkpoint, both history sides, named record and original bytes. The previous test covers Back keys while a replacement read is held, and the injected-picker test covers canceled and stale results. If a guest supplies no positive marker while touch is held, the defensible scope on that tier is the two real edge commits and custody. Keep the half gesture open there and retain physical handset acceptance separately. [Prior held-read receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7750279556) · [Existing custody fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/221c1daac0f42a30b0093e46fa28bf13e4169bde/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifDepartureContractTest.kt#L381-L427)
+
+This was a source and receipt review. The Google guest’s actual in-progress marker has yet to be observed.
+
+----- T352-00058 | 2026-12-15T21:59:10.158Z | Assistant -----
+I’ll prepare a detached signed-runner template that verifies gestural mode on the guest and leaves picker focus, touch, and arrow evidence to Sol 2’s fixture.
+
+----- T352-00059 | 2026-12-15T22:08:23.030Z | Assistant -----
+Prepared and verified detached workflow blob **`9952551b64f65d4dbb280719761321f2d923f081`** for `.github/workflows/android-sharded-pilot.yml`. The template is disabled. It fixes the selector to `AndroidGifDepartureContractTest#externalVideoPickerEdgeBackKeepsDirtyGifWork`, once on API 29 and once on API 35. The exact app commit, tree and fixture blob remain unbound. [Detached workflow blob](https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/9952551b64f65d4dbb280719761321f2d923f081)
+
+The wrapper records the disposable guest’s fingerprint, API, user, effective navigation mode and stock edge handler. When a mode change is needed, it snapshots the navigation overlay category and verifies exact restoration at teardown. It preserves partial fixture logs if a method fails. Full qualification requires the exact signed APK pair, one clean raw and JUnit result per tier, the required exits, and all six ordered fixture markers.
+
+Sol 2’s fixture owns `NAV_READY` immediately before the touch stream, after API 29’s inherited zygote restart. `HALF_RECOGNIZED` requires the visible stock Back arrow before reversing or lifting the finger. `HALF_REVERSED` requires the actual reversed movement and release, arrow retraction, and the same picker still focused. The two commit markers each require a separate picker request, one return to the editor and that action’s custody checks.
+
+The GitHub blob read back byte-for-byte. Offline shell and Python syntax checks passed. Synthetic receipts on both tiers passed the clean path and rejected missing or duplicate gesture markers and a wrong restored overlay. The actual guest gesture remains pending the bound signed check.
+
+----- T352-00060 | 2026-12-15T22:08:33.453Z | Assistant -----
+I’ll compare the original interchange requirements with the published support matrix and qualified receipts to identify the smallest remaining workflow.
+
+----- T352-00061 | 2026-12-15T22:12:37.513Z | Assistant -----
+**P11 remains open. Fix the real ORA/PSD import so the owner sees material losses before the editor replaces the current work.** CQ30 explicitly requires review before adoption. On #456, `ProWorkspaceScreen` calls `finishDeparture`, installs the imported document and only then shows **Import details**. That dialog offers **Done**, and Back merely dismisses it. A person opening a PSD whose resources will be omitted from native Save and re-export therefore sees the loss only after the previous working state has been replaced. [CQ30](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/79177171/docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md#cq30) · [Import publication](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/79177171/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L5844-L5861) · [Current review actions](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/79177171/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L10705-L10715)
+
+- **First implementation and proof.** Main Sol owns `ProWorkspaceScreen.kt`. Retain the staged document and captured departure while the existing review is visible. Confirm through the existing ownership-checked publication path. Cancel, Back and dismissal should retire the stage while preserving the dirty document, selection, both history sides, named record and source bytes. Extend `ProPsdResourceReviewTest.kt` to prove those conditions while the review is open and after Cancel, then confirm a fresh import and retain the existing editable named reopen and independently decoded layered export. The current fixture already provides explicit source-only PSD records and identifies its own successful review as an after-adoption surface. [Existing fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/79177171/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProPsdResourceReviewTest.kt#L174-L228)
+- **Separate managed-source custody gap.** Ordinary unmasked ORA/PSD leaves are authenticated while staging, then kept as URIs. The later managed-path check validates the filename and file length without hashing the contents, and the ordinary renderer can decode those unbound bytes directly. The smallest proof is to replace one test-owned staged PNG with a different valid, same-dimension, same-length PNG at the same managed URI before a fresh named Open or export. The operation should refuse while protecting current work, then succeed after restoring the exact bytes. Main Sol owns the shared source, named-open and renderer boundaries. [Import source binding](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/79177171/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt#L27-L50) · [Managed source check](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/79177171/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraSourceStore.kt#L92-L119) · [Rendering source selection](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/79177171/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRaster.kt#L582-L614)
+
+Keep the existing native144 ORA resource custody, native146 PSD copyright, well-formed vector-mask refusal, folder-mask density and named reopen results at their verified scope. Native v40 verifies layered **TIFF** profile assignment and conversion. The smallest positive wider-color PSD workflow is a layered document tagged with the exact supported Display P3 ICC, which currently fails the PSD bridge’s sRGB-only gate. Its proof would need independently checked layer colors and straight alpha through named reopen and layered export, with any conversion disclosed before adoption. The published clipping, mask and effect refusals remain in force. Whole-row closure requires reconciling the final advertised editable tiers with CQ30, with handset acceptance separate. [Published support matrix](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/79177171/docs/PRO_INTERCHANGE_SUPPORT.md) · [Native v40 evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/79177171/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L145) · [PSD profile gate](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/79177171/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt#L197-L210)
+
+----- T352-00062 | 2026-12-15T22:13:03.596Z | Assistant -----
+I’ll extend the existing PSD fixture to verify that the review appears before publication, that system Back preserves the old project, and that a fresh confirmation adopts the layers exactly once.
+
+----- T352-00063 | 2026-12-15T22:15:37.631Z | Assistant -----
+Prepared and verified detached fixture blob **`910b6ff38b9928d39610959440f521c1c3bc5864`** for `ProPsdResourceReviewTest.kt`, based on #456 preimage `7f6a8be6`. The sole affected selector is `ProPsdResourceReviewTest#populatedResourceReviewPreservesCancelRefusalAndNamedExportRecovery`. The existing picker-cancel and malformed PSD refusal paths retain their exact selectors and assertions. [Detached fixture blob](https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/910b6ff38b9928d39610959440f521c1c3bc5864)
+
+The fixture checks the **Review PSD import** dialog before publication, presses real system Back, and verifies that both history sides, the selected layer, Reset, the named payload digest, and all retained source and destination bytes stay intact. A fresh request confirms **Open as layers** by touch and requires exactly one document publication, one content and source revision, and one history predecessor. It then verifies the distinct Reset state through named reopen and retains independent layered PSD export checks.
+
+The public cancellation assertions cover review dismissal and unchanged mounted and saved work. Private stage deletion remains outside the fixture’s observation. Runtime verification awaits the matching host change and the authorized signed check.
+
+----- T352-00064 | 2026-12-15T22:16:40.353Z | Assistant -----
+I’ll build the regression around an existing ORA named-open route and verify that the replacement is a valid PNG with the same length and dimensions.
+
+----- T352-00065 | 2026-12-15T22:21:41.958Z | Assistant -----
+Prepared and read back detached blob **`730d67b420784f844ce320cf4137e578233fbd38`** for `AndroidProOraRouteTest.kt` on #456. The affected selector is `AndroidProOraRouteTest#realOpenRasterPickerPreservesDirtyWorkOnInvalidFileAndNamedReopenUsesPrivateLayerSources`, run without `oraProcessPhase`. [Detached fixture blob](https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/730d67b420784f844ce320cf4137e578233fbd38)
+
+The fixture uses two valid 16×16, 8-bit RGB PNGs with equal encoded lengths and different colors and digests. It replaces only the test-owned red layer file at its exact managed URI, then requires the real named Open to refuse without publishing or changing the separately named dirty project, its Reset, either history side, or any original bytes. It restores the red file in `finally` and verifies a fresh named Open, an opacity edit, and independently decoded layered and merged ORA output.
+
+An offline check verified PNG framing, CRCs, distinct samples and equal 852-byte lengths for the equivalent pair. The mounted fixture also checks Android decoding and same-URI byte readback. Runtime qualification awaits the managed-source guard and its signed check.
+
+----- T352-00066 | 2026-12-15T22:22:10.797Z | Assistant -----
+I’ll implement the managed-source check in `ProOraSourceStore.kt` and verify that its decode API authenticates the same bytes it returns.
+
+----- T352-00067 | 2026-12-15T22:25:41.047Z | Assistant -----
+Prepared and read back detached `ProOraSourceStore.kt` blob **`f853f5a61b5d39f79fbffb2f6d61fe7ce3734796`** on #457. The existing import staging, verification and canonical URI checks retain their behavior. [Detached store blob](https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/f853f5a61b5d39f79fbffb2f6d61fe7ce3734796)
+
+- `verifySource` streams the managed file for named-open preflight and authenticates it against the SHA-256 in its legacy URI. It checks cancellation and enforces the existing 16 MiB source limit.
+- `snapshot` hashes and copies bytes from the same read-only regular-file descriptor, then returns the existing `ProMaskSource.Snapshot` for decoding and cleanup. The reader opens with `O_NOFOLLOW`. Recognized damaged sources throw, while unrelated URIs return `false` or `null`. [Android descriptor APIs](https://developer.android.com/reference/android/system/Os) · [Android open flags](https://developer.android.com/reference/android/system/OsConstants)
+
+The platform signatures and the existing snapshot interface were checked against source. Named Open and renderer wiring, Kotlin compilation, and the mounted same-URI regression await Main Sol’s composed candidate.
+
+----- T352-00068 | 2026-12-15T22:26:39.178Z | Assistant -----
+I’ll mark which PSD notes require confirmation before import, then trace the mounted fixtures that exercise those notes.
+
+----- T352-00069 | 2026-12-15T22:28:26.015Z | Assistant -----
+Prepared and read back two detached blobs on #457. `ProOraRecordNote` now carries `requiresImportConfirmation`, which defaults to `false`. The PSD import bridge sets it for original-only non-ICC resources, including unsupported copyright encodings. Canonical copyright, profile handling, supported masks and folder information still use the existing post-adoption details. Review text and order are unchanged. [ProOraModel.kt blob](https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/854fb9ca5286f8653a56ec83a81be1950d04cdef) · [ProPsdNativeBridge.kt blob](https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/86e96865a93746b4476de5fd7643192ea8b70ce0)
+
+Of the nine Android PSD fixture files reviewed, **only** `ProPsdResourceReviewTest#populatedResourceReviewPreservesCancelRefusalAndNamedExportRecovery` mounts a successful import containing original-only resources and needs the new **Review PSD import** and **Open as layers** actions. Its detached fixture already uses those actions. The direct resource and copyright codec checks have no mounted dialog, and the other mounted routes retain their existing selectors. [Affected fixture blob](https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/910b6ff38b9928d39610959440f521c1c3bc5864)
+
+The host still needs to consume the flag and qualify the staged confirmation flow. No CI was run.
+
+----- T352-00070 | 2026-12-15T22:29:15.994Z | Assistant -----
+I’ll trace layered export’s source reads, then bind the managed layers to authenticated bytes and add the corrupted-source check to the existing ORA journey.
+
+----- T352-00071 | 2026-12-15T22:31:30.728Z | Assistant -----
+Prepared and read back the detached P11 export pair. [ProOraInterop.kt `1e873fd5`](https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/1e873fd5c7255d4f1407c37f78e4042132e7fc4f) · [AndroidProOraRouteTest.kt `d9916ae5`](https://api.github.com/repos/MrSkyrimFan/GZ-Mobile-001/git/blobs/d9916ae571dabce0fc55a40edcbf3247e57605f0)
+
+The shared ORA/PSD planner now authenticates the legacy managed digest when it captures the source reference and decodes each layer and the merged image from a verified snapshot. External sources continue through the existing source reader.
+
+The existing ordinary mounted selector now attempts **Export OpenRaster** while the changed managed layer is active. It requires a visible refusal, no destination launch or export journal, unchanged destination bytes and unchanged work. The same journey then checks named-Open refusal, restores the original bytes, and verifies a fresh Open, an opacity edit, and independently decoded layered output.
+
+Runtime verification awaits the composed store, named-open and renderer changes.
+
+----- T352-00072 | 2026-12-15T22:31:55.974Z | Assistant -----
+I’ll trace the production callers of `ProRaster`, focusing on which paths can reach managed ORA/PSD layers without a context.
+
+----- T352-00073 | 2026-12-15T22:35:40.413Z | Assistant -----
+On the composed `e390432e` input, I found no normal Pro route that decodes an imported ORA/PSD layer through the resolver-only overload. The live preview, mask and brush previews, flattened export, and native derivative rendering all pass a `Context`. The context-free `ProRaster.render(ContentResolver, …)` overload still exists, and `BrushPreview` still permits an omitted context. The mounted production brush caller supplies it explicitly. [Renderer overloads](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e390432e6127cec124d0063ad276d521765bac80/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProRaster.kt#L624-L681) · [Mounted callers](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e390432e6127cec124d0063ad276d521765bac80/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L7774-L7893)
+
+**The composed boundary covers named Open, rendered output, and layered ORA/PSD export.** Named Open checks managed image references in both Current and Reset on the IO dispatcher before either publication branch. The renderer and layered exporter authenticate the bytes they actually decode. I found no new import or declaration-scope blocker. The pending import’s UI-thread `take()` gives confirmation, dismissal, or disposal one staged handle to adopt or release. [Named preflight](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e390432e6127cec124d0063ad276d521765bac80/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L6038-L6099) · [Layered reads](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e390432e6127cec124d0063ad276d521765bac80/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt#L170-L200) · [Stage ownership](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e390432e6127cec124d0063ad276d521765bac80/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L920-L939)
+
+Two separate consumers remain outside that proof. Ordinary **Save** can serialize a recipe that references damaged private bytes even though a later composed Open rejects them. The **`.gzpropack` and `.gzprolink`** capture path can also accept a fresh digest from replacement bytes at an unbound managed URI. Both formats share `EmbeddedProProjectFile.capture`, which needs its own legacy-digest binding before claiming portable custody. [Named Save dispatch](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/37b91972/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L3934-L3964) · [Portable capture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/37b91972/app/src/main/java/com/greenezone/gzphotoeditor/editor/EmbeddedProProjectFile.kt#L104-L145)
+
+----- T352-00074 | 2026-12-15T22:36:18.858Z | Assistant -----
+I’ll reconcile the board and exact P11 inputs before dispatching the two-method signed check on Android 10 and 15.
+
+----- T352-00075 | 2026-12-15T22:39:35.404Z | Assistant -----
+P11 stopped before dispatch. The launch ref returned 404, and this check created no CI run.
+
+The detached wrapper `71b6cef5e269aaddb7782146fcd161c9f8c56382` has exactly seven runner-only changes. It binds the two affected mounted methods once each on Android 10 and 15 to app `8da274c1a35afb36bebad1068e0dcff1a394853a`. The hold arrived before publication because immediate screen teardown can precede the effect that would clean up the staged PSD import. The wrapper remains detached pending a corrected app and verified input pins.
+
+----- T352-00076 | 2026-12-15T22:40:51.801Z | Assistant -----
+I’ll check who owns the staged import during disposal and confirmation, then verify the corrected app before rebinding the wrapper.
+
+----- T352-00077 | 2026-12-15T22:57:58.969Z | Assistant -----
+P11 qualified on [run 49666238333, attempt 1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49666238333). Both mounted methods passed on Android 10 and Android 15, with zero failures, errors, or skips. I reconciled the signed APK hashes, successful installations, exact selectors, raw runner results, JUnit reports, and exit receipts. Android 15’s durable guest also returned zero.
+
+- **PSD import review** preserved dirty work, named bytes, and both history sides through the warning and real system Back. A fresh selection and confirmation completed the named edit, reopen, Reset, and export journey.
+- **OpenRaster source custody** refused export and named Open after valid pixels were substituted at the managed URI. Restoring the original bytes allowed a fresh named Open and layered export with independent pixel and source-byte checks.
+
+Immediate disposal before recomposition was verified in source. The mounted run exercised ordinary Back and confirmation. The previous wrapper stayed detached and unlaunched. I read back the [terminal receipt on #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7752643366) and ended the watch. Main Sol owns integration.
+
+----- T352-00078 | 2026-12-15T22:58:46.760Z | Assistant -----
+I’ll compare the eight signed P11 files with both integration bases and check whether the intervening GIF and keyboard changes affect either qualified method.
+
+----- T352-00079 | 2026-12-15T22:59:58.346Z | Assistant -----
+The signed P11 evidence carries forward without replay if #460 merges with its verified prospective tree `82d68347738f7f297ae9216e70c6865f10ab8953`. All eight signed product and fixture preimages match actual #459 and that prospective #460. #459 changed the GIF Timed Caption deck, its fixture, and the ledger. #460 changes two keyboard fixtures and two evidence records. Neither alters the P11 paths exercised by the two passing methods on each Android tier.
+
+The #460 documentation preimages are `0c27376a` for child evidence and `3293a242` for the ledger. All hourly correction targets still match by text. The two historical ledger targets shifted to lines 2209 and 2225 after the new entries. The carry should preserve the new GIF caption, naming Back, and Pro keyboard evidence. [Hourly correction record](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7752541375)
+
+Credit the mounted PSD pre-adoption warning, Back and fresh confirmation, and the OpenRaster tamper refusal and restored named reopen and export. Immediate teardown remains source-verified. Portable capture, process recovery, wider interchange, and device acceptance retain separate gates. [Exact signed receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7752643366)
+
+----- T352-00080 | 2026-12-15T23:00:48.302Z | Assistant -----
+I’ll add one mounted named-Save case that checks the visible refusal and then saves and reopens after the exact original bytes are restored.
+
+----- T352-00081 | 2026-12-15T23:05:02.346Z | Assistant -----
+Prepared and read back detached fixture blob `f5f6ec255ae439065c931dfc55213a20e200685e` for `AndroidProOraRouteTest.kt`. It adds one method, `saveAndSaveAsRefuseChangedImportedLayerUntilItsOriginalIsRestored`, and preserves every existing method and import byte-for-byte.
+
+The method mounts a real OpenRaster import, saves it, and creates dirty edits with both Undo and Redo available. It substitutes valid same-length pixels at the managed source URI and checks that both named Update and Save As display the restore instruction and preserve the full dirty session, existing named bytes, and occupied slots. After restoring the original bytes, it explicitly updates the same named project and opens it from a fresh editor, checking the edited document, Reset baseline, decoded pixels, and source bytes.
+
+The fixture has passed source preflight. It remains detached and awaits the composed production Save guard and mounted qualification.
+
+----- T352-00082 | 2026-12-15T23:05:17.689Z | Assistant -----
+I’ll trace ordinary and captured Pro Save through the shared host, including where source verification can race with named publication.
+
+----- T352-00083 | 2026-12-15T23:07:05.084Z | Assistant -----
+The shared `ProWorkspaceScreen.saveProject` dispatcher covers ordinary Update, Save As, explicit Replace, and Save from its dirty-departure dialog. Verify managed ORA sources referenced by the captured **Current and Reset** documents. Deduplicate by URI and bound source identity, preserve cancellation, and keep the restore-original refusal distinct from a stale target or storage failure.
+
+Two boundaries need separate handling:
+
+- **Captured ownership.** `PhotoEditorScreen.saveCapturedPro` currently takes the direct-write fallback when `previous == null` before requiring `ownsProCapture`. A valid standalone capture and a stale capture should be distinguished. The parent’s inline workspace-switch Save also calls `NativeWorkStore.saveNamed` directly and bypasses the Pro screen dispatcher.
+- **Source identity at publication.** The native mutex protects manifest and named-target publication. The ORA lock protects staging a new UUID directory. Neither binds the source path to an earlier hash check. For a later writer-level guard, the smallest common seam is after payload encoding and before identity reservation and publication in `ProStore.writeProject`, with a typed refusal carried back to the UI. Linked manifests can retain additional Pro history and baselines, so the Current and Reset check does not establish broader linked-history custody.
+
+The detached fixture matches the confirmed **Pro project not saved** dialog and **Return to edits** action. It exercises real Update and Save As through the standalone screen fallback, checks exact dirty and saved state, then verifies a fresh named Open after source restoration. The captured callback and inline-switch routes remain outside that fixture’s scope.
+
+----- T352-00084 | 2026-12-15T23:07:29.057Z | Assistant -----
+I’ll check the late ordinary tests against the proposed #461 source and the existing receipts, looking for selector or discovery mismatches.
+
+----- T352-00085 | 2026-12-15T23:09:05.848Z | Assistant -----
+**#461 adds or removes zero ordinary test selectors.** Its two changed fixture files retain these exact IDs:
+
+- `com.greenezone.gzphotoeditor.ProPsdResourceReviewTest#populatedResourceReviewPreservesCancelRefusalAndNamedExportRecovery`
+- `com.greenezone.gzphotoeditor.AndroidProOraRouteTest#realOpenRasterPickerPreservesDirtyWorkOnInvalidFileAndNamedReopenUsesPrivateLayerSources`
+
+Both remain eligible for unfiltered AndroidJUnitRunner discovery. The ORA method uses the ordinary custody path when `oraProcessPhase` is absent. Carry the existing Timed Caption, keyboard, and IME inclusion disposition; no selector change or replay is needed for those methods. [#461 proposed integration](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/461) · [P11 signed receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7752643366) · [Keyboard and IME signed receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7752458105)
+
+Q01 closure still requires discovery and reconciliation against the frozen final application on both API tiers.
+
+----- T352-00086 | 2026-12-15T23:09:24.087Z | Assistant -----
+I’ll compare the GIF reader and portable P11 changes against the proposed #461 tree, including any shared file that needs an exact match.
+
+----- T352-00087 | 2026-12-15T23:11:03.084Z | Assistant -----
+The GIF reader and portable P11 changes can share the next carry on #461’s verified prospective tree `71969d06`. Four files need replacement:
+
+| File | Current blob | Qualified blob |
+|---|---|---|
+| `GifStore.kt` | `1664bc50` | `e7352709` |
+| `AndroidGifProjectIdentityTest.kt` | `d298d724` | `48829109` |
+| `EmbeddedProProjectFile.kt` | `d571d4b0` | `16eaae7b` |
+| `AndroidProEmbeddedProjectTest.kt` | `2700028d` | `0134dba4` |
+
+The portable candidate’s fifth supplied file, `ProOraSourceStore.kt`, is already byte-identical on #461 at `f853f5a6`. The GIF change is confined to timestamp reading. I verified that the #458 writer and its existing mounted test body are byte-identical. [GIF reader receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7752861909)
+
+The tested portable export entry point and its transfer and format dispatchers match #461. Carry credit for refusal in both portable export modes and for restored **embedded** export and reopen. The #461 named Open and layered ORA proof remains separately credited, as does the pending named Save work. [Portable P11 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7752892516)
+
+----- T352-00088 | 2026-12-15T23:11:17.185Z | Assistant -----
+I’ll check the final Save guard and fixture together, focusing on the actual dialog behavior, nullable Reset, and the existing Save and Open routes.
+
+----- T352-00089 | 2026-12-15T23:12:42.140Z | Assistant -----
+The corrected Save guard `9874b6a2` and fixture `f5f6ec25` pass source preflight against actual #461. The earlier Kotlin mismatch is resolved. The verifier accepts a nullable Reset document and checks its layers when present. The two existing mounted methods, their hooks, and all imports remain byte-identical.
+
+The standalone Save dispatcher verifies managed originals before it reaches the named writer. On refusal, the fixture checks the exact restore instruction, returns through **Return to edits**, and compares the dirty session, history, named bytes, and occupied slots. Restoring the original allows an explicit Update and fresh named Open. The test cleanup is limited to its own archive, import directory, and project names.
+
+Mounted qualification is still pending. This review covers the standalone Save route and does not establish shared inline-switch or linked publication behavior.
+
+----- T352-00090 | 2026-12-15T23:12:56.289Z | Assistant -----
+I’ll prepare the single-method Save wrapper from the qualified P11 configuration and keep it unbound until the exact app and tree are available.
+
+----- T352-00091 | 2026-12-15T23:14:31.721Z | Assistant -----
+The bound workflow blob `724283b3547dd158563a1927401caec31d98f4c1` is ready at `.github/workflows/android-sharded-pilot.yml`. It pins app `316bcd3ccb5f90c761edbc11a1dd912eb972885b` and tree `615602638ba3f13b693e87a59d5ca0dfbbe5544c` for `codex/p11-ora-save-check-1215`.
+
+I read back the hosted blob and verified the existing setup pins, exact parent and tree guards, and receipt checks. It selects only the new Save method, once in the ordinary phase on Android 10 and Android 15. The named Open refactor preserves the same Current and Reset verification, so the existing #461 evidence remains applicable. The workflow remains detached, with publication and dispatch owned by Main Sol.
+
+----- T352-00092 | 2026-12-15T23:14:54.095Z | Assistant -----
+I’ll prepare the evidence checks for the Save run, including how to distinguish an Update refusal, a Save As refusal, and a failure during restored Save or Open.
+
+----- T352-00093 | 2026-12-15T23:19:51.721Z | Assistant -----
+[Save run 49671988244/1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49671988244) stopped before compilation, signing, or instrumentation. Checkout succeeded at the expected wrapper commit. The first source-pin command then exited `127` because `.github/scripts/android-shard-runner.sh` was missing. The Android jobs were skipped, so Update refusal, Save As refusal, restored Update, and fresh named Open all remain unverified for this candidate. [Raw inputs job](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49671988244/job/152998274287)
+
+The published tree contains the approved workflow YAML, omits five required runner scripts, and retains the base version of the sixth. My earlier readback confirmed the hosted YAML only. The bounded correction is to compose the same app and YAML with all six previously verified runner blobs, then verify the complete seven-file wrapper delta before any new dispatch. I preserved the failed run and ended my watch without a retry.
+
+----- T352-00094 | 2026-12-15T23:20:06.532Z | Assistant -----
+I’ll check the six runner files and their modes against the working P11 wrapper, then verify the corrected draft once it’s available.
+
+----- T352-00095 | 2026-12-15T23:32:49.370Z | Assistant -----
+[Corrected Save run 49673108888/1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49673108888) cleared the earlier missing-script failure. It then stopped at `compileDebugAndroidTestKotlin`. At `AndroidProOraRouteTest.kt:542`, I chained `assertTextContains` after `performTextReplacement`, which returns `Unit`. The existing PSD fixture shows the narrow correction: keep the field interaction and call the assertion separately. [Raw inputs job](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49673108888/job/153002219170)
+
+The source and selector guards, brand and permission checks, RAW fixture provisioning, and app assembly passed. The JVM test task was reached without a separate reported failure. Signing and both Android jobs were unreached, so this run provides no mounted evidence for Update, Save As, or restored Save and Open. I preserved both failed run records and stopped without editing or retrying.
+
+----- T352-00096 | 2026-12-15T23:33:20.911Z | Assistant -----
+I’ll split the failing text interaction into two calls, then verify that the detached fixture leaves every other assertion and prior method intact.
+
+----- T352-00097 | 2026-12-15T23:34:23.082Z | Assistant -----
+The corrected fixture is stored and read back as detached blob `3a6810a85e51fc1f7b528dba7ea720557291bd95`. Only lines 540–542 changed. The fixture now stores the field interaction, replaces the text, and asserts against the same field separately, matching the previously compiled PSD pattern.
+
+I checked all five Compose action calls in the added method. None chains another call from the action result. The earlier signed methods, imports, labels, and assertions remain byte-identical. No build, CI run, or branch was started.
+
+----- T352-00098 | 2026-12-15T23:34:47.472Z | Assistant -----
+I’ll check that #462’s GIF and portable export changes leave the ordinary Save path intact, then compare the rebound app and wrapper when they’re available.
+
+----- T352-00099 | 2026-12-15T23:52:26.599Z | Assistant -----
+The repaired Pro Save fixture passed **1/1 on Android 10 and 1/1 on Android 15**. Both tiers completed the same mounted journey: named Update and Save As refused the substituted managed source, then restoring the original bytes allowed an explicit Update under the same project ID and a fresh named Open with the expected edit, Reset baseline, and decoded pixels. [Run 49675824888/1](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49675824888)
+
+I verified all three archive hashes, both signed APK input hashes and successful installations, the exact raw method completions, JUnit results, and required exit values. Android 15’s durable guest also exited successfully. The earlier missing-runner-script and fixture-compile failures remain separate records. This result qualifies the standalone Save journey. The watch has stopped, and Main Sol owns the integration decision.
+
+----- T352-00100 | 2026-12-15T23:52:56.737Z | Assistant -----
+I’ll verify the four approved blobs on #464 and check whether Save and popup Tab traversal share any code that could change either result.
+
+----- T352-00101 | 2026-12-15T23:54:13.187Z | Assistant -----
+The standalone Save, GIF Tools Back, and Pro Tab results can share the carry on actual #464 `23c2a506`. I verified all four current preimages and the exact qualified replacements.
+
+| File | Current blob | Qualified blob |
+|---|---|---|
+| `ProWorkspaceScreen.kt` | `87e75e1c` | `9874b6a29903523605dc3ce3d3eb3a40cf24897e` |
+| `AndroidProOraRouteTest.kt` | `d9916ae5` | `3a6810a85e51fc1f7b528dba7ea720557291bd95` |
+| `AndroidGifDepartureContractTest.kt` | `607cb515` | `f60ae849de48843f13d3c13b3b7f6338461edf1a` |
+| `AndroidProInlineDockTest.kt` | `76e35c7d` | `5380ee372c30e3c6488e1e81beb0a6d07a5b90bf` |
+
+The new existing-only identity lookup serves unreadable GIF Delete. Normal Pro Save, named Open, and the healthy GIF project lookup retain their existing identity path. The GIF fixture never enters Delete. The Pro Tab fixture reaches Layers and Select with no dialog, and the Save guard adds no focus target or layout change on that route.
+
+No applicability issue requires replay. Keep the earlier failures and the wider qualification gates separate. [Save evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49675824888) · [GIF Tools Back and Pro Tab evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753766456)
+
+----- T352-00102 | 2026-12-15T23:54:45.772Z | Assistant -----
+I’ll add one named Save retry test that holds a real storage obstruction, verifies the old project stays intact, then removes the obstruction and retries from the same dialog.
+
+----- T352-00103 | 2026-12-16T00:00:23.467Z | Assistant -----
+Prepared and read back detached fixture blob `3507d95513fdc8b84f588b524c05641d33f2a181` for `ProNamedSaveTest.kt`. It adds `namedV144UpdateKeepsPriorPayloadAndRetriesAfterStorageObstruction` and preserves both existing methods byte-for-byte.
+
+The fixture creates dirty named v144 work with both Undo and Redo available, then blocks Update using only its own `.gzpro.new` directory and sentinel. It checks that the storage warning preserves the exact named payload, UUID, version, Current and Reset resources, live history, and original bytes. It then removes the obstruction, retries from the same Save dialog, and checks that the version advances under the same UUID. A fresh named Open must restore the expected Current and Reset in a distinct working owner.
+
+The storage and retry paths were checked in source. Mounted qualification remains pending. No branch, build, or CI run was started.
+
+----- T352-00104 | 2026-12-16T00:01:16.918Z | Assistant -----
+I’ll check the v144 fixture against the pending Save host, including the actual storage-retry dialog, payload encoding, and fresh-open ownership checks.
+
+----- T352-00105 | 2026-12-16T00:02:47.269Z | Assistant -----
+The detached v144 fixture passes source preflight against #464 and the pending #465 Save host. I found no blocker.
+
+- The test-owned `.gzpro.new` obstruction reaches `STORAGE_FAILURE` while the prior named payload remains readable. The actual **Save Pro project** dialog displays the storage guidance and keeps the captured Update available through **Save**.
+- The fixture checks raw v144 Current and Reset resources, named payload bytes and version, UUID, the original photo, and the full acknowledged working state with both history sides. After retry, it requires a new version under the same UUID and a fresh named Open in a distinct native owner.
+- The Layers visibility labels and dialog actions match their actual controls. All seven touch calls end their interaction chains, and the fixture introduces no text-replacement chaining.
+
+For qualification, reuse the seven-leaf signed wrapper family from `4d174cb4` with only `com.greenezone.gzphotoeditor.ProNamedSaveTest#namedV144UpdateKeepsPriorPayloadAndRetriesAfterStorageObstruction` once per Android tier in the ordinary phase. Keep Android 15’s durable guest receipts. No source or runtime state was changed.
+
+----- T352-00106 | 2026-12-16T00:03:06.921Z | Assistant -----
+I’ll trace the actual Pro-to-Regular Save action and look for one existing mounted fixture that can isolate a source referenced only by Reset.
+
+----- T352-00107 | 2026-12-16T00:05:13.873Z | Assistant -----
+The smallest viable fixture is `AndroidU1ReviewProSaveTest.kt` at `401ee91f1ab1487ea6572032e038686961a5ba46`. Add one mounted method and preserve the existing held-Save test. That test deliberately lets an authorized captured revision publish after Cancel and a newer edit, so source authentication should use the captured Current and Reset without adding a new live-ownership check after the existing hold.
+
+The new method needs the real Activity context for both `PhotoEditorScreen` and the managed original store. The existing test’s remapped `filesDir` cannot establish custody through the real FileProvider. Use two test-owned managed originals, keep Current’s original intact, and alter only the original referenced by Reset.
+
+The decisive journey is:
+
+1. Open the existing named project, create dirty work with both history sides, and use the actual Pro-to-Regular **Save current work** action. Require a visible source refusal, no destination transition or named publication, and exact retained owner, history, named bytes, and source custody.
+2. Restore the exact Reset original, deliberately start the transfer again, and require arrival in Regular with the same named UUID and an advanced version for the exact Current and Reset. Reopen the saved project in Pro under a distinct working owner.
+
+The fixture needs a clean native root or an independently isolated real provider context, along with the final refusal wording. The standalone Save run remains separate. No source or runtime state was changed.
+
+----- T352-00108 | 2026-12-16T00:06:44.355Z | Assistant -----
+I’ll add the inline Save test with two real managed originals, keeping the altered one in Reset only and leaving the existing held-Save method untouched.
+
+----- T352-00109 | 2026-12-16T00:10:56.272Z | Assistant -----
+Prepared and read back detached fixture blob `15224c58428b31b055cd9a12f835ad859d58cbd3` for `AndroidU1ReviewProSaveTest.kt`. It adds `inlineProSaveRefusesChangedResetOnlyManagedOriginalThenTransfersAfterRestore` and preserves the existing held-Save test byte-for-byte.
+
+The new method uses two originals served by the app’s real FileProvider. It substitutes valid, same-length bytes only for the Reset original and checks that **Save current work** shows the restore instruction while preserving the dirty Pro owner, history, named payload, and identity. It then restores the exact original, deliberately retries the transfer, and requires arrival in Regular with the same project UUID and a new version. A fresh named Open in Pro verifies the saved Current, Reset, and both original files under a distinct working owner.
+
+The fixture requires no preexisting active native owner. Cleanup is limited to its own named project, observed working owner, and staged originals. Mounted qualification remains pending. No branch, build, or CI run was started.
+
+----- T352-00110 | 2026-12-16T00:12:09.640Z | Assistant -----
+I’ll trace how standalone typed Pro work is saved and reopened, focusing on whether the wire format preserves an absent Reset.
+
+----- T352-00111 | 2026-12-16T00:14:35.711Z | Assistant -----
+The nearest persistence seam is a **typed standalone Pro native manifest**. On #465, standalone Pro Save passes only the ordinary document and Reset to `ProStore.saveNamed`, so it loses the detached HDR interpretation. The ordinary writer also treats an absent Reset like a Reset equal to Current, and both `linkedPro` read paths substitute Current when Reset is absent. [NativeWorkStore.kt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt#L198) · [ProStore.kt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt#L2255) · [NativeWorkCodec.kt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt#L756)
+
+Keep the existing `.gzpro` manifest-pointer envelope so project enumeration and garbage collection continue to recognize it. Bind a new standalone Pro manifest version to the strict detached HDR record, including its source identities and explicit unavailable-Reset policy. Version 41 is the next unused native version on #465. The typed reader should require an absent Reset key and carry that state through a dedicated standalone named Open path. The existing direct and linked readers can retain their legacy Reset behavior. The typed host also needs to expose Reset as unavailable because its ordinary Reset action can derive a baseline from geometry. [Detached HDR record](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/843c5faef6b37fb042292e16e50e97662d9acf75) · [Standalone named Open](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProStandaloneNamedOpen.kt)
+
+The decisive workflow is one actual typed Save, fresh named Open, and deliberate re-save. Verify the named UUID and version, exact typed manifest, both original identities, and unavailable Reset after reopen and re-save. The existing numerical witness and earlier wire-version evidence retain their own scope.
+
+----- T352-00112 | 2026-12-16T00:16:46.716Z | Assistant -----
+I’ll make the fixture keep its staged originals unless teardown confirms that its named record is gone, including any pending publication files.
+
+----- T352-00113 | 2026-12-16T00:18:54.155Z | Assistant -----
+Corrected the inline Save fixture teardown in detached commit `d6d44bbd31b9b449ab57f2423a1911592f310ea1`, tree `26101789c9bfab2134302d7e507f456bef16988d`, with fixture blob `1189301ad5d96727dcbe3d612b761109ec9a6cd9`. I verified that `AndroidU1ReviewProSaveTest.kt` is the only changed file.
+
+The fixture now discards its managed originals only after verifying that its named payload, identity, backups, and publication files are absent and that its working owner has retired. An unknown replacement or ambiguous file state keeps the originals. If an assertion already failed, a teardown failure stays secondary to that assertion.
+
+The existing held-Save method and all inline behavior assertions remain unchanged. No branch was published and no CI ran.
+
+----- T352-00114 | 2026-12-16T00:19:29.190Z | Assistant -----
+I’ll compare the original S02 requirements with the retained Regular and Collage evidence, keeping the two pending fixtures outside the current result.
+
+----- T352-00115 | 2026-12-16T00:24:17.067Z | Assistant -----
+**Keep the S02 engineering row open for one named Collage reader check.** The retained evidence covers Regular’s twelve-record near-budget migration, Collage working-versus-named custody, and failed Collage publication preserving the healthy record. The two frozen cases address an admitted Collage edit and the Pro v144 named writer. I found no retained mounted check that selects an unsupported native Collage recipe while dirty work and a healthy legacy project are present. The missing-original and portable archive checks exercise different boundaries. [Original persistence contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md#L76-L80) · [S02 child evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L277-L278) · [Regular R1.1 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/docs/WORK_LEDGER.md#completed-r11--bounded-saved-projects-and-pro-rv4)
+
+The smallest fixture is `CollageReopenUiTest.kt` at blob `1d8aba7519e36c89f752c797195b3eed84eadd7a`. Open one test-owned `.gzc` with an unsupported version through the actual **Saved collages** chooser. Require the visible refusal, the same dirty document and history, and unchanged named and original bytes. Then choose a healthy v1 sibling through the same chooser, verify its independently decoded render, and verify that opening it preserved its saved UUID and bytes. The current source already exposes that route and refusal, so this is a proof gap. [Fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/app/src/androidTest/java/com/greenezone/gzphotoeditor/CollageReopenUiTest.kt) · [Selected Open and refusal](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt#L1319-L1335)
+
+After qualification and exact integration of that check and the two frozen scopes, the existing receipts support crediting the bounded S02 engineering row. Representative physical-provider, storage-pressure and capacity checks and final Q01 qualification retain their separate gates. [Collage external evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L234) · [Q01](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8564d1362a466536e31fed70a6f39cddf7673e07/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L303)
+
+----- T352-00116 | 2026-12-16T00:25:59.825Z | Assistant -----
+I’ll compare the selected Heal candidate with #466 and check whether the proposed S08 strip affects the mounted Repair route.
+
+----- T352-00117 | 2026-12-16T00:28:38.886Z | Assistant -----
+**The selected Heal fixture can qualify on #466 with one ordinary method per Android tier.** #466 retains the exact fixture preimage `ced3281e` and Pro host `9874b6a2`. The new fixture seeds one photo without a layer tree and edits two parameters on a committed Heal operation backed by stored `ORIGINAL` donor pixels. #466’s sampler change admits an isolated clipped Visible donor only for Clone, so that change does not alter the Heal fixture’s donor path. [Exact #466 delta](https://github.com/MrSkyrimFan/GZ-Mobile-001/compare/8564d1362a466536e31fed70a6f39cddf7673e07...b23ff41223080a1ec8f359f8b00a247ec9caea57) · [Selected Heal fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7754536558)
+
+Use `com.greenezone.gzphotoeditor.ProRepairHardnessUiTest#selectedHealRetainsCommittedHardnessThroughStrengthUndoAndNamedOpen` on API 29 and 35. The exact S08 revision `48a93d06` can affect this method’s setup. `openRepair` physically taps Tools while expanded, which can now request a reveal of the current Layers tab before the helper scrolls to Repair. A pointer activation cannot request keyboard focus, but the scroll interaction is real. If the exact new S08 mounted fixture is ready, qualify it and the new Heal method together on the composed app. Also retain the prior default Tab selector if the new S08 witness does not itself observe the unprompted first Tab entry. The supplied `48a93d06` has only the two production leaves, so the smallest ready scope is the one Heal method on #466. [Actual Tools helper](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProDockTestActions.kt) · [Detached S08 diff](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/48a93d063818e0ca7761d7957a7297067da4e573)
+
+The directly matching signed family is the #449 Hardness/Strength check, wrapper `6eed3a8c` and workflow blob `33b5ac62`. The more recent one-method clipped Clone check, wrapper `40806015` and workflow blob `eb1803f4`, uses the same six runner script blobs and is the closer template for a single selector. Rebind the application/tree and trigger pins, selector, and exact receipt expectations. The prior Hardness, Strength and clipped Clone results retain their existing scope. [Hardness/Strength proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7749073635) · [One-method clipped Clone proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7754119190)
+
+----- T352-00118 | 2026-12-16T00:30:35.394Z | Assistant -----
+I’ll trace the remaining R08 requirement against the optical-calibration evidence on #466 and identify the next supported action or external dependency.
+
+----- T352-00119 | 2026-12-16T00:32:03.906Z | Assistant -----
+**R08 has one concrete next check on an already supported camera.** On #466, the Canon EOS 20D accepts lens calibration for its developed **3504 × 2336** grid. The existing mounted EOS 20D fixture qualifies RAW development, named reopen and independent 16-bit color samples. The current record still lacks a mounted calibration check for that camera. [Lens admission](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularLensProfile.kt#L25-L71) · [EOS 20D registry](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/docs/REGULAR_RAW_CAMERA_VARIANTS.md#L167-L185)
+
+Use one focused mounted method in `AndroidRegularCanon20DCr2RouteTest.kt`, preimage `d861025b57d3a8d016a915bffad16a7b7201838b`. Reuse the existing CC0 Raw PIXLS 1018 original. Through the actual **Lens calibration** picker, verify refusal of a **3596 × 2360** sensor-grid profile while current work stays intact. Then apply a matching developed-grid profile, verify a nonidentity change in decoded PNG16 pixels against the existing independent anchors, and reopen the named work with the exact original and profile identities. [Mounted fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon20DCr2RouteTest.kt) · [Independent reference samples](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/androidTest/assets/raw_samples/canon_20d_color_anchors.json)
+
+Keep the qualified #438 Canon 40D, Canon 450D, Sony and Nikon results at their recorded scope. The proposed check qualifies only the EOS 20D mounted calibration route. Representative physical optics and handset performance retain their separate evidence requirements. [#438 and its signed proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/438) · [Current R08 dispositions](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L149-L155)
+
+----- T352-00120 | 2026-12-16T00:35:32.596Z | Assistant -----
+I’ll trace the text-width decoder into the existing readers and renderer, focusing on legacy bytes and what a user would see.
+
+----- T352-00121 | 2026-12-16T00:37:57.578Z | Assistant -----
+The decoder change preserves the saved caption width without changing rendered photo pixels or named-record identity. On #466, the only change is lowering the read floor from `.07f` to `.05f` at `EditDocumentCodec.kt:946`. The writer still emits the authored width. Flat Regular named reads still verify the selected record’s identity and byte version, legacy migration copies and hashes the original payload, and native Regular and Pro layer recipes use the same decoder. [Codec](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/main/java/com/greenezone/gzphotoeditor/editor/EditDocumentCodec.kt#L940-L949) · [Named record read](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/main/java/com/greenezone/gzphotoeditor/editor/PhotoProjectFiles.kt#L84-L97) · [Legacy byte preservation](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/main/java/com/greenezone/gzphotoeditor/editor/LegacyPhotoProjects.kt#L238-L297)
+
+Strict Regular portable recipes still require an exact encode/decode round trip and canonical re-encoding on read. Previously accepted packages remain readable. Canonical `.05` to below `.07` widths become representable with the corrected decoder. An older strict reader will refuse a newly written package containing one of those widths. `CreativeRaster` continues to use `.07` as the minimum for text layout, backdrop, arc and paragraph rendering. [Portable recipe checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularPortablePhotoRecipe.kt#L142-L172) · [Caption renderer](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/main/java/com/greenezone/gzphotoeditor/editor/CreativeRaster.kt#L349-L404)
+
+**One remaining UI discrepancy.** Regular’s selection guide and resize handle use the preserved width, so they can return at `.05` after reopen. The Width summary can show `+0.05` while the slider and its accessible range still bottom out at `.07`. That disagreement already existed after a live handle resize and can now persist through reopen. The tested Collage scope does not establish mounted Regular or portable coverage for it. [Regular selection guide](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L5562-L5575) · [Width control](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/main/java/com/greenezone/gzphotoeditor/ui/CreativeDecks.kt#L287-L290) · [Slider value and range](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorDock.kt#L886-L912)
+
+----- T352-00122 | 2026-12-16T00:39:01.032Z | Assistant -----
+I’ll locate the closest passed DNG wrapper and verify how the 916-byte fixture is supplied.
+
+----- T352-00123 | 2026-12-16T00:40:40.579Z | Assistant -----
+The closest passed setup is the ordinary API 29 and 35 DNG check from **49655355329/1**. It used app `b33ae7e257a6f2ed9d6dd670bc3cbbc1f4496867`, app tree `93a7773d61ec23cac1fc8e79ed68a92b8fb6ff0c`, and direct wrapper `32af8090bb71d1fcc84a5855b0adf2610d157c69`, tree `536ca6a9c6df30f8ddf92e6ef0cb3389f8362faf`. The retained receipt verifies one ordinary mounted DNG method per tier, the signed APK inputs, successful installations and zero required exits. The wrapper uses API 35 durable guest receipts and `--with-recovery false`. [Verified receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7751254060) · [Exact wrapper](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/32af8090bb71d1fcc84a5855b0adf2610d157c69)
+
+| Wrapper path | Exact blob |
+|---|---|
+| `.github/workflows/android-sharded-pilot.yml` | `e5f47f5507520a8415928c77c45df55595ccf8aa` |
+| `.github/scripts/android-attach-logcat-timings.py` | `4c61a3a018585071499b0a30f162772f9c641718` |
+| `.github/scripts/android-instrumentation-receipt.py` | `788062131dd6045f37009023d2ed5c8186ca0cbe` |
+| `.github/scripts/android-process-recovery.sh` | `8d7b5e76032f5d31a766f56292c4c0852071aa4f` |
+| `.github/scripts/android-shard-inventory.py` | `365acb5086c6730d7b5df2dbccc54d69798b9e7f` |
+| `.github/scripts/android-shard-runner.sh` | `d15967071a593016100c3bf5ad075a13ecbf3f0c` |
+| `.github/scripts/android-test-with-receipts.sh` | `325d691689f5bf4c3367c6c0ea676cf18537b1fd` |
+
+All seven leaves are mode `100644`. The wrapper also calls the inherited `prepare-camera-raw-fixtures.sh` at `f96606bb747b970fca010abf83d2f8332cdfb3a7` for its general build provisioning. The **916-byte** R04 DNG itself is assembled entirely in Kotlin from an inline 540-byte SOF3 DNG and synthetic rendered sibling directories. Its `3 × 4` identity is SHA-256 `24f3654226681a32bf799066e8b9cf46455dd3fa5fff0e05e1c4749fabf0def8`. The fixture stages those bytes into a test-owned URI, with no DNG asset or provisioning dependency. The prior rendered-preview result remains credited separately. [916-byte fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularDngRouteTest.kt#L401-L419) · [Fixture builder](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularDngRouteTest.kt#L983-L1038) · [Prior dual-tier proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47724365234)
+
+Rebind the final app and tree, trigger, exact per-tier selectors and receipt expectations for the compatible batch. A requirement to observe actual process death would invalidate the ordinary-only setup because it lacks external stop and resume phases.
+
+----- T352-00124 | 2026-12-16T00:43:30.903Z | Assistant -----
+I’ll review the detached R04 fixture against the existing named Open flow, pixel checks, and cleanup helpers.
+
+----- T352-00125 | 2026-12-16T00:45:00.941Z | Assistant -----
+**Source preflight clear for one affected method.** On #466, detached blob `b7674ae75ce9c7ad0b91449a8d65aed5063154d4` adds five imports, one test and its private PNG reader. I verified that removing those additions reproduces the exact `b2313a55` preimage. The selector is `com.greenezone.gzphotoeditor.AndroidRegularDngRouteTest#namedNeutralDngReopenRecoversClippedHighlightWithFreshExposure`.
+
+The fixture uses the mounted Save and named Open dialogs. It verifies a fresh owner with the same saved reference and DNG identity, confirms neutral Develop is enabled, then applies −1 EV. That edit must create one content revision and one Undo entry while preserving source identity, the named record and the earlier output. The existing fixture closes the Activity before removing its four owned media entries and private state. [Mounted fixture helpers](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b23ff41223080a1ec8f359f8b00a247ec9caea57/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularDngFixture.kt#L1057-L1101)
+
+I independently checked the sRGB rounding intervals. Across all 12 pixels, neutral red rounds to **35,831–35,832**, green to **49,039–49,040**, and blue clips to **65,535**. The separate recovered destination requires exact **25,939 / 35,834 / 49,786**. Those checks distinguish a clipped delivery from highlight data that remains editable after named reopen.
+
+The previously verified `32af8090` ordinary wrapper remains applicable for the final compatible batch. Runtime qualification is pending. [Retained signed wrapper evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7751254060)
+
+----- T352-00126 | 2026-12-16T00:50:39.587Z | Assistant -----
+I’ll prepare the detached R04 app and signed-check wrapper on #467, then read back both trees.
+
+----- T352-00127 | 2026-12-16T00:52:20.320Z | Assistant -----
+The R04 app and signed-check wrapper are prepared and verified as detached commits. `codex/r04-dng-highlight-check-1216` remains absent. No CI run was launched.
+
+| Object | Commit | Tree |
+|---|---|---|
+| R04 app | `c784791516d3101b929f81a3d90f74ed623f9604` | `8da0d0c90918882dee700fbcd7ad808f1f07ab3e` |
+| Signed-check wrapper | `c24f6691c77a3a5b2d592be33e07ed6c2e365c40` | `ce1ba9eb473cac81b7501f4c74dab6a4280ff9ad` |
+
+The app is a direct child of actual #467 and changes only `AndroidRegularDngRouteTest.kt` from `b2313a55` to `b7674ae7`. The wrapper is a direct child of that app and carries the six exact `32af8090` runner scripts at mode `100644`. The inherited RAW provisioning script remains `f96606bb`. [App commit](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/c784791516d3101b929f81a3d90f74ed623f9604) · [Wrapper commit](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/c24f6691c77a3a5b2d592be33e07ed6c2e365c40)
+
+Workflow blob `8ae94080b0d5f30f1bb37096f1449fc597e63dfd` changes six lines from the verified template. They set the title, prospective trigger, app and tree pins, and one selector on each of API 29 and 35 for `namedNeutralDngReopenRecoversClippedHighlightWithFreshExposure`. To combine it with the Width scope, bind the reviewed leaves on the eligible base and update the trigger, pins and affected per-tier selector lists. The existing verification derives each tier’s expected method set from those lists.
+
+----- T352-00128 | 2026-12-16T00:53:24.200Z | Assistant -----
+I’ll verify the signed inputs and both Android receipts for the named DNG recovery check.
+
+----- T352-00129 | 2026-12-16T01:05:35.071Z | Assistant -----
+**R04 named DNG highlight recovery passed on Android 10 and Android 15.** Both tiers ran only `namedNeutralDngReopenRecoversClippedHighlightWithFreshExposure`. Each had one matching raw start and successful completion, JUnit **1 test, 0 failures, 0 errors, 0 skips**, and zero required exits. Android 15’s durable guest dispatch, capture, selector transfer and terminal receipts also matched. [Exact run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49687665728) · [Android 10 receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49687665728/artifacts/16950255233) · [Android 15 receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49687665728/artifacts/16949207159)
+
+The receipts bind wrapper `c24f6691` to app `c7847915`, tree `8da0d0c9`. I verified the archive digests and ZIP integrity, recomputed both APK hashes, matched them to both tier manifests, and checked the common v2 signer and successful fresh installations. [Signed inputs](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49687665728/artifacts/16949412597)
+
+The mounted test verified neutral PNG16 blue clipping at **65,535**, then reopened the same named DNG under a fresh owner and recovered exact **25,939 / 35,834 / 49,786** at −1 EV across all 12 pixels. It verified one Undo and preserved the original, named record and first PNG. This is the scoped ordinary mounted result. Sole evidence ownership is released.
+
+----- T352-00130 | 2026-12-16T01:05:51.462Z | Assistant -----
+I’ll compare the qualified DNG highlight result with the original R04 precision criteria and the retained native bridge evidence.
+
+----- T352-00131 | 2026-12-16T01:07:55.225Z | Assistant -----
+**R04’s admitted engineering requirements are covered once the exact named DNG fixture is integrated.** The new dual-tier result supplies the remaining highlight proof: a neutral PNG16 clips blue at **65,535**, then a fresh named Open of the same original recovers **25,939 / 35,834 / 49,786** at −1 EV across all 12 pixels, with one Undo and exact source and named-record custody. [Signed DNG result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/49687665728)
+
+The retained evidence supplies the other original criteria: independent below-zero and above-one working values, deliberate output clipping, associated and straight alpha including zero coverage, meaningful low bits, legacy rendering, and exact profile and editable native bridge behavior. The admitted bridge replays linked finishes from the preceding delivered RGB16 samples while preserving the editable parent and originals. [Original precision requirement](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/f1b7b2c0/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md#L133-L139) · [R04 evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/f1b7b2c0/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L125-L128) · [Native bridge evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/f1b7b2c0/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L288-L289)
+
+The remaining R04 boundary is the existing **Q01 integrated field and handset qualification**. I found no additional required mounted control for the admitted engineering row.
+
+----- T352-00132 | 2026-12-16T01:09:09.241Z | Assistant -----
+I’ll match the draft’s S03 proof markers and fields to the prior process collector, keeping the review to the runner boundary.
+
+----- T352-00133 | 2026-12-16T01:10:43.428Z | Assistant -----
+**The draft supports the Move X process check. The #446 collector needs a dedicated Move X mode before it can qualify it.** Run `com.greenezone.gzphotoeditor.ProContextRecoveryTest#verifyProContext` exactly once with `proContextPhase=move-x-seed` and once with `proContextPhase=move-x-reopen` on each API. The expected count is two external invocations and zero ordinary methods per tier. The held-publication phases are outside this check.
+
+| Evidence | Draft contract |
+|---|---|
+| Log tag and prefixes | `GzProMoveX`, `move-x-seed proof=`, `move-x-reopen proof=` |
+| Seed fields | Positive `seedPid` and `rootRevision`, exact root and owner IDs, target `[private ID]`, `workId=7`, `sourceRevision=2`, `contentRevision=9` |
+| Reopen fields | Same seed identity and clocks, distinct `reopenPid`, `restoredRevision >= rootRevision`, `finalRevision > restoredRevision`, `finalContentRevision=11` |
+| Reopen assertions | `restoredMoveX`, `firstUnreselectedX`, `undo`, `originalCustody`, `namedCustody`, and `peerCustody` are all true |
+
+The fixture fsyncs `pro-context-move-x-receipt.json` and `pro-context-move-x-result.json` in its private files directory. The runner can archive the bounded JSON log summaries without copying the private receipt or snapshot directory. The fixture checks the two X positions directly. Its log summaries expose the observation flags and revision clocks.
+
+Reuse the signed install-only setup and the verified three-PID force-stop sequence. Bind each proof to a unique prelaunch boundary and the matching `TestRunner` start, proof and finish from the same PID. At reopen, accept pre-boundary residue only if it is the exact previously verified seed row from the seed PID. Require one raw and one JUnit pass per phase, with zero launcher, capture, guest and conversion exits. On API 35, also require zero durable dispatch status, all four zero capture statuses and a zero terminal receipt for **both** phases. Preserve any failed transport receipt without dispatching the phase again.
+
+----- T352-00134 | 2026-12-16T01:11:03.405Z | Assistant -----
+I’ll add the isolated Move X mode to the detached check script and verify that the existing modes remain intact.
+
+----- T352-00135 | 2026-12-16T01:17:20.939Z | Assistant -----
+The detached Move X runner is ready. The hosted blob is `829199ee410cff93227d17067db93f2fc55f51a8`, based on `c8331e5b`. I read it back byte for byte, checked GNU Bash syntax, and parsed all 12 embedded Python blocks. The existing completed-context and held-publication collectors are byte-identical. [Full unified delta](<[local]/AppData/Local/Temp/gz-s03-move-x-ugSdyW/gz5-pro-context.move-x.patch>)
+
+`--mode move-x` accepts only `ProContextRecoveryTest#verifyProContext`. It runs `move-x-seed`, verifies the resumed MainActivity process and its subsequent force-stop and absence, then runs `move-x-reopen`. Each phase requires one exact raw and JUnit pass. On API 35, both phases also require successful durable dispatch, capture and terminal receipts and exact guest invocation arguments. A failed or ambiguous transport never triggers a second dispatch.
+
+The workflow verifier can read:
+
+| Receipt | Expected result |
+|---|---|
+| `pro-move-x/phase-method.txt` and `phase-arguments.txt` | One exact selector and the ordered seed and reopen arguments |
+| `pro-move-x/move-x-{seed,reopen}/exact-method.json` | One raw start and pass, one JUnit test, zero failures, errors or skips |
+| `pro-move-x/move-x-{seed,reopen}/emitter.json` | Verified phase boundary and PID-bound start, proof and finish |
+| `pro-move-x/pid-chain.txt` and `result.json` | Three distinct PIDs, live stop and absence, exact restored identity and revision clocks, all six recovery and custody flags, zero ordinary methods and two external invocations |
+| `pro-move-x/status.txt` | `move-x-seed=0`, `external-live-stop=0`, `move-x-reopen=0`, one per line |
+
+Validation was static. The script has no published ref or runtime result.
+
+----- T352-00136 | 2026-12-16T01:20:12.717Z | Assistant -----
+I’ll use the existing Canon calibration fixture to calculate one EOS 20D pixel check that would fail if calibration had no effect.
+
+----- T352-00137 | 2026-12-16T01:21:20.260Z | Assistant -----
+**Use one existing EOS 20D anchor to verify the mounted lens mapping.** Reuse the Canon 40D OpenCV JSON picker with the EOS 20D’s existing Raw PIXLS 1018 fixture, developed grid **3504 × 2336**, and **+0.50 EV** reference. Use `fx=1752`, `fy=1168`, `cx=1173`, `cy=1150`, and `k1=1752²/540³ ≈ 0.01949337`, with all other distortion coefficients zero. [Existing mounted calibration route](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/f1b7b2c0/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon40DCr2RouteTest.kt#L185-L214) · [EOS 20D source registry](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/f1b7b2c0/docs/REGULAR_RAW_CAMERA_VARIANTS.md#L167-L185)
+
+At output pixel **(1713, 1150)**, the independent radial equation maps to **(1714, 1150)** exactly. The calibrated PNG16 must therefore read **16581 / 15571 / 17232** within one code per channel. The known identity-map value is **14662 / 15914 / 16735**. The profile’s conservative derivative bound is **0.164**, inside the existing **0.9** limit. [Independent EOS 20D anchors](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/f1b7b2c0/app/src/androidTest/assets/raw_samples/canon_20d_color_anchors.json) · [Optical bounds](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/f1b7b2c0/app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOptics.kt#L29-L58)
+
+Section 5 item 7 calls for representative optical references on real rights-cleared photos. It does not enumerate each camera body. The supported-source registry separately calls for mounted coverage of the admitted Canon calibration paths, so this one check is warranted for the EOS 20D route. A claim about a particular physical lens’s correction still requires a matching calibration capture and reference. [Original optics requirement](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/f1b7b2c0/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md#L141) · [Canon mounted coverage requirement](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/f1b7b2c0/docs/REGULAR_RAW_CAMERA_VARIANTS.md#L203)
+
+----- T352-00138 | 2026-12-16T01:22:23.024Z | Assistant -----
+I’ll check which existing EOS 20D and 40D helpers can support the named calibration witness without adding a new fixture path.
+
+----- T352-00139 | 2026-12-16T01:23:38.338Z | Assistant -----
+**The EOS 20D calibration witness fits one test-only method** in `AndroidRegularCanon20DCr2RouteTest.kt`, live preimage `d861025b57d3a8d016a915bffad16a7b7201838b`. Reuse its owned Raw PIXLS 1018 original, typed CR2 picker, named-project flow, and independent PNG16 reader. The 40D fixture supplies the mounted Lens calibration interaction. [EOS 20D fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon20DCr2RouteTest.kt) · [40D calibration interaction](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon40DCr2RouteTest.kt#L236-L275)
+
+1. Use `withOwnedOriginal`, `openCanon20dCr2` and `awaitRegular` to bind the mounted photo to the exact source URI, digest, `CANON_20D_CR2` format and **3504 × 2336** developed grid. Set the existing reference exposure of **+0.50 EV**.
+2. Open **Lens calibration** from the Develop tool strip. Use `lensCalibration` and `chooseLensCalibration` to deliver the **3596 × 2360** sensor-grid JSON through the registered picker result. Verify the refusal, absence of Apply, and unchanged work. Then deliver the **3504 × 2336** JSON and confirm **Apply calibration**. Verify the profile SHA and one calibration-only history entry. The picker and confirmation are bound to the live owner, revision, source identity and document. [Picker helper](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularDngFixture.kt#L841-L870) · [Calibration ownership](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/app/src/main/java/com/greenezone/gzphotoeditor/ui/RegularLensProfilePanel.kt#L79-L109)
+3. Save and use the selected named row to reopen a fresh owner with the same saved reference, native manifest, source, profile and history. Export through the mounted PNG16 route and use `CanonCr2Rgb16Witness.assertPng`. Output **(1713, 1150)** must match source **(1714, 1150)** at **16,581 / 15,571 / 17,232**, within one code per channel. Verify the frozen export request and the original and profile bytes. [Named reopen and decoded export](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon20DCr2RouteTest.kt#L91-L162)
+
+I found no source incompatibility with the standalone Regular named-project path. The EOS 20D uses the generic calibrated renderer, so the 40D’s measured timing does not transfer. The EOS 20D run would establish its own result under the existing limits. [Calibrated rendering paths](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/app/src/main/java/com/greenezone/gzphotoeditor/editor/RegularOpticsDevelop.kt#L115-L146)
+
+----- T352-00140 | 2026-12-16T01:24:43.950Z | Assistant -----
+I’ll trace the mixed HDR and sRGB adoption path in Pro and check whether the retained evidence reaches the named Save boundary.
+
+----- T352-00141 | 2026-12-16T01:27:11.228Z | Assistant -----
+**Mounted adoption and editing come before named Save.** On #469, **Layers → Add a layer → Add 16-bit photo** reaches an owner-bound picker that decodes managed PNG16 or TIFF16, requires tagged sRGB or Display P3, and publishes an ordinary `ProDocument`. It has no PQ decoder or typed HDR state binding. Regular’s **Bring current work** also excludes PQ from its admitted precision transfer. [Pro picker and publication](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L188-L245) · [Regular Bring guard](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L3207-L3221)
+
+The held `ProHdrDocument` binds one exact Rec.2020 PQ original and one tagged sRGB PNG16 to distinct editable layers on the same full-frame grid. `ProHdrComposition.open` authenticates both streams and exposes linear composite rows, tone-mapped SDR rows and PQ writing. The next dependency is to connect the precise picker to that typed working state and its preview. The decisive mounted action is to add a matching PQ original to an eligible neutral sRGB layer, then change the selected PQ layer’s opacity and verify the expected composite, the retained layer identities and both original byte arrays. Invalid or stale input must preserve the prior editor state. [Held typed model](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/843c5faef6b37fb042292e16e50e97662d9acf75/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProModel.kt#L158-L199) · [Held composition interface](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e20f3268bc677442c8429c8cf1f6de8419a37192/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProHdrComposition.kt)
+
+The signed evidence already covers Regular PQ import and exposure, explicit tone-mapped SDR and PQ delivery, and gain-map and capability behavior. The mixed Pro composition tests are detached numerical checks. Physical display mode and measured headroom retain their separate device requirement. [Current R07 evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L146-L148)
+
+----- T352-00142 | 2026-12-16T01:28:40.734Z | Assistant -----
+I’ll draft the detached adoption function around the held HDR types, keeping the picker, workspace publication and Save wiring outside this change.
+
+----- T352-00143 | 2026-12-16T01:34:23.507Z | Assistant -----
+Created and read back the single detached `ProHdrAdoption.kt` blob `d7ab61c7bccb48a676931e1afcf2b3876e5a95bc`. It prepares one neutral tagged sRGB PNG16 base and one full-range Rec.2020 PQ PNG16 original on the same grid. The held compositor verifies both byte identities, tags and dimensions under its existing memory limit. Preparation leaves the current document and originals intact. It returns no candidate after a failure, cancellation or stale ownership check. Changing opacity copies only the selected PQ layer and preserves both layer and placement IDs.
+
+The mounted boundary remains **Add a layer → Add 16-bit photo**. Its owner must bind the typed candidate to the actual picker result, recheck ownership before publication and preserve the typed state through durable Current and Reset. A focused mounted witness can exercise invalid input, picker Back and a stale callback before fresh adoption. At 50% PQ opacity, the held fixture’s independent reference is **476.48 nits per RGB channel at alpha 1** at the first sample.
+
+Verification was source and exact blob readback only. No existing files, refs or CI runs changed. [Scope and authorization](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7755820553)
+
+----- T352-00144 | 2026-12-16T01:37:50.995Z | Assistant -----
+I’ll trace the live Save, reopen and portable readers to find where typed HDR state needs a durable guard.
+
+----- T352-00145 | 2026-12-16T01:41:57.870Z | Assistant -----
+**Use a new standalone Pro native manifest admission for typed HDR.** Version 41 is the next available manifest version on #469. Keep the existing named manifest pointer and publish it only after validating the complete typed state. The held adoption and codec are prerequisites. They do not establish Save, Reset, recovery or portable interchange. [Exact #469 source](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/88acd85718549869876cc81682fcba92ad26840e) · [Held HDR source](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/e20f3268bc677442c8429c8cf1f6de8419a37192)
+
+- **Keep the typed record exclusive.** Held `ProStore.kt` `c60831fe` binds the PQ layer ID, exact original identity, full-range PQ encoding and 203/1000-nit constants in a canonical detached record. It explicitly declares Reset unavailable. Use that validation for the document inside the new manifest. Require the exact standalone Pro shape, with no Regular branch, bridge link or old projection. The #469 codec `d16b7e14` explicitly restricts existing PQ v14 to Regular and rejects unknown manifest versions. The current ordinary Pro reader `d4343dab` admits document versions through 146. A new manifest version and distinctly typed records let those readers refuse the new state before interpreting ordinary layers. [Held codec](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e20f3268bc677442c8429c8cf1f6de8419a37192/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt#L1731) · [Native admission](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt#L220)
+- **Keep Current, Reset and working recovery exact.** Encode Reset absence explicitly in the typed contract. A present Reset must decode and authenticate independently. A malformed or unavailable Reset must refuse the whole reopen and preserve the mounted owner. The existing `linkedPro` and ordinary `decodeProject` substitute Current in some cases. The ordinary Reset action also reconstructs plain layers and would lose the enclosing PQ binding. When Reset is offered, the typed neutral baseline must retain both original identities and stable layer and placement IDs. Keep the pre-adoption SDR state separately for Undo. Carry typing through any reachable entry, working baseline, Undo and Redo record. A prepared manifest is a stage lease. Named publication and the working catalog acknowledgment have separate commit points and receipts. [Named projection](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt#L756) · [Reset action](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L5148) · [Working-save receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L3901)
+- **Close the ordinary publication paths before enabling adoption.** `NativeWorkStore.kt` `bed12df2` currently uses plain `ProStore.saveNamed` when `link == null`. `PhotoEditorScreen.kt` `9cad85c9` has a separate plain fallback when no acknowledged native root exists. Even `ProStore.saveLinkedNamed` constructs a plain payload before selecting the pointer. Give typed Save a guarded pointer publication path, and give named Open a typed result before any ordinary `SavedProject` projection. Until typed portability exists, refuse embedded and linked Pro export before staging. Keep HDR work out of ordinary ORA/PSD preparation as well. An older binary will refuse to *open* the new manifest, but it can explicitly replace an unreadable name using its raw file identity. The shared pointer format alone does not provide downgrade-write protection. [Native Save dispatch](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt#L198) · [Direct fallback](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L3934) · [Portable writer `16eaae7b`](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/editor/EmbeddedProProjectFile.kt#L222) · [Named authorization](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/editor/NamedProjectIdentity.kt#L150)
+- **Establish original custody before acknowledging durable work.** Native reachability currently verifies private record and derivative hashes. It supplies no persistent grant for external origins. The picker owner must obtain a durable read grant or rooted immutable app-owned original, and the renderer must authenticate the exact bytes it decodes. Do this for all distinct originals reachable from Current and Reset. Recheck the captured ownership and named target at publication. Transfer provisional custody at the successful commit boundary so cancellation cannot release the grant after publication. On refusal or cancellation, release only provisional grants or assets acquired by that attempt. The existing linked-file grant lease is a model for this handoff. [Native reachability](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt#L560) · [Linked grant handling `427882d8`](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/editor/LinkedProProjectFile.kt#L30)
+
+**Smallest discriminator.** Extend the existing named Save/Open fixture pattern with one typed pair whose Current has 50% PQ opacity and whose Reset has neutral opacity with the same IDs. Save it, reopen through the named row, and compare both exact typed records and originals. Exercise Reset and one Undo. In that same control, reject a missing or wrong PQ binding, a present malformed Reset, and an unavailable or byte-changed original. Require the prior named bytes and mounted owner and history to stay exact on refusal. The old reader should refuse the new manifest and still open an unchanged v40 control. The independent pixel-adoption journey remains separate. [Existing mounted fixture `3507d955`](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProNamedSaveTest.kt#L424)
+
+The shared codec/store owner must settle the typed record and acknowledgment contract first. The Pro picker and Reset owner can then bind it without passing the plain composition through legacy Save or export. This was a read-only source review. No refs, files or CI changed.
+
+
+
+----- T352-00146 | 2026-12-16T01:44:12.905Z | Assistant -----
+I’ll build a detached payload that preserves Current and Reset independently, with a JVM regression for invalid bindings and legacy-reader refusal.
+
+----- T352-00147 | 2026-12-16T01:48:11.915Z | Assistant -----
+Created and read back both detached R07 blobs under [the approved claim](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7755820553).
+
+| File | Exact Git blob |
+|---|---|
+| `ProHdrNativePayload.kt` | `28cff70165d2266df5deaadd02ea3942666411e3` |
+| `ProHdrNativePayloadTest.kt` | `bbc05780a2ecc3ba84fd04d017533fba2a3749b8` |
+
+The payload independently validates Current and any present Reset through the held strict document codec. Reset has an explicit absent state. A present Reset must keep the same source identities, layer order and placements. Only opacity may differ. A malformed record refuses the whole payload.
+
+The JVM fixture distinguishes **50% Current opacity from 100% Reset opacity** and covers explicit absence, invalid records, mismatched source identity and placement, truncation, trailing bytes, and an invalid Reset marker. I verified the source APIs and exact blob contents. The JVM fixture was not run.
+
+Main still owns the manifest and named Save/recovery wiring, original access, and the actual Android legacy-reader refusal and unchanged v40 control. No branch, CI run, or held source changed.
+
+----- T352-00148 | 2026-12-16T01:56:12.177Z | Assistant -----
+I’ll look for the smallest existing codec fixture that can check the Effect ID while preserving the full working record.
+
+----- T352-00149 | 2026-12-16T01:58:07.737Z | Assistant -----
+Use the ordinary branch of `ProContextRecoveryTest.verifyProContext` on #469, exact blob `0166b6cd0135b28a27c1356683b4d2d029a40d27`. Its `verifyOrdinaryContext` helper already creates isolated photo originals, named Current and Reset, distinct Undo and Redo, and a full `NativeWorkCodec.encode` and `decode` comparison. The existing malformed-target helper provides the exact raw-record path without involving the editor or starting another process. [Ordinary fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt#L285) · [Raw-record helper](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt#L411)
+
+For one focused compatibility control, give existing photo leaves `id(1)` and `id(4)` their own `LAYER_CONTENT` effect stacks. Round-trip the first leaf’s settled `PIXEL` view with its own stable Effect ID. Then change only the optional Effect ID in the encoded record, once to the second leaf’s real ID and once to an unknown ID. Reuse `codec.open`, `NativeWorkFiles.digest`, `files.put` and a fresh decoder. Compare the entire decoded root with an expected copy whose only change is the neutral view and first-install unavailable cue. A canonical round-trip should reopen quietly with all documents, histories, owner, source and named bytes intact.
+
+Keep **legacy absence** and **valid explicit None** distinct. Legacy has no `settledContext` key. Valid None keeps an explicit neutral context with no Effect key and no unavailable cue. A `PIXEL` view with no Effect also omits that key. For the same deterministic root, compare the no-Effect bytes with the Effectful record after removing just that key. Comparing against an independently captured #469 golden would establish historical byte equality as well. The existing None/legacy and acknowledged Group/Mask proofs retain their scope. [Retained None and legacy fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProContextRecoveryTest.kt#L79) · [Qualified scope](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/docs/WORK_LEDGER.md#L2233)
+
+This was a read-only fit check. No held inputs, process fixtures, or CI were accessed.
+
+----- T352-00150 | 2026-12-16T02:01:33.683Z | Assistant -----
+I’ll draft a detached codec test for the second Effect’s stable ID, including foreign-ID recovery and the legacy wire shape.
+
+----- T352-00151 | 2026-12-16T02:04:46.393Z | Assistant -----
+Created and read back the detached `NativeProOrderedEffectContextTest.kt` blob `c8880b75d7af81eea848817c377577d3109b14af`. [Approved scope](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7756456535)
+
+The regression checks that the **second Effect’s stable ID** survives a full codec round-trip. A valid Effect ID from another leaf and an unknown ID each clear only the settled view, show the first-install unavailable cue, and reopen quietly after canonical re-encoding. The assertions preserve the full document, both history sides, owner and revisions, named payload, and original bytes.
+
+The no-Effect `PIXEL` view matches independently authored legacy JSON. Explicit None and absent context have separate assertions. I reviewed the fixture against the #469 source APIs and verified all 244 lines on readback. The test still depends on Main’s `effectId` model and wire change. No compilation, runtime check, or CI run was performed.
+
+----- T352-00152 | 2026-12-16T02:06:38.729Z | Assistant -----
+I’ll add the same-revision Effect comparison and make cleanup verify every owned URI without masking a test failure.
+
+----- T352-00153 | 2026-12-16T02:08:46.945Z | Assistant -----
+Updated `NativeProOrderedEffectContextTest.kt` and verified the detached blob `1da066033f4693f1c5dedead271b281066fa3013` byte for byte.
+
+- **Lines 122–136** encode the first and second Effect selections with identical work, document, revisions and viewport. Both manifests authenticate and decode to their expected full states. Changing just the Effect ID makes their wire bodies identical.
+- **Lines 200–231** preserve the original test failure, verify that each owned URI deletes exactly one row and queries empty, and attempt all remaining cleanup. Secondary failures are attached to the original throwable.
+
+I checked the actual model and codec against the existing six-argument positional callers, the shorter neutral constructor, and named `copy` calls. The trailing nullable `effectId` preserves those source call shapes. This was source and blob verification only. Compilation, mounted acknowledgement and CI remain unverified.
+
+----- T352-00154 | 2026-12-16T02:16:22.394Z | Assistant -----
+I’ll bind the typed HDR payload to NativeWork’s existing record I/O and add one isolated Android test for the valid records and refusal cases.
+
+----- T352-00155 | 2026-12-16T02:19:24.569Z | Assistant -----
+Created and verified both detached blobs under the [R07 claim](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7755820553).
+
+| File | Exact Git blob |
+|---|---|
+| `ProHdrNativeRecords.kt` | `e76e00ca8a458b8455f5735b181f15155dc552dc` |
+| `ProHdrNativeRecordsTest.kt` | `cfa20dcf021539b9bb95c36d7274da3939b84cd7` |
+
+The helper writes an exact Pro digest-and-length reference through the existing bounded NativeWork writer. Reads pass the same authenticated buffer to the typed decoder. The test covers two distinct equal-length Current/Reset records, wrong mode and length, same-size substitution, and valid ordinary Pro bytes refused by the typed reader. It rechecks both valid records and the tagged fixture originals afterward, with no working catalog created.
+
+I verified the call signatures and both hosted blobs byte for byte. The Android test remains unrun. Manifest publication, named-owner checks, durable source access, and the v40 compatibility proof remain separate.
+
+----- T352-00156 | 2026-12-16T02:21:12.337Z | Assistant -----
+I’ll trace the existing v40 Open witness and the #469 reader’s refusal boundary without reopening CI or touching the stopped operations.
+
+----- T352-00157 | 2026-12-16T02:22:42.146Z | Assistant -----
+The existing v40 control is `AndroidRegularTiffSharpeningRouteTest#layeredP3AssignmentAndConversionKeepNamedEditableWorkAndNativeCustody`. Its fixture blob `5ea7aa1f089d3e6f0b7e6fff36e6da7560f2587b` is identical on #469 and the signed app `7e3f4492`. It verifies outer v40 with base v28, the exact hashed v117 Pro record, and actual Open of the Assigned and Converted projects. Keep the editable finishes, rebound owner and history, both original byte streams, and independently decoded RGB16 and alpha assertions intact. The existing pass belongs to the signed app. This review did not execute the #469 reader. [Fixture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularTiffSharpeningRouteTest.kt#L1973) · [Signed result](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7749394410)
+
+The smallest opposite-direction control can use the exact future writer output in isolated storage with the **pinned #469 reader**:
+
+- Feed the authenticated standalone typed manifest to `NativeWorkCodec.open`. Require `Unsupported native work version` before `linkedPro` can return an ordinary document. Open the corresponding exact named payload through `ProStore.loadNamed` and require refusal. The explicit codec error distinguishes an unsupported format from a missing or damaged file. [Version rejection](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt#L239) · [Named reader](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt#L2462)
+- Feed the intact typed `GZHP` record directly to the older `NativeWorkCodec.pro` with its valid Pro digest and length. Require `NativeWorkUnavailable` from the ordinary document decoder. That independently checks refusal without flattening even when the manifest is bypassed. [Direct Pro reader](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/88acd85718549869876cc81682fcba92ad26840e/app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkCodec.kt#L1106)
+
+The typed writer must supply the actual manifest and named payload before those negative controls can be executed. Unreadable-name Replace and older collector behavior remain unresolved. No files, refs, tests, or CI runs were created or changed.
+
+----- T352-00158 | 2026-12-16T02:26:35.618Z | Assistant -----
+I’ll match the compact GIF selector to the closest passing ordinary runner and check the setup, source pins, and both Android lanes.
+
+----- T352-00159 | 2026-12-16T02:29:56.619Z | Assistant -----
+Prepared and verified the detached compact GIF runner. The proposed branch `codex/gif-q01-compact-delete-check-1216` was absent at readback. No ref was updated and no workflow was dispatched.
+
+| Pin | Exact value |
+|---|---|
+| Wrapper commit | `22f96ffee94e87d9e8e64b1732aef599c9be9895` |
+| Wrapper tree | `a6a62803833266b518a59838b03c6bc6665eb6d6` |
+| Workflow blob | `106aef4360ea8d23e102c3531e441c27155b0c9c` |
+| Application parent | `0440536c5914d945c3237e68d24b25682c288b94` |
+| Application tree | `24f4484d22a5c9ea60c70e0e850d238abe975d24` |
+
+The wrapper selects `AndroidGifProjectIdentityTest#compactUnreadableGifDeleteCanBeCanceledWithoutChangingWork` once on API 29 and once on API 35, with recovery disabled. It carries the six runner scripts byte-for-byte from the passing #464 unreadable Delete check and adds an exact fixture-blob pin. The inherited runner verifies the signed APK inputs, clean installs, raw and JUnit results, required exits, and the API 35 durable guest terminal receipt. [Detached wrapper](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/22f96ffee94e87d9e8e64b1732aef599c9be9895) · [Passing runner lineage](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7753568339)
+
+Source and tree checks found no runner blocker. Main retains the dispatch decision, and Sol 2 remains the proposed sole evidence reader pending explicit handoff. The compact dialog result remains unverified.
+
+=== T353 | Worker of T248 ===
+
+----- T353-00001 | 2026-12-15T19:49:03.807Z | Assistant -----
+I’ll check the live GZ instructions and compare the three leads’ actions with the board, published receipts and thread records. I’ll leave CI, shared files and timers with their current owners.
+
+----- T353-00002 | 2026-12-15T19:50:07.669Z | Assistant -----
+The live clock and board agree on Standard mode. I’ve verified the four retired Pro releases, Pro 3’s restart and the scope of the S03 retry. I’m now checking report timing, helper handoffs and the regression evidence behind #443.
+
+----- T353-00003 | 2026-12-15T19:52:29.317Z | Assistant -----
+I found four active passages that still assign S03 and P11 work to retired chats. I sent Astra the exact replacements for Sol’s next eligible update. I’ll check the earlier thread entries for handoff timing because the latest page shows only the most recent assignments.
+
+----- T353-00004 | 2026-12-15T19:54:12.007Z | Assistant -----
+**First active-hour audit covered 18:48:44.637–19:49:14.999 UTC on December 15, through [7747729958](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7747729958).** The refreshed [live index](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650) accurately records that boundary. **17 implementation + 5 qualification = 22 original requirements remain.** I counted the current rows on [actual #443](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/9b43e99391f40391740269c4f0a49472dcc0ed46/docs/PRE_VIDEO_CHILD_EVIDENCE.md#current-child-dispositions), including both R07 rows and both Q01 qualification rows. No full original requirement closed this hour. The APK, physical evidence and owner decisions remain held.
+
+- **Astra** verified the reset and release, received Sol’s acceptance, and recorded [Standard transfer 7746184825](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7746184825). The saved clock matches, with the original resume time, Standard requested and effective, and one audit started at 19:48:59 UTC. The existing heartbeat is active at quarter hours and targets the correct oversight thread. The next boundary remains 20:48:44.637 UTC. I verified Astra Ultra and the sole independent auditor’s Astra xhigh profile. Across 37 direct Sol deliveries including the handback acceptance, the largest gap was 5m23.451s. No overdue contact. Astra challenged the DNG optional-version handling and independently checked both S03 failure boundaries.
+- **Sol** retained sole integration, reviewed distinct helper work and carried the signed files. I verified Sol Ultra, Max `19f0`, and xhigh `36a8` and `5985` throughout their successive assignments. **One staffing correction merits follow-through.** Astra intervened at 19:11:55 when all three were idle, and Sol restored them by 19:12:35. Later Max returned during the #443 opening write at 19:25:24. After returning to work, Sol handled #443 and reassigned both xhighs before Max at 19:28:14. I found no dependency report. Enforce the existing Max-first rule at the next safe return. The work was useful and independent. No additional worker or repeated test is needed.
+- **Pro 3** has the sole authorized conversation, with [four outgoing releases verified](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7746537105), [restart acknowledgment](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7746568808) and [Regular reader transfer](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7746745496). I verified 10 completed direct Pro sends this interval, comprising five starts, four owner stop prompts and one authorized restart. Count these against the shared 200-message allowance alongside earlier, uncertain and owner use. The remaining balance and reset are unverified. Restart at 19:06:18.024 preserved the 20:45 UTC intake cutoff and 20:50 UTC final stop. No later retired-lane activity surfaced in the board interval.
+
+**Engineering and next assignment.** [#442](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7746782019) changed exactly three guides. [#443](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7747317399) has the correct ordered parents and tree, all four signed product/test leaves match the actual merge, and two canonical records were integrated. I traced the [held-pointer defect](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7746547955) through the changed cancellation generation and slider remount. The fixture continues and releases the same pointer after Back, checks the exact persisted layout and verifies one Undo. [Both signed methods passed each tier](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7747030441). Standard Android jobs remain separate. [#444](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/444) was the only open PR. Pro 3 had no READY reservation. I used published CI receipts only.
+
+**S03 is the main delay.** The first check retained four ordinary passes per tier and Android 15 publication. The two Strength comparisons, unreached completed sequence and Android 10 publication collection remain distinct from the truncated Clone/Match evidence. I verified the corrected application and wrapper trees and parents against [Astra’s clearance](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7747630418) and [Sol’s agreement](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7747683177). Pro 3 alone owns [49631791813](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7747728038). Resolve its exact affected phases before releasing dependent work. Only the detached R13/R05 parent edits have explicit permission. Hardness, P11, R14 calls and applicable shared work remain gated. The P11 density answer establishes a source refusal only.
+
+**Documentation.** The local guides, linked local paths, heartbeat and refreshed index checked out. No confirmed unclaimed local edit was necessary. I sent Astra the exact replacement text for Sol to carry on the next eligible product change. Four live passages still assign S03 or P11 work to retired Pro 1 and Pro 5 in [child evidence line 89](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/9b43e99391f40391740269c4f0a49472dcc0ed46/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L89), [line 282](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/9b43e99391f40391740269c4f0a49472dcc0ed46/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L282), [ledger line 2179](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/9b43e99391f40391740269c4f0a49472dcc0ed46/docs/WORK_LEDGER.md#L2179) and [line 2187](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/9b43e99391f40391740269c4f0a49472dcc0ed46/docs/WORK_LEDGER.md#L2187). The #444 diff already adds the #443 integration receipt. Leave its head frozen. Verify the four ownership edits on actual main when carried, preserving prior owners’ historical evidence. No remote writes, new checks or timer changes.
+
+
+
+=== T354 | Worker of T248 ===
+
+----- T354-00001 | 2026-12-15T20:49:04.806Z | Assistant -----
+I’ll fix the audit cutoff first, then check the live instructions, board decisions, and team activity against it. I’ll keep any edits to unclaimed local documents and route shared corrections through Astra.
+
+----- T354-00002 | 2026-12-15T20:51:07.549Z | Assistant -----
+I verified Pro 3’s stop receipt and final reply. The draft workflow cleanup also renames a heading that the work ledger still links to. I’ll check the other affected links and give Astra the exact correction for Sol.
+
+----- T354-00003 | 2026-12-15T20:53:47.908Z | Assistant -----
+**Independent audit covered 2026-12-15 19:49:14.999 UTC through 20:49:07.923 UTC.** I found one link that the proposed workflow changes would break, two active passages that still describe the retired S03 handoff, and a fixture preflight miss. No unclaimed local document needed an edit.
+
+- **Astra** received 31 substantive Sol reports. The longest gap was **6m 59.200s**, from 20:12:44.237 to 20:19:43.437. No 15-minute intervention was due. This independent auditor launched at 20:49:00.134, 15.497 seconds after the 20:48:44.637 anchored boundary. Both leads and this auditor had the prescribed actual profiles. Astra verified the #446 correction, limited successor work, checked the Hardness bindings before dispatch, and preserved the Pro cutoff. The [live index](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650) ends just before the [Pro stop](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7749260464) and [#449 Standard handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7749261773). Include those at the next index update.
+- **Sol** led on GPT-6.2 Sol Ultra with one verified Max primary and two verified xhigh helpers. In all 14 observed Max returns after the correction, Sol’s first tool action after receiving the result included the profile check. Reassignment followed within 42 seconds of receipt. The two xhigh helpers had separate fixture, review and evidence assignments. At cutoff, 36a8 owned the five-method Regular retry, 5985 owned R07, Max was tracing the remaining Collage process-interruption gap, and Sol alone owned #449. I found no duplicated watch or competing integration slot. I did not query CI.
+- **Pro 3** had one verified prompt at 19:06:18.024 and [matching acknowledgment](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7746568808). Its complete final reply agrees with the stop receipt. It opened #449 at 20:44:39 after clearance, closed intake at 20:45, posted its checkpoint at 20:45:27 and ended at **20:45:31.739**, before 20:50. No additional prompt or assignment appeared before the audit cutoff. The Pro model setting was unavailable in thread metadata. Preserve the break and require the usual fresh handoff.
+- **Main and evidence** matched the ordered #443–448 merge chain, ending at `6b696d01` / `16c0173d`. Recounting the [child table](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6b696d01afd20cc1490b534874cf599fa1cbdc81/docs/PRE_VIDEO_CHILD_EVIDENCE.md) from both revisions gives **17+5 → 15+5**, with only R09 and R18 changing to Qualified. The 22 pre-Video external/device rows and four owner decisions remain separate. The #448 TIFF16 check independently reads every channel, expects 512 distinct levels, checks ICC, history and unchanged source, and would fail an eight-bit output. The [three exact mounted methods passed on both tiers](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7748769173). #446 preserves the earlier Android 15 interrupted-publication proof and corrected Android 10 result separately. #447’s Sony evidence and #448’s compact Reset do not close S03, S08 or Q01. [#449](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/449) was the only open PR, with all five expected paths. The APK remains held.
+- **Preflight miss** — S07’s new named argument `flipHorizontal` escaped assembled-source review. [The first failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7749029783) preceded signing and all ten mounted executions. Sol reported it before retry and [verified the actual `mirrored` declaration and exact one-line delta](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7749093576). Check that the next combined fixture review includes named arguments as well as imports. No rerun of a passing method was indicated.
+
+**Route these corrections through Sol.** The four claimed drafts were read back. The Standard-only rules and historical #442 wording are present, but none were on main at cutoff.
+
+1. In prospective `docs/WORK_LEDGER.md` `0950264b` line 2106, change `[Repository batching rules](../AGENTS.md#batching-and-codex-usage)` to `[Repository batching rules](../AGENTS.md#batching-and-verification)`. Draft `AGENTS.md` `08cbb4f4` line 58 renames that heading. Include it in the existing claims before the eligible workflow carry. Preserve #449 priority.
+2. [Ledger line 2199](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6b696d01afd20cc1490b534874cf599fa1cbdc81/docs/WORK_LEDGER.md#L2199) still says P11 awaits the S03 correction and Astra’s decision, contradicting line 2149. Replace the active sentences while retaining historical links with “**S03/P11 successor handoff.** #446 integrated the bounded Pro correction and joined proof. Astra cleared the scoped successors in 7748614323. Sol owns shared codec compatibility and integration. At the next authorized interval Pro 3 must reconcile the actual Hardness disposition, preserve the corrected host and apply only the P11 final-layer clear. Broader S03 and P11 remain open.” Mark #440’s “remains the current subtotal” at line 2175 as “was the subtotal at #440.” Preserve the old figures.
+3. [Child evidence line 282](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6b696d01afd20cc1490b534874cf599fa1cbdc81/docs/PRE_VIDEO_CHILD_EVIDENCE.md#L282) still assigns Pro 3 the correction in present tense. Replace “The defect is present on #441. Pro 3 owns … before carry.” with “The defect was present on #441. Pro 3 supplied the correction, bounded parent and joined evidence under Sol coordination. After #446, Sol received the scoped Regular release under 7748614323.” Retain the detailed tier history and the open whole row. Use Sol’s next applicable claimed evidence carry. [Astra’s actual clearance](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7748614323) and [Pro’s handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7749260464) support both corrections.
+
+**The largest immediate dependency** is P11’s composition on the corrected Pro host and Sol’s shared codec. After #449’s actual disposition, Sol and the next authorized Pro 3 interval should reconcile the v40 and empty guards, preserve both integrated host changes, and verify the final-layer clear under the recorded scope. Full S03 still needs separate owner and child interruption evidence. No phone or release credit follows from these merges.

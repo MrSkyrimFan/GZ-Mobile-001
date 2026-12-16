@@ -1,0 +1,610 @@
+
+=== T044 | Worker of T001 ===
+
+----- T044-00004 | 2026-11-23T03:46:39.368Z | Assistant -----
+Prepared the Pro control fixes and sent the scratch paths to the parent. Adding, duplicating, or deleting a layer clears drafts that belonged to the previous layer. Replace Image uses the replacement photo’s dimensions after the retained rotation and crop, and rejects a picker result if its target document changed. The Effects panel now lets users clear an effect while keeping the layer’s grade and mask. Hidden or zero-opacity layers explain which controls need visible pixels.
+
+The new Android tests cover the stale mask on layer deletion, effect removal with Undo and Redo, and a replacement photo whose rotation and crop change its aspect ratio. Live eraser and lower-layer brush previews remain open. I made no GitHub changes and did not run the Android tests.
+
+=== T045 | Worker of T001 ===
+
+----- T045-00001 | 2026-11-23T03:32:25.481Z | Assistant -----
+Prepared seven repository documentation drafts and five Regular Masks code and test drafts in OS temp. GitHub and the owner’s intake files were left untouched. Revision 4 validated 27 checksums across 28 files. Both earlier archives also matched their manifests.
+
+The Regular change removes Masks authoring and stale Help instructions from standalone and Collage tile editing. It leaves existing render and persistence code intact. The new tests open a literal historical mask record, verify its visible effect and resave, and exercise the selected-tile flow. I checked 24 UI and 38 test files for affected callers.
+
+GIF baseline run `45105527984` exposed two different failures:
+
+- **API 29:** The portrait regression timed out waiting for the requested first frame after rapid edited scrubbing. It never reached edited Play. This reproduces a frame-settling failure, with its precise cause still unconfirmed.
+- **API 35:** The portrait regression passed and recorded five distinct visible samples in 4,123 ms. The sole failure was a race in the existing 60 fps test when playback ended before its Pause click.
+
+I found no definite compile blocker in the revised GIF draft. The codec timestamp mapping matches the existing export floor rule, and codec exceptions close the current reader and fall back to the retriever. Build and handset results are still required to establish working behavior.
+
+----- T045-00002 | 2026-11-23T03:57:42.722Z | Assistant -----
+Audited candidate `4d90351e…` at [push run #210](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45108068745) and [PR run #211](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45108107668). Both verification jobs passed. API 29 and API 35 each passed all 119 expected instrumentation cases, with zero failures, errors, or skips. The XML case sets matched exactly, as did both downloaded receipt ZIP digests.
+
+The previously aborting saved-tile test passed on both APIs, along with the accepted Regular-to-Pro handoff, Pro reset, all three new Pro tool tests, and the crop and legacy-mask checks. The edited 1080×1920 GIF fixture advanced through five distinct rendered samples after trim, reverse, and B&W in 3,119 ms on API 29 and 3,278 ms on API 35. Logcats confirmed app-owned codec activity during that edited playback. The 60 fps playback and export regression also passed on both APIs.
+
+Phone-test artifact `14788148094` is tied to the exact tested commit. These results qualify the automated candidate, with owner handset verification still pending. No mutations or reruns were performed.
+
+----- T045-00003 | 2026-11-23T03:58:52.969Z | Assistant -----
+Verified [PR #18](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/18) merged into `main` at `593a37dcc9208516913700776feaa5e8ec812348`. The merged tree is `9903c6ed5ceaae71275107da6d363316373f076d`, exactly the tree tested at `4d90351e024cd5457a22811e18728b10fb69ea6d`.
+
+GitHub automatically marked [PR #16](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/16) merged and closed. [PR #17](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/17) remains an open draft against the W0 feature branch. Its head is already an ancestor of merged `main`, with zero commits missing from `main`.
+
+----- T045-00004 | 2026-11-23T04:43:13.746Z | Assistant -----
+The canonical Product Spec, Roadmap, and Release Gate preserve the Sticker and Subject & Background requirements, the protected Regular and Collage workflows, and the owner’s formal lock on Video. They keep engineering verification separate from physical handset and commercial acceptance.
+
+I flagged three current documentation issues for the parent. PR #19 cites an older commit in its verification section. The README’s current crop description omits edge grips, then lists those grips as unimplemented. Its current build section also points readers to an older phone-test wave. The remaining README limitations about custom-font imports, text-on-path, and PSD imports are consistent with the source.
+
+All nine original intake items remain in `For Codex/new`, and `For Codex/old` is empty. The continuity rules preserve the original handoffs and can name both directories explicitly. I made no changes.
+
+=== T046 | Worker of T001 ===
+
+----- T046-00001 | 2026-11-23T04:05:14.322Z | Assistant -----
+The GIF repair passed the tested portrait sequence. The audit found a deterministic crash in another supported editing sequence and several gaps in the evidence for the owner’s phone.
+
+- **Source-confirmed crash when expanding a long trim at a fixed frame rate.** An allowed 6,000-second, 24 fps source has 144,000 input frames. Trim it shorter, select 30 fps, then drag the end beyond 5,000 seconds. The trim callback accepts that value, but calculating its frame schedule throws because it exceeds the 150,000-frame limit. The same missing guard exists in the previous `main`, so this is an unfixed defect rather than a Revision 4 regression. [Trim callback](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/ui/VideoGifScreen.kt#L490-L504) · [Frame budget validation](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/editor/VideoGifSource.kt#L37-L60)
+- **Fallback and cancellation have limits.** Paused scrubbing still calls Android’s synchronous frame retriever. A newer seek replaces queued work but cannot interrupt a native read already in progress. The revised code keeps stale output off screen, but the reader mutex makes the next seek or Play wait for that call to return. The edited-codec fallback also lasts for only the current playback session, so another Play retries a decoder that failed previously. These are source-level risks for slow providers or unsupported device codecs. [Preview reader and fallback](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/ui/GifFramePreview.kt#L140-L194) · [Paused seek](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/ui/GifFramePreview.kt#L254-L268)
+- **Edited preview and export color/rotation parity remain unverified.** The new preview decoder converts YUV itself. An explicit unspecified decoder color tag of `0` can override valid source color metadata because the code only falls back for a missing value. Export uses Android’s separate retriever path. I independently parsed both shipped MP4 headers. The edited 1080×1920 fixture has an identity rotation matrix. The fixture with an actual 90° track matrix goes through the unedited scheduled/fallback test, and the orientation pixels are checked on the paused still. [Preview conversion](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/editor/EditedVideoPreviewReader.kt#L109-L148) · [Export reader](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/editor/VideoGifSource.kt#L379-L392)
+
+The portrait test establishes visible motion after trim, Reverse, the B&W preset, and two scrub swipes on the synthetic fixture. Its five distinct captures include the still before Play. It does not require that edited playback finish, assert reverse direction or cadence, drive an Adjust slider, reopen the project, or export that same edit. Speed and export have separate tests with different media. [Portrait and speed tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt#L403-L552)
+
+I verified `main` at `593a37dcc9208516913700776feaa5e8ec812348`, tree `9903c6ed5ceaae71275107da6d363316373f076d`. The identical candidate tree had passed its full run. At my last check, the merged-main build verification had passed and its two emulator jobs were still running. No files, PRs, branches, or test runs were changed in this audit. [Candidate CI](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45108068745) · [Merged-main CI](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45109021137)
+
+----- T046-00002 | 2026-11-23T04:07:52.605Z | Assistant -----
+[Main CI run #212](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45109021137) completed successfully on exact `main` commit `593a37dcc9208516913700776feaa5e8ec812348`. Build verification and both emulator jobs passed.
+
+I independently downloaded both receipt archives into memory, verified their GitHub SHA-256 digests, and parsed the full test XML. API 29 and API 35 each reported **119 tests, 119 distinct cases, zero failures, zero errors, zero skips, and exit code 0**. The case sets matched each other and the previously tested candidate. The edited 1080×1920 GIF check recorded five distinct visible samples in **2,676 ms on API 29** and **3,835 ms on API 35**.
+
+The separate main-run phone artifact is `14788244341`. The existing handoff links candidate artifact `14788148094`, built from the identical source tree. No changes or reruns were made.
+
+=== T047 | Worker of T001 ===
+
+----- T047-00001 | 2026-11-23T04:04:31.506Z | Assistant -----
+I reviewed the merged Revision 4 source at `593a37d`. I found several concrete issues that the green tests do not cover:
+
+- **Crop can select the wrong grip on small rectangles.** Corner hit zones extend 32 dp and take priority over edges and Move. On a 40 × 40 dp crop, touching the exact top-center handle selects a corner. Touching dead center also selects a corner. A separate minimum-size clamp can break locked aspect ratios on panoramas. Applying 4:5 to a 1200 × 40 image produces 42 × 40 crop bounds, or 1.05:1. [Touch radius](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/ui/CreativeCanvasOverlays.kt#L69-L77) · [Crop math](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/editor/CropMath.kt#L10-L66)
+- **Pro Undo can restore a photo without restoring its reset destination.** Opening a saved project sets the reset destination to blank while adding the previous document to Undo. Undo restores the previous photo, then Delete current work still resets to blank. The green test injects a reset destination and does not cross the saved-project boundary. The separate saved-project Delete button also deletes immediately without confirmation. [Open and saved-project Delete](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L1245-L1260) · [Reset test](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProWorkingDocumentTest.kt#L64-L110)
+- **Layer ownership can still drift.** Undoing a layer reorder preserves the numeric slot rather than the layer identity. With layers `[A, B]`, move selected B behind A, then Undo. A is now selected. Separately, a preview decode error selects the missing layer directly, bypassing the function that clears another layer’s pending mask or clone source. The new test covers ownership after deletion. [Reorder](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L838-L849) · [Undo](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L645-L655) · [Preview error](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L591-L599)
+
+The handoff code does copy the complete Regular edit recipe and retain Regular’s draft during in-app switching. The visual test applies one Look and compares one pixel with a tolerance. It never crops before handoff, and its round-trip test builds a synthetic Pro document separately. The code also retains unsaved editor state only in Compose memory, so activity recreation or process death starts a fresh session. [Handoff and round-trip tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidBackNavigationTest.kt#L668-L755) · [In-memory state](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L133-L151)
+
+These are source-derived findings, including a numerical check on the Crop bounds. I made no code changes, triggered no reruns, and performed no physical handset testing.
+
+=== T048 | Worker of T001 ===
+
+----- T048-00001 | 2026-11-23T04:04:14.725Z | Assistant -----
+I verified the audit against merged `main` at `593a37dcc9208516913700776feaa5e8ec812348`. I found real Crop defects that the passing tests miss.
+
+- **Small crops can lose usable edge and move targets.** Corner hit testing wins before edge hit testing within a 32 dp radius. An edge midpoint on a crop 64 dp wide or less can select a corner. If either dimension is 64 dp or less, the interior can be entirely occupied by handle targets. At the viewport boundary, clipping can also leave an edge target only 32 dp deep, below the documented 48 dp minimum. The tests use generously inset crop boxes or start just inside the visible edge. [Hit testing](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/editor/CropMath.kt#L34-L67) · [Gesture bounds](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/ui/CreativeCanvasOverlays.kt#L66-L77)
+- **Some fixed-ratio exports have the wrong ratio.** The inherited crop sanitizer imposes a 3.5% minimum on both axes, even when the chosen ratio requires less. For a 4,000 × 100 panorama, Square needs a 2.5% width; the resulting export is approximately 140 × 100 instead of 100 × 100. [Sanitizer](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/editor/CropMath.kt#L9-L31) · [Export geometry](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/editor/ImagePipeline.kt#L143-L168)
+- **Crop can acquire a gesture against stale preview geometry.** Re-entering Crop enables its overlay immediately while the uncropped image renders after a delay. A fast drag captures the dimensions present at pointer-down and keeps them even if the displayed image changes. Separately, the editor draws a centered guide for legacy off-center crops whose saved recipe has no explicit `cropFrame`; the renderer itself still honors the saved center. These findings are from source review rather than handset reproduction. [Preview scheduling](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L799-L821) · [Guide initialization](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1008-L1021)
+
+Masks removal checks out. Regular and Collage tile editing share a tool dock with no Masks authoring. Text and Blur & cover remain. The render and edit codec files match pre-Revision-4 main, and Collage stores and renders each tile’s saved edit recipe. Tests establish a legacy radial mask’s visible effect and save/reopen behavior in Regular, plus selected-tile recipe preservation. They leave full masked-Collage reopen/export and the other historic mask types unverified end to end. [Masks regression tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/593a37dcc9208516913700776feaa5e8ec812348/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularToolsTest.kt#L149-L209)
+
+The current product spec correctly defines Masks ownership. `docs/CONTINUITY.md` still describes the phone candidate as pending. I made no changes and did not rerun CI.
+
+=== T049 | Worker of T001 ===
+
+----- T049-00001 | 2026-11-23T04:10:37.380Z | Assistant -----
+I’ll trace the crop geometry from touch input through the saved frame and export, then build regression tests around the small-frame and panorama failures.
+
+----- T049-00002 | 2026-11-23T04:13:01.676Z | Assistant -----
+The Crop audit found two separate causes. Large corner hit zones swallow the smaller frame’s edge and center targets, and the saved-frame sanitizer stretches narrow crops. I’ll make the targets adapt to the frame size and preserve the ratio for newly locked crops while keeping older custom rectangles as saved.
+
+----- T049-00003 | 2026-11-23T04:22:12.194Z | Assistant -----
+The Crop regression tests are staged. They exercise the 40 dp frame with real pointer input, check that changing the image geometry cancels an in-progress drag, and verify the dimensions and pixels of a PNG from the panorama case. The Android results are still pending.
+
+----- T049-00004 | 2026-11-23T04:27:50.497Z | Assistant -----
+The nine Crop source and test files are staged in [the scratch folder](<[local]/AppData/Local/Temp/gz-rev4-crop-audit-5c48b717004645a18572d6aff664aac1>).
+
+The repair separates the edge, corner, and move targets on small frames. It keeps the preview and touch coordinates in the same inset viewport, prevents the old cropped preview from accepting new crop gestures, and cancels a drag if the image geometry changes. New locked frames retain their aspect ratio through save, reopen, and export. Older explicit crop frames retain their authored shape, and old off-center crop guides use the same bounds as rendering.
+
+The staged regressions cover the 40 dp crop, viewport-edge reach, gesture cancellation, old project compatibility, and the dimensions and pixels of a PNG exported from a 4,000 × 100 panorama. I did not obtain a local Kotlin test result because the pinned compiler download timed out. The parent has the payload for GitHub CI verification. No repository checkout or remote changes were made.
+
+----- T049-00005 | 2026-11-23T04:30:32.930Z | Assistant -----
+I’ll check the individual Crop results on both Android versions, including which handle the touch selected and whether the panorama export contained the exact expected pixels.
+
+----- T049-00006 | 2026-11-23T04:37:13.957Z | Assistant -----
+All eight Crop gesture and export cases passed on both Android 10 and Android 15 at `90ab68f2`. The receipts confirm that the 40 dp frame’s edge and center selected the intended actions, and that the saved and reopened 4,000 × 100 panorama exported an exact 100 × 100 PNG with the expected pixels. The viewport-edge and cropped Regular-to-Pro handoff/save cases passed on both devices as well. [Run #215](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45111717022)
+
+I verified both receipt archive digests and parsed the 131 unique case IDs on each API. No Crop correction is indicated by these results. The overall run remains red due to the Pro test deleting its fixture twice on both APIs and the portrait GIF test observing four of its five required visible samples within six seconds on Android 15. I sent both findings to the parent.
+
+----- T049-00007 | 2026-11-23T04:37:39.588Z | Assistant -----
+I’ll review the reverse decoder’s frame ownership, memory use, and timing around a window refill. I’ll check that packing YUV frames preserves the existing color and rotation behavior.
+
+----- T049-00008 | 2026-11-23T04:40:46.751Z | Assistant -----
+Reviewed both staged GIF changes. The larger reverse cache now fills only during playback. Paused scrubs decode the requested frame, and compression runs after the native decoder releases its image and buffer.
+
+I checked 8,075,536 pixel coordinates across 128 combinations of preview size, crop, and rotation. Every coordinate matched the previous sampler. The retained cache stays within 16 MiB, with approximately 0.74 MiB of reusable sample buffers at the 270 × 480 portrait preview size.
+
+The existing Android motion test remains the check for playback performance. The number of frames the cache can hold depends on how well the footage compresses.
+
+=== T050 | Worker of T001 ===
+
+----- T050-00001 | 2026-11-23T04:10:46.518Z | Assistant -----
+I’m tracing which Pro state belongs to the document and which belongs to the selected layer. The repair needs to preserve both through Undo and Redo, and keep named saves protected from accidental deletion.
+
+----- T050-00002 | 2026-11-23T04:13:27.009Z | Assistant -----
+I found the shared cause for two Pro issues. Undo stores the image document but leaves its reset baseline and selected layer behind. I’ll make those part of the history entry and add tests that exercise the actual Open, Undo, Redo, and Delete controls.
+
+----- T050-00003 | 2026-11-23T04:18:39.079Z | Assistant -----
+Pro changes are staged in [the temporary scratch folder](<[local]/AppData/Local/Temp/gz-pro-repair-1da5a03e620b4006b4c731d6abc8e408>). The five files are `ProWorkspaceScreen.kt`, `ProModel.kt`, `ProStore.kt`, `ProWorkingDocumentTest.kt`, and `ProToolOwnershipTest.kt`.
+
+Undo and Redo now carry the reset baseline and selected layer with the document. Opening a saved project remains undoable. New saves retain a known reset baseline, and older saves use their loaded contents as the starting version. Named project deletion requires confirmation. Missing-image preview failures clear pending tool drafts and keep the user’s selected layer.
+
+The six Android regressions exercise these paths through the workspace controls, including both directions of reorder history and both responses to the delete confirmation. I checked the staged source and selectors against `main` at `593a37dc`. Android execution remains pending in CI. I made no repository checkout or remote changes.
+
+----- T050-00004 | 2026-11-23T04:20:06.424Z | Assistant -----
+I’ll review the GIF changes against the current decoder and export paths, with particular attention to whether the new tests exercise the intended behavior.
+
+----- T050-00005 | 2026-11-23T04:23:08.731Z | Assistant -----
+I found one remaining GIF fallback issue. `GifFramePreview` remembers a failed codec only while that preview is mounted. Export temporarily removes the preview, so pressing Play afterward can retry the same failed codec for the same open video. I sent the parent the localized fix.
+
+I found no definite compile blocker in the trim change or the new tests. The trim limit is applied before either slider callback builds a frame schedule. The Exposure selector and export destination contract match the editor controls. I independently decoded the portrait fixture and confirmed the marker coordinates distinguish the bright marker from the background at both reverse endpoints across the accepted trim range.
+
+The rotated decoder comparison still needs its Android CI result. I made no file or repository changes in this review.
+
+----- T050-00006 | 2026-11-23T04:25:47.652Z | Assistant -----
+I’ll check the candidate’s CI results, then verify the receipts for each Pro regression against the tested commit.
+
+----- T050-00007 | 2026-11-23T04:36:51.003Z | Assistant -----
+I verified both emulator receipts for candidate `90ab68f22a5ad4427406e6ccc78af2a4d7cd22a3`. Both ran the same 131 distinct Android tests. The JVM tests and debug build passed. [GitHub Actions run #215](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45111717022)
+
+- **Android 10 / API 29:** 130 passed. The missing-source Pro test failed during cleanup when it tried to delete the already-removed MediaStore row. The GIF portrait test passed through edited playback, export, and reopen. Its playback check captured five distinct visible frames in 3.069 seconds. [API 29 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45111717022/artifacts/14789543810)
+- **Android 15 / API 35:** 129 passed. The same Pro cleanup failed. The GIF portrait test captured four distinct visible frames and timed out before it could reach its export checks. The rotation, crop, and Regular-to-Pro handoff regressions passed. [API 35 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45111717022/artifacts/14790117185)
+- **Pro correction:** I staged a test-only change that skips cleanup after the deliberate deletion succeeds. The other five new Pro regressions passed on both emulators. The corrected cleanup still needs a run against the next candidate. [ProToolOwnershipTest.kt](<[local]/AppData/Local/Temp/gz-pro-repair-1da5a03e620b4006b4c731d6abc8e408/ProToolOwnershipTest.kt:119>)
+
+----- T050-00008 | 2026-11-23T04:41:03.048Z | Assistant -----
+I’ll verify the Android test receipts against the final candidate and check that the missing-source regression passed on both versions.
+
+----- T050-00009 | 2026-11-23T04:54:18.460Z | Assistant -----
+GitHub Actions run #221 passed on the exact candidate `e5dafdfe2c07956f69a56eb0e0d1c3445bc04748`. I verified both receipt ZIP hashes and counted the test records directly. Android 10 and Android 15 each ran the same 131 tests with **zero failures, errors, or skips**. The JVM tests and debug build also passed. [GitHub Actions run #221](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45113528565)
+
+All six new Pro regressions passed on both versions. The missing-source test completed after deleting the source and verified that the unapplied mask stayed off the other layer. The Android 15 log records one successful deletion and completion without a `SecurityException`. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45113528565/artifacts/14790169327) · [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45113528565/artifacts/14791091155)
+
+The edited portrait GIF also passed both emulator tests through motion, endpoint checks, export, and reopen. Each captured five distinct visible samples within the six-second playback check. Exporting the 88-frame GIF took 66.6 seconds on Android 10 and 47.1 seconds on Android 15 in CI.
+
+----- T050-00010 | 2026-11-23T04:54:51.925Z | Assistant -----
+I’ll verify that the merge lands the tested files on `main`, then check the Pro smoke results from that merge.
+
+----- T050-00011 | 2026-11-23T05:06:57.545Z | Assistant -----
+I rechecked live `main` after CI finished. It points to merge commit `433c4ce5e120c5a9b2204f5bf13c486793c6eb81`. Its two parents are the prior `main` commit `593a37dcc9208516913700776feaa5e8ec812348` and the tested PR head `e5dafdfe2c07956f69a56eb0e0d1c3445bc04748`. The merge and tested head have the exact same Git tree, `f385549de4c9016d02bf7366cbd3d63f605f8291`. [Merged PR #19](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/19)
+
+The merged-main run passed unit tests, debug assembly, and **131 Android tests per emulator, with zero failures, errors, or skips**. Both receipt archives matched their published hashes, and both ran exactly the same case set as the pre-merge run. The missing-source Pro regression passed on both emulators. The edited portrait GIF passed playback, export, and reopen on both, with five distinct visible samples captured in 3.1–3.2 seconds. Export took 77.1 seconds on Android 10 and 39.1 seconds on Android 15 in CI. [Main run #223](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45114713078) · [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45114713078/artifacts/14791861096) · [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45114713078/artifacts/14791711028)
+
+=== T051 | Worker of T001 ===
+
+----- T051-00001 | 2026-11-23T04:22:14.274Z | Assistant -----
+GIF fixes and regression tests are staged in [the scratch folder](<[local]/AppData/Local/Temp/gz-rev4-gif-corrections-551d6968a0064025a36025c4a4224c0f>). The trim logic clamps either thumb within the frame budget while preserving the other endpoint and the selected frame rate. Edited playback keeps its fallback for the current import after a codec failure, and unspecified decoder color metadata falls back to the source metadata.
+
+The strengthened portrait test moves the Exposure slider, checks visible motion and reverse endpoints, exports through the GIF workspace, inspects the first and last exported frames, and reopens the exported GIF. A separate case compares the edited codec’s orientation and colors against the export-side retriever on a metadata-rotated source. I independently decoded the exact portrait fixture with FFmpeg to verify the test’s marker locations. Android execution remains pending in CI.
+
+I found no definite compile blocker in the staged Pro changes. The reorder history preserves layer identity, and the reset baseline travels with Undo and Redo. I flagged one real save/load boundary for the parent: on a small heap, a combined Pro project and reset baseline can exceed the read limit even when the save accepts it. No repository checkout or remote changes were made.
+
+----- T051-00002 | 2026-11-23T04:54:25.604Z | Assistant -----
+Fixed the edited GIF playback stall and verified the repair on Android API 29 and API 35. The edited decoder now keeps a bounded reverse-playback window of losslessly compressed image samples, avoiding repeated seeks through the same video segment. The window preserves the existing pixel sampling, color conversion, and rotation. The repair also clamps fixed-FPS trims to the frame budget, preserves source color metadata when the decoder reports an unspecified value, and avoids retrying a failed edited decoder during the same import.
+
+- **API 35** reproduced the original failure at four visible samples in 6,059 ms. The repaired build reached five in **4,931 ms** under the same six-second test.
+- **API 29** reached five visible samples in **2,568 ms**.
+- Both runs exercised the actual trim, Reverse, B&W, and Exposure controls. The test verified playback reached the original trim start, checked both exported endpoint pixels, and reopened the saved **180 × 320, 88-frame GIF**. Both runs also passed the 90° metadata-rotation and color comparison.
+- The exact GitHub candidate `e5dafdfe2c07956f69a56eb0e0d1c3445bc04748` passed unit tests and all **131 instrumentation tests on each API level**. [GitHub Actions run and receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45113528565)
+
+The portrait export took about **47 seconds on API 35** and **67 seconds on API 29** in the emulators. Physical-device performance and the user’s original video remain unverified.
+
+=== T052 | Worker of T001 ===
+
+----- T052-00001 | 2026-11-23T05:38:11.405Z | Assistant -----
+The streaming export candidate passed all **131 Android tests on each API**, with zero failures, errors, or skips. I verified the archives and matched their full case sets. [Candidate run #225](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45117813338)
+
+| Same edited 2.95-second portrait clip | Previous Save | New Save | Speedup |
+|---|---:|---:|---:|
+| Android 10 / API 29 | 77.091 s | 4.874 s | 15.8× |
+| Android 15 / API 35 | 39.102 s | 6.649 s | 5.9× |
+
+Both runs verified edited preview playback, all 88 frame delays, the first and last exported pixels, and playback of the reopened GIF through its correct ending. The rotated 720p60 fixture also passed decoded color and motion checks, with production export taking 2.697 s on Android 10 and 2.828 s on Android 15. [Previous merged-main receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45114713078) · [Android 10 candidate receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45117813338/artifacts/14792728181) · [Android 15 candidate receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45117813338/artifacts/14792728527)
+
+The exporter now decodes compatible SDR frames sequentially, filters downscaled pixels, and uses a memory-bounded reverse window. Repeated timestamps reuse a decoded picture while preserving each GIF frame hold. Unsupported inputs use the retriever path. Physical-device timings and formats outside the tested fixtures remain unverified.
+
+----- T052-00002 | 2026-11-23T05:51:29.151Z | Assistant -----
+Merged-main run #230 passed unit tests and all **131 Android tests per API**, with zero failures, errors, or skips. I verified both receipt archive hashes and confirmed that the merged source tree matches the tested PR. [Merged-main run #230](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45119204940)
+
+| Same edited 2.95-second GIF | Before | Merged build | Speedup |
+|---|---:|---:|---:|
+| Android 10 / API 29 | 77.091 s | 5.128 s | 15.0× |
+| Android 15 / API 35 | 39.102 s | 6.210 s | 6.3× |
+
+Both emulators played the edited source, verified all 88 exported frame delays and both endpoint pixels, then reopened and played the saved GIF through the correct ending. The rotated 720p60 fixture also passed frame-by-frame motion and color comparison, with exports taking 2.755 s on Android 10 and 2.575 s on Android 15. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45119204940/artifacts/14792912641) · [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45119204940/artifacts/14792883104)
+
+----- T052-00003 | 2026-11-23T06:01:29.050Z | Assistant -----
+I reviewed PR #22 at `c164192` and exercised its unmodified GIF checker against the SHA-256-verified portrait fixture. The source contains 150 frames at 30 fps, including 38 B-frames and keyframes at indices 0, 60, and 120. Independently decoded forward and reverse GIFs passed. Wrong direction, a missing middle frame, incorrect interior delays with unchanged total duration, a frozen interior counter, an ambiguous bit, and incorrect aspect each failed. The checker covers this fixture’s frame identity, order, and timing. Loop count and appearance require separate checks. [PR #22](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/22)
+
+I recommend updating the guide to record completed run #230. Both Android versions passed all 131 cases, and the 2.95-second portrait saved in 5.128 s on API 29 and 6.210 s on API 35. Keep the 18-frame guide fixture separate from that 88-frame benchmark. The private-history references in the published guide should point to the original delivery because the nested archive was deliberately omitted. [Merged-main run #230](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45119204940)
+
+One app requirement remains open in the guide’s GIF workflow. The completed test replays the exported GIF, while a named editable project still needs a fresh-process round trip and a relink flow that preserves trim, direction, and grade when its media disappears. I sent the relevant source locations to the parent. No GitHub files were changed during this audit.
+
+----- T052-00004 | 2026-11-23T06:11:40.576Z | Assistant -----
+I verified the guide merge on live `main` at `dc67de64`. Its guide subtree matches the reviewed branch exactly, and all **18 published SHA-256 checksums** matched. The guide now points to the separate private delivery for historical media and states what the GIF checker covers. [Merged PR #22](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/22)
+
+Compared with the photo merge `3a704717`, the guide merge changes 20 documentation paths. The app and workflow trees, along with the top-level Gradle files, are byte-identical. The checker and synthetic portrait fixture also match the versions I tested with forward, reverse, and failure controls.
+
+----- T052-00005 | 2026-11-23T06:22:26.856Z | Assistant -----
+The exact Android 10 receipt confirms the cold-start bottleneck. The first reverse frame took **5.171 seconds** to decode. The fixture has one keyframe at the start, so pressing Play after the paused first frame was visible decoded the same long GOP again. [Failing run #234](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45121820609/artifacts/14794321837)
+
+I staged a reader change that retains the first reverse picture and its predecessors from that paused decode. Play can reuse those packed pixels without a second native seek. The window is capped at **96 pictures and 16 MiB**, and other uncached paused scrubs still request one target frame. I also changed the codec input loop to fill available slots without blocking while output is ready.
+
+The parent has the staged source and integration API. The five-image, six-second gate is unchanged. This change still needs integrated Android verification.
+
+----- T052-00006 | 2026-11-23T06:38:39.580Z | Assistant -----
+Run #240 passed **135 tests on each Android version**, with zero failures, errors, or skips. Both receipts verified actual edited playback, every delay in the saved 88-frame GIF, playback after reopening it, and the rotated export’s color and motion. [Run #240](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45123930781)
+
+| Measurement | Android 10 | Android 15 |
+|---|---:|---:|
+| First decoded playback frame | 1.934 s | 3.431 s |
+| Five distinct visible samples | 3.092 s | 4.837 s |
+| Save the edited portrait GIF | 4.680 s | 6.663 s |
+
+The unchanged six-second gate passed on both APIs. I also found that the paused UI still chose the retriever, so these results establish the input-pump improvement and the reader-level cache test. The parent is wiring the first paused reverse frame to the codec route and adding a test that verifies that route before Play.
+
+----- T052-00007 | 2026-11-23T06:49:56.019Z | Assistant -----
+The final paused-route correction passed **135 tests on Android 10 and 135 on Android 15**, with zero failures, errors, or skips. Both runs verified that the paused first reverse frame used the codec before Play. The existing visible-marker check and six-second gate stayed in place. [Run #242](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45125499836)
+
+| Measurement | Android 10 | Android 15 |
+|---|---:|---:|
+| Decode time for the first frame after Play | 212 ms | 175 ms |
+| Time to five distinct visible images | 1.458 s | 1.470 s |
+| Save the edited portrait GIF | 5.131 s | 4.065 s |
+
+Both runs verified all 88 exported frame delays, the endpoint pixels, and playback through the end after reopening the GIF. The rotated fixture also passed frame-by-frame color and motion comparison. I independently checked both receipt hashes and found no material regression in these runs. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45125499836/artifacts/14796316382) · [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45125499836/artifacts/14796246301)
+
+----- T052-00008 | 2026-11-23T07:02:01.061Z | Assistant -----
+The merged GIF repair passed **135 tests on Android 10 and 135 on Android 15**, with zero failures, errors, or skips. I verified both receipt hashes and confirmed that the merged source tree matches the tested PR, including the assertion that the paused first reverse frame used the codec before Play. [Merged-main run #244](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45126868951)
+
+| Edited portrait GIF measurement | Android 10 | Android 15 |
+|---|---:|---:|
+| First reverse frame settled after Play | 272 ms | 304 ms |
+| Five distinct visible images | 1.117 s | 1.632 s |
+| Save the 88-frame GIF | 4.797 s | 4.927 s |
+
+Both tests passed the unchanged six-second playback gate, checked all 88 frame delays and both endpoint images, and played the reopened GIF through its correct ending. The rotated 720p60 fixture passed color and motion comparison on both emulators. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45126868951/artifacts/14796482327) · [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45126868951/artifacts/14796696168)
+
+=== T053 | Worker of T001 ===
+
+----- T053-00001 | 2026-11-23T06:04:04.371Z | Assistant -----
+The Regular histogram passed on Android 10 and Android 15. The UI test opened the chart from More, dragged Exposure, verified that white clipping changed, and switched to Before to recover the original counts. The bitmap test covered RGB and luminance bins, transparency, and channel endpoints. Both emulator receipts contain the same 135 cases with zero failures, errors, or skips. [Photo candidate run #231](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45120533306)
+
+The GIF performance evidence tracks the cause of the delay. On Android 15, the same 88-frame Save window went from **61 native decoder allocations to 2**. Local isolation of the palette, LZW, and tone kernels placed those operations below 181 ms on the host, separate from Android runtime measurements. The combined photo candidate preserved the speedup and saved the edited GIF in **3.736 s on Android 10** and **5.803 s on Android 15**. [Baseline run #223](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45114713078) · [GIF candidate run #225](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45117813338)
+
+I verified all 18 published field-guide checksums and independently decoded the source MP4’s 150 frame markers. The guide distinguishes current 8-bit preview analysis from future RAW and profile work, preserves Regular and Pro tool ownership, and defers Stickers and Video according to the current workflow. The publication discrepancy is the inherited text that calls the historical ZIP enclosed and links to it. The public copy intentionally omits that private archive, as its README explains. [Field guide PR #22](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/22)
+
+----- T053-00002 | 2026-11-23T06:38:48.181Z | Assistant -----
+PR #23 candidate `15e29cd4` passed the identical **135-test** suite on Android 10 and Android 15, with zero failures, errors, or skips. I verified both receipt hashes and checked the individual GIF, histogram, and live Pro paint cases. [GitHub Actions run #240](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45123930781)
+
+| Edited portrait fixture | Android 10 | Android 15 |
+|---|---:|---:|
+| First decoder result | 1.934 s | 3.431 s |
+| Five distinct visible images | 3.092 s | 4.837 s |
+| Save and finish writing the 88-frame GIF | 4.680 s | 6.663 s |
+
+Both runs verified the saved frame delays and endpoint pixels, then reopened and played the animation. The expanded rotation test also proved that prepared reverse pixels survive decoder closure and reproduce the same first image. The patch preserves preview resolution. This timing starts at Play after the paused frame appears, so it does not establish the latency of every prior trim or seek.
+
+The preceding docs-only main run had two distinct failures. Android 10’s system process ran out of memory in its configuration updater after the portrait GIF passed. Android 15 timed out waiting for the edited histogram reading, with no recorded slider value or image to establish the cause. The same histogram test passed on both platforms in #240 without a Regular code or test change. [Earlier main run #236](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45122428539)
+
+=== T054 | Worker of T001 ===
+
+----- T054-00001 | 2026-11-23T05:22:51.368Z | Assistant -----
+I checked live `main` at `433c4ce5e120c5a9b2204f5bf13c486793c6eb81` against the GitHub roadmap and the Revision 4 and 3.1 handoffs. Both editing workspaces have working features with Android test evidence. The blueprints also specify professional capabilities that are still missing. [Product requirements](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/433c4ce5e120c5a9b2204f5bf13c486793c6eb81/docs/PRODUCT_SPEC.md) · [Professional roadmap](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/433c4ce5e120c5a9b2204f5bf13c486793c6eb81/docs/PROFESSIONAL_ENGINEERING_ROADMAP.md)
+
+| Workspace | Implemented | Remaining professional work |
+|---|---|---|
+| Regular | Photo adjustments, Looks, HSL, RGB curves, denoise and sharpening, crop and straighten, privacy tools, Text, Draw and Shapes, editable projects and real file exports. | RAW/DNG development, 16-bit or float processing, ICC and wide gamut, lens and perspective corrections, histogram and clipping feedback, local catalog and metadata, batch workflows. The current decoder targets sRGB and the TIFF writer produces 8-bit output. |
+| Pro | Image, shape, brush and adjustment layers, legacy text rendering, transforms, 16 blend modes, linked masks, rectangle/ellipse/lasso selection with feather and invert, clone and soft repair, editable projects, Undo/Redo and export. | Finished live brush and eraser compositing, groups and clipping, higher tested layer capacity, advanced mask editing and edge refinement, seamless healing and inpainting, offline Subject & Background, perspective and liquify. The current project model is a flat 12-layer stack. |
+
+The first Pro repair after GIF should be live paint and erase. During a drag, the canvas draws the temporary stroke over the flattened preview, with gray feedback for erasing. The selected layer receives the edit only when the finger lifts. That means a stroke on a lower layer can visibly appear above a higher layer during the gesture. The acceptance test needs to inspect composited pixels **before release**, then check Undo, reopen, and export with an occluding upper layer. [Live canvas code](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/433c4ce5e120c5a9b2204f5bf13c486793c6eb81/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProCanvasSurface.kt#L163) · [Gesture commit](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/433c4ce5e120c5a9b2204f5bf13c486793c6eb81/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L778)
+
+Groups, clipping, and durable mask editing form the next Pro foundation for subject isolation and advanced retouching. Regular optical geometry can proceed independently from Pro work, and RAW development needs a precision and color-management pipeline. Stickers are deferred per the current instruction. Video remains under the owner’s existing release gate. No files or GitHub state were changed in this audit.
+
+----- T054-00002 | 2026-11-23T05:32:35.763Z | Assistant -----
+Staged the Pro live brush and eraser repair in [the scratch folder](<[local]/AppData/Local/Temp/gz-pro-live-brush-a843ac30dfb14366ab86d1133b762924>) against verified `main` commit `433c4ce5e120c5a9b2204f5bf13c486793c6eb81`.
+
+During a gesture, Pro now renders the draft through the selected drawing layer in the actual stack. Upper photos and masks can cover the stroke, the selected layer’s opacity and blend apply, and erasing reveals the underlying pixels while the pointer is still down. The renderer processes recent pointer samples off the UI thread with an 8 MiB prepared-image cache. Cancel discards the draft. Release records one normal Undo entry and uses the same stroke for the committed render.
+
+The two added Android cases keep the pointer down while checking actual pixels. They cover a masked upper photo occluding the brush, a second pointer canceling the draft without creating history, and an eraser revealing pixels before release. The eraser case also checks transparent raster output and Undo/Redo. Both record the time to visible feedback.
+
+The five files were peer-reviewed and handed to the parent. Android compilation and emulator results are still pending. I made no GitHub changes.
+
+----- T054-00003 | 2026-11-23T05:51:10.524Z | Assistant -----
+Both #229 Android suites ran the same 135 cases. The held-pointer brush test passed on both versions, including the masked upper photo occluding the stroke and a second pointer canceling without creating an Undo entry. The live eraser also revealed the underlying pixels before release. The recorded brush and eraser feedback times were **394 ms and 141 ms on Android 10**, and **484 ms and 85 ms on Android 15**. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45119141835/artifacts/14793387102) · [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45119141835/artifacts/14793267536)
+
+The sole failure on both APIs came afterward. The test used a 100 px raster for an eraser just 1.2 px wide, and its sampled pixel had partial antialias coverage. I staged a test-only correction that renders the same committed stroke at 512 px. It still requires exact zero alpha at the eraser center and exact blue outside the erased area. All other 134 cases passed on both Android versions. The corrected assertion awaits a rerun. [Staged test](<[local]/AppData/Local/Temp/gz-pro-live-brush-a843ac30dfb14366ab86d1133b762924/ProCanvasInteractionTest.kt>)
+
+----- T054-00004 | 2026-11-23T06:03:30.461Z | Assistant -----
+The exact #231 candidate passed **135 of 135 tests on Android 10 and Android 15**, with matching case IDs and zero failures, errors, or skips. I independently verified both receipt archive hashes. The held-pointer brush and cancellation tests passed, and the eraser test verified visible feedback before release, exact transparent interior pixels, preserved blue pixels outside the erased area, one history entry, and Undo/Redo. The held-pointer captures observed brush and eraser feedback in **214 ms and 91 ms on Android 10**, and **469 ms and 169 ms on Android 15**. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45120533306/artifacts/14793761853) · [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45120533306/artifacts/14793204074)
+
+I also audited the field guide in PR #22. Its checkpoint predates the completed GIF and photo runs, and two chapters imply the private historical ZIP is included in GitHub. I identified the exact sections to update. The Pro matrix’s fuller test should erase the brush layer between the supplied photo layers. Cold reopen, normal UI PNG export, more complex occlusion, and physical interaction remain distinct observations to test. [Field guide PR](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/22)
+
+I made no GitHub changes.
+
+----- T054-00005 | 2026-11-23T06:17:35.899Z | Assistant -----
+I independently verified the PR #21 merge. Commit `3a70471701877fc2713995e3fda5aa7fed3a6a84` has the expected prior-main and candidate parents, and its full tree matches the exact tested candidate. Both merged-main Android runs passed the new Regular histogram and Pro held-brush and eraser cases. Android 15 passed **135 of 135**. Android 10 passed **134 of 135**. Its sole failure was the unchanged GIF test missing the six-second edited reverse playback criterion after a 5.171-second cold first decode. The test stopped before export. [Merged-main run #234](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45121820609)
+
+The later field-guide merge changed **20 paths under `docs/`**. The app, Android tests, Gradle inputs, and CI workflow retain the exact same Git content as the photo merge, so the documentation merge preserves this evidence. [Field-guide merge](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/dc67de64e4f916492e7a918dec55990ac7c3c2d2)
+
+----- T054-00006 | 2026-11-23T06:38:40.402Z | Assistant -----
+I independently verified both #240 receipt archives for exact commit `15e29cd4b61eeb575c0a0a8ac9478e24c9cc8eec`. **Android 10 and Android 15 each passed the same 135 cases, with zero failures, errors, or skips.** Both passed the prepared-frame reuse check, edited portrait playback, the saved 88-frame GIF and its reopened playback, the two Regular histogram cases, and the Pro held-brush and eraser cases. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45123930781/artifacts/14795073206) · [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45123930781/artifacts/14795880073)
+
+| Measurement | Android 10 | Android 15 |
+|---|---:|---:|
+| Five visibly different images after Play | 3.092 s | 4.837 s |
+| Save the edited portrait GIF | 4.680 s | 6.663 s |
+| Held brush / eraser feedback | 348 / 114 ms | 522 / 156 ms |
+
+The unchanged-app #236 baseline portrait test passed on both Android versions, with five visible images in 5.752 s and 5.100 s respectively. The Android 10 suite then stopped after 58 recorded cases when the emulator’s Android system update receiver ran out of memory and the package service disappeared. Android 15 completed all 135 cases with one Regular histogram timeout after the Exposure gesture. The receipt lacked the slider value and actual histogram readout, so that intermittent failure’s cause remains unclassified. [Baseline run #236](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45122428539)
+
+----- T054-00007 | 2026-11-23T06:49:16.286Z | Assistant -----
+I independently verified both #242 receipt archives for `1825bcbaf6c98f7ceced44e2012f97c2f8128d3f`. **Android 10 and Android 15 passed the same 135 tests, with zero failures, errors, or skips.** Both passed the new assertion that the paused reverse preview prepared frame 0 through the bitmap codec before Play. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45125499836/artifacts/14796316382) · [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45125499836/artifacts/14796246301)
+
+| Observed behavior | Android 10 | Android 15 |
+|---|---:|---:|
+| First edited frame after Play | 268 ms | 213 ms |
+| Five distinct visible images after Play | 1.458 s | 1.470 s |
+| Save the edited 88-frame GIF | 5.131 s | 4.065 s |
+| Held Pro brush / eraser feedback | 467 / 122 ms | 465 / 125 ms |
+
+Both runs verified the saved GIF’s frame delays and endpoint pixels, then played the reopened file. The Regular histogram cases and Pro live-paint, cancellation, transparency, and history cases also passed on both versions. I made no repository changes.
+
+----- T054-00008 | 2026-11-23T07:01:56.938Z | Assistant -----
+I verified that live `main` points to `14df73926c6f7063a488f84e367268168e8e5444`. Its parents are the prior `main` and the exact #242 candidate, and its full Git tree matches the tested candidate. [Merged PR #23](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/23)
+
+Both #244 receipt archives matched their published hashes. **Android 10 and Android 15 each passed all 135 tests**, with identical case IDs and zero failures, errors, or skips. Both verified the paused reverse codec preparation, the edited playback, all 88 saved GIF frames and their timing, and playback after reopening. Both Regular histogram cases and both held-pointer Pro cases passed. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45126868951/artifacts/14796482327) · [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45126868951/artifacts/14796696168)
+
+| Merged-main measurement | Android 10 | Android 15 |
+|---|---:|---:|
+| First corrected edited frame after Play | 272 ms | 304 ms |
+| Five visibly distinct images after Play | 1.117 s | 1.632 s |
+| Save the 2.95-second edited GIF | 4.797 s | 4.927 s |
+| Held Pro brush / eraser feedback | 467 / 122 ms | 470 / 96 ms |
+
+I made no repository changes.
+
+=== T055 | Worker of T001 ===
+
+----- T055-00001 | 2026-11-23T15:50:10.082Z | Assistant -----
+Verified public GitHub `main` at `14df73926c6f7063a488f84e367268168e8e5444`. Its tree `709616c2560670e0f07617017a25372b33292bc9` matches PR #23’s tested head exactly. PRs #18 through #23 are all merged. [Final commit](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/14df73926c6f7063a488f84e367268168e8e5444) · [Field guide](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/14df73926c6f7063a488f84e367268168e8e5444/docs/gz-editor-pro-field-guide/00_START_HERE.md)
+
+- I downloaded and verified both final receipt ZIPs, then parsed the test XML. Each contained the same 135 unique cases, with zero failures, errors, or skips and exit code 0. The portrait test reported first frames at 272/304 ms and saves at 4.797/4.927 s on Android 10/15. Those Play timings begin after the paused image is visible. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45126868951/artifacts/14796482327) · [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45126868951/artifacts/14796696168)
+- I independently matched the v0.12.7 handset ZIP and its sole embedded `app-debug.apk` against the reported hashes. The APK SHA-256 is `618e3182e0e19f191c08b58078feb5e158ad8f894fe85ead0ea1ee56bae9b5e4`. The intended artifact comes from candidate run #242. [Verified APK ZIP](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45125499836/artifacts/14796246293)
+- Earlier receipts matter. Run #234 API29 documented a real reverse-start failure. Run #236 API29 stopped after 58 cases with an Android system-process OOM after the portrait test passed. Run #236 API35 recorded an isolated Exposure/Before histogram timeout whose cause remains unclassified. The final emulator evidence supports reviewing readiness for a handset test. The original clip, physical Back gestures, broader media and device performance, and complete professional workflows remain open. [Run #234](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45121820609) · [Run #236](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45122428539) · [Release gates](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/14df73926c6f7063a488f84e367268168e8e5444/docs/RELEASE_GATE.md)
+
+=== T056 | Worker of T001 ===
+
+----- T056-00001 | 2026-11-23T15:48:58.151Z | Assistant -----
+I verified that `MrSkyrimFan/GZ-Mobile-001` is public and located the exact chat log. The cutoff through the transcript request contains **176 visible messages**: 17 authored user messages, 148 assistant progress messages, and 11 assistant final answers. There are no duplicate message IDs. The source also contains three runtime envelopes and separate records for tool calls, agent correspondence, and internal reasoning that can be excluded structurally. I sent the parent the exact source path, counts, and redaction surfaces.
+
+I also supplied a copy-ready review prompt. It requires GPT Pro to verify the app and build inputs against the pinned tested tree, inspect PRs #18–#23 and the relevant Android receipts, distinguish the known earlier failures from final results, and issue a read-only verdict limited to **owner handset-test readiness**. Wider product qualification and workspace acceptance remain separate.
+
+----- T056-00002 | 2026-11-23T15:56:14.581Z | Assistant -----
+PR #24 passed the independent publication check at `37706a663daccf67dab587ef2aac4db11bb3955f`. It adds six documentation files and uses the tested app commit `14df73926c6f7063a488f84e367268168e8e5444` as its base. All three published transcript files match the audited staging files byte for byte.
+
+The transcript contains 176 sequential visible messages through the user’s request. There are no unexplained body differences, private machine paths, conversation image URLs, authentication strings, or runtime envelopes in the published text. The handoff identifies the privacy substitutions and cutoff.
+
+The GPT Pro prompt references the pinned application, the exact candidate and merged verification runs, and the verified APK. It limits the verdict to readiness for the owner’s handset test. Its `main` link should resolve after merge. The exact PR commit link can serve as the fallback if the PR remains open.
+
+=== T057 | Worker of T001 ===
+
+----- T057-00001 | 2026-11-24T04:59:56.361Z | Assistant -----
+Staged the Pro fixes for named saves, unreadable recipes, long brush and eraser strokes, panorama geometry, exact-size PNG exports, and Android destination-picker recovery. Each overlay is separate so it can be integrated and tested independently.
+
+I verified the receipt archives from [Android workflow 45328742651](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45328742651). On both Android 10 and Android 15, the six Pro store tests, six Pro canvas tests, panorama import and replacement test, and the 80 × 80 Regular-to-Pro PNG export and reopen test passed. Both runs still failed overall.
+
+I traced and corrected the two Pro test failures. The two-project fixture now sets the accent’s position on the layer, which is where Pro applies the transform. The legacy text Save As test now replaces the prefilled project name and waits for the write before reopening the file. The corrected tests and the new recovery cases still need a fresh Android run.
+
+----- T057-00002 | 2026-11-24T05:02:44.588Z | Assistant -----
+I’ll compare the repository’s release wording with the audit requirements and the Android evidence available for this build.
+
+----- T057-00003 | 2026-11-24T05:08:36.595Z | Assistant -----
+**The candidate remains blocked on Android.** Both Android 10 and Android 15 stopped after 20 tests with 18 failures. ART rejected `PhotoEditorScreen` at DEX offset `0x46CC`. I decoded the failing call and traced undefined register `v260` to `EditorDock`’s `cropImageWidth` argument at `PhotoEditorScreen.kt:1525`. The new Pro save and shared recovery suites were never reached, and the workflow skipped the handset APK upload. [Candidate workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45330197238)
+
+I independently verified the base debug APK’s v2 signature and manifest. It is `com.greenezone.gzphotoeditor` version `0.12.8`, code `20`, with APK SHA-256 `e7e0b8f0e006f19f20ca1fe18fbad53e534fd77cd5f6c061b4d13d2a7a74f983`. The side-by-side handset build still needs its own identity and test evidence. [Base debug artifact](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45330197238/artifacts/14891995951)
+
+The current directions in `CONTINUITY.md` and `PRODUCT_SPEC.md` still point to earlier handoffs and the Wave 8 phone script. Update those pointers when the exact candidate and merged-main evidence exists. Preserve the historical audit matrix and record finding-level closure separately. Physical Back and the owner’s clip, actual process death during destination selection, provider alias and partial-write behavior, and formal workspace and commercial acceptance remain open.
+
+----- T057-00004 | 2026-11-24T05:08:56.138Z | Assistant -----
+I’ll share the DEX inspection helper and check the other workspace methods for the same register pressure.
+
+----- T057-00005 | 2026-11-24T05:24:10.810Z | Assistant -----
+The extracted Regular composables cleared the Android runtime verifier failure on both APIs. In the packaged DEX, `PhotoEditorScreen` fell from 279 to 241 registers. `EditorDock` now receives its arguments in registers `v4` through `v43` from a 48-register wrapper.
+
+Android 10 passed **172 of 173** tests, and Android 15 passed **171 of 173**. Both passed the three Pro export-recovery tests, six Pro atomic-store tests, six Pro canvas tests, panorama geometry, and the 80 × 80 PNG handoff and reopen test. [Android workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45331433706)
+
+The remaining Pro test had reopened the correct project and verified its saved layer order and pixels. It then looked for the inactive layer’s heading. I staged a two-click correction that selects the second layer through the existing Stack menu before checking its heading. Android 15 also timed out in the Regular Histogram test. The workflow skipped the handset APK upload, so a passing rerun is still needed for that artifact.
+
+----- T057-00006 | 2026-11-24T05:28:21.163Z | Assistant -----
+I’ll verify this candidate’s Android receipts, including the corrected Pro Stack test and GIF timings, then check the exact handset APK if the run uploads it.
+
+----- T057-00007 | 2026-11-24T05:44:29.259Z | Assistant -----
+I verified both Android receipt archives for `5c3ebf81`. The corrected Pro Stack test passed on both APIs. Android 15 passed **173/173**. Android 10 passed **171/173** after two Pro tests exhausted its 16 MiB heap while generating dense fixtures, before the intended store assertions. I staged replacement fixtures that exercise the same storage boundaries with bounded allocations. They still need a fresh run. [Candidate workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45333194811)
+
+The edited 2.950-second GIF saved in **4.949 seconds on Android 15** and **9.514 seconds on Android 10**. Both decoded the saved 180×320, 88-frame animation and verified edited playback. The separate 720p60 export completed in 2.267 and 4.725 seconds against reference times of 15.212 and 34.379 seconds, respectively. [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45333194811/artifacts/14893716320), [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45333194811/artifacts/14894040843)
+
+I verified the actual handset APK’s v2 debug signature and manifest. Its package is `com.greenezone.gzphotoeditor.phonetest.v20`, version `0.12.8`, code `20`, and its APK SHA-256 is `580776664cbbd203e5fa0b8b6ecb5fcd11bb40d825032c6fa5047952b418eee1`. The Android 10 suite gate remains open. [Handset artifact](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45333194811/artifacts/14893621447)
+
+----- T057-00008 | 2026-11-24T05:45:46.091Z | Assistant -----
+I’ll check whether the streamed fixtures reach the Pro store assertions on Android 10, then verify both suites and their GIF timings.
+
+----- T057-00009 | 2026-11-24T05:55:56.929Z | Assistant -----
+Both dense Pro tests passed on Android 10 and Android 15 at `a62f108`. The tests recovered a complete legacy dense drawing and verified byte-for-byte preservation of a healthy project when either its replacement drawing or reset baseline exceeded the save budget. Both Android 10 test logs were free of allocation failures. [Candidate workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45335432058)
+
+| Evidence | Android 10 | Android 15 |
+|---|---:|---:|
+| Full suite | 172/173 passed | 173/173 passed |
+| 2.950-second portrait GIF, end-to-end save | 17.237 s | 3.592 s |
+| 720p60 reference → production | 20.643 s → 0.902 s | 11.825 s → 1.591 s |
+
+The Android 10 portrait GIF exceeded the existing 15-second gate. Its staging step accounted for 17.097 seconds of the save. The receipt still records five distinct edited preview samples and a saved 180×320 animation with 88 frames. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45335432058/artifacts/14893983346), [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45335432058/artifacts/14894033555)
+
+The Android 15 handset APK has a verified v2 debug signature, package `com.greenezone.gzphotoeditor.phonetest.v20`, version `0.12.8`, version code `20`, and SHA-256 `f6a05b102650fed9488e18e744d7d89073990c9f0afe69cc0d67142af76c9756`. The combined Android gate remains open. [Handset artifact](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45335432058/artifacts/14894043046)
+
+----- T057-00010 | 2026-11-24T06:02:57.075Z | Assistant -----
+I’ll verify both Android receipts for this exact commit, then check the GIF stage timings and the handset APK if the workflow uploads it.
+
+----- T057-00011 | 2026-11-24T06:14:19.899Z | Assistant -----
+Both Android suites passed **174/174** on `6a8cceba719dc990d663768f626ab87d9436aad4`. The dense Pro tests verified recovery of the complete legacy drawing and byte-for-byte preservation of the prior project when oversized current or reset data was rejected. The corrected two-project cold-reopen test passed on both APIs. [Workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45337105839)
+
+| Verified GIF result | Android 10 | Android 15 |
+|---|---:|---:|
+| Edited portrait save, end to end | **8.176 s** | **3.719 s** |
+| Edited portrait staging | 7.935 s | 3.577 s |
+| Five distinct edited playback samples | 1.783 s | 1.473 s |
+| 720p60 reference → production export | 25.887 s → 4.229 s | 12.396 s → 0.965 s |
+
+The saved portrait animation was 180×320, 88 frames, and 2.950 seconds on both runs. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45337105839/artifacts/14895001659), [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45337105839/artifacts/14894682057)
+
+I independently verified the actual handset APK’s v2 debug signature and manifest. It is `GZ Editor Pro 0.12.8 Test`, package `com.greenezone.gzphotoeditor.phonetest.v20`, version code `20`. Its APK SHA-256 is `10ebecedbc3614f0a2569d6e67faab9ea1323c6d888ccd16cfc2ad06548786ac`. [Verified handset artifact](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45337105839/artifacts/14895720250)
+
+----- T057-00012 | 2026-11-24T06:15:04.430Z | Assistant -----
+I’ll verify the merged-main run against the passing PR tree, then check both Android receipts and the handset APK from that run.
+
+----- T057-00013 | 2026-11-24T06:28:46.423Z | Assistant -----
+Merged `main` at `372e0e947caacb2ceaf603bc4ff5a60e44cc33ec` passed **174/174 tests on Android 10** and **174/174 on Android 15**, with zero skips. I verified both receipt archive hashes and confirmed that the merge has the exact tree that passed on the PR. The two dense Pro storage tests and the two-project cold-reopen test passed on both APIs. [Merged-main workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45339000608)
+
+| Merged-main GIF result | Android 10 | Android 15 |
+|---|---:|---:|
+| Edited portrait save, end to end | **4.557 s** | **5.867 s** |
+| Edited portrait staging | 4.358 s | 5.659 s |
+| Five distinct edited playback samples | 1.035 s | 1.950 s |
+| 720p60 reference → production export | 23.854 s → 1.393 s | 17.672 s → 1.583 s |
+
+Both runs verified the saved 180×320 animation with 88 frames and a 2.950-second duration. [Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45339000608/artifacts/14895404392), [Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45339000608/artifacts/14894984798)
+
+I independently verified the emulator-exercised handset APK’s v2 debug signature and manifest. It is **GZ Editor Pro 0.12.8 Test**, version code `20`, package `com.greenezone.gzphotoeditor.phonetest.v20`. Its APK SHA-256 is `47dbecda29cdb326eaf797594e14a5840e8517133f8e5445b56f8a7b604d957c`. [Verified handset artifact](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45339000608/artifacts/14895803102)
+
+=== T058 | Worker of T001 ===
+
+----- T058-00001 | 2026-11-24T04:44:18.885Z | Assistant -----
+Staged GIF repairs for wrong-project Save, Redo after Undo of the first import, saved-project deletion, long frame holds, and anamorphic display geometry. The parent has the file mappings and SHA-256 hashes for both staged bundles.
+
+The instrumentation tests cover real Save and Open actions on video and legacy photo recipes, independently rendered markers, canceled collisions, failed and successful deletion of an authoritative backup, capacity recovery, and reopening slowed GIF output. The aspect tests also cover metadata absence, rotated video, both Android frame readers, playback, and independent GIF decoding.
+
+A host check confirmed the two aspect fixtures encode 256×144 at 1:1 and 180×144 at 64:45. Both have a 16:9 display ratio. Android 10’s MP4 extractor omits the `pasp` field, so the patch reads that metadata directly when platform metadata is unavailable. Square-pixel video continues to use native playback. Anamorphic video uses the corrected bitmap path. [Android 10 extractor](https://android.googlesource.com/platform/frameworks/av/+/refs/tags/android-10.0.0_r41/media/extractors/mp4/MPEG4Extractor.cpp) · [Android 15 extractor](https://android.googlesource.com/platform/frameworks/av/+/refs/tags/android-15.0.0_r1/media/module/extractors/mp4/MPEG4Extractor.cpp)
+
+The integration build passed. Its first API 35 instrumentation job stopped at an unresolved `Grade` reference in `AndroidRegularToolsTest.kt` before GIF tests executed. Android 10 and Android 15 runtime results are still pending. [Integration run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45327902370)
+
+----- T058-00002 | 2026-11-24T04:53:49.436Z | Assistant -----
+Staged the AND-01 recovery implementation for video GIFs and legacy photo-sequence GIFs. Both routes persist the editable recipe and its saved project name before opening the Android picker. A restored activity can reopen the correct route and accept the delayed result. Video GIF export still finishes encoding before launching the picker and regenerates the GIF from its saved recipe if Android reclaimed the stage.
+
+The integration test exercises real activity recreation, reclaimed-stage regeneration, duplicate result delivery, canceled-stage cleanup, legacy photo project restoration, and retry to a new destination after an interrupted copy. It independently decodes the resulting GIFs and checks frame colors and timing. The existing playback and benchmark test now uses the shared picker contract.
+
+The files and hashes are with the parent agent. Runtime validation on Android 10 and Android 15 is pending. The recreation tests exercise activity destruction. A separate process-death test with a confirmed PID change remains unverified.
+
+----- T058-00003 | 2026-11-24T04:59:40.095Z | Assistant -----
+Corrected the long-hold regression test. Android’s native GIF decoder returns the preceding frame when the requested time exactly equals a frame boundary. The independent decoder now samples one millisecond before and after the boundary. The app’s reopened frame reader must still switch from red to blue at exactly 655,360 ms. The test continues to verify the full duration and each color’s hold. [Android 15 native GIF decoder](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/libs/hwui/jni/GIFMovie.cpp)
+
+I verified both receipt archives against GitHub’s SHA-256 values. The boundary assertion was the only GIF failure on either API. The portrait GIF benchmark passed at **5.250 seconds on Android 10** and **3.912 seconds on Android 15**, before the export-recovery changes. The corrected test is staged for the next run. [Android workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45328742651)
+
+----- T058-00004 | 2026-11-24T05:59:04.092Z | Assistant -----
+Staged a bounded optimization for the GIF export decoder. The filtered YUV sampler now reads each needed row pair in bulk and reuses six small buffers. It retains the existing interpolation, color conversion, rotation, and cancellation behavior. The 15-second export gate remains unchanged.
+
+The verified Android 10 receipt showed one continuous Goldfish H.264 decoder and no retriever fallback during the slow stage. The matching source path fits the 88 requested pictures in one reverse window. A host parity check matched **28,203 channel samples across 400 crop, stride, and rotation cases**. I also extended the Android aspect test to exercise filtered downscaling of a rotated anamorphic video.
+
+The files and hashes are with the parent agent. Both Android runs are still needed to establish the new export times and verify playback and saved GIF output.
+
+=== T059 | Worker of T001 ===
+
+----- T059-00001 | 2026-11-24T04:37:42.178Z | Assistant -----
+Staged REG-01 and REG-02 for GitHub integration in [the temporary draft directory](</[local]/AppData/Local/Temp/gz-audit2-privacy-16615e32>). Privacy covers now follow their original source coordinates through flips, quarter turns, straightening, and crops. Legacy projects preserve their existing appearance on first open. Saved projects with anchored covers use a versioned recipe so older builds cannot silently reopen them with the cover in the wrong place.
+
+Both rotate controls preserve the selected crop. Presets with existing reciprocal ratios retain their locks. Other presets become Freeform while preserving the selected pixels.
+
+Added Android regressions for the Regular workflow through Undo/Redo, named reopen, and independently decoded PNG export. The tests also cover protected Collage export, legacy project loading, flips, quarter turns, straightening, and off-center crops. Kotlin syntax checks passed for all drafts. The independent Pillow checker accepted the protected flip and rejected all four deliberately broken controls. The Android 10 and Android 15 runs remain necessary to verify app behavior.
+
+The Privacy panel’s numeric controls still use the original authoring coordinates for transformed marks. Dragging the rectangle uses the current view. Newly revealed areas outside a brush’s original crop require a new brush layer.
+
+----- T059-00002 | 2026-11-24T04:38:01.762Z | Assistant -----
+I’ve corrected the privacy raster compile error. I’m tracing how the export picker hands the destination back after Android recreates the app.
+
+----- T059-00003 | 2026-11-24T04:51:05.232Z | Assistant -----
+Staged the Regular and Collage export recovery changes for GitHub integration. The app saves and verifies the immutable export recipe before opening Android’s picker. A delayed result can claim its operation once. Cancellation clears the request. If a provider write may have started, recovery requires a fresh destination and explains that the previous file may be incomplete.
+
+Added regression tests for Activity recreation with a restored Activity Result registry, decoded Regular PNG pixels, duplicate delivery, cancellation without modifying destination bytes, and a successful Collage export after cancellation. Journal tests cover retry identity and recovery from an authoritative backup. All staged Kotlin files passed syntax parsing. Android 10 and Android 15 execution remains pending, including the separate physical-device case where Android kills the process with the picker still open.
+
+----- T059-00004 | 2026-11-24T04:51:17.883Z | Assistant -----
+I’ll verify the Android 10 and Android 15 results for Regular, Collage, and privacy, and tie the evidence to the exact build under test.
+
+----- T059-00005 | 2026-11-24T05:01:24.440Z | Assistant -----
+Verified the Android receipts for run `45328742651` at commit `ecbb12c87be904184a101cc117e9109b2b33cfc6`. Both downloaded archives passed ZIP integrity checks and matched GitHub’s SHA-256 digests.
+
+| Emulator | Full suite | Regular, Collage, crop, and privacy |
+|---|---:|---:|
+| Android 10 | 156/161 passed | 33/35 passed |
+| Android 15 | 157/161 passed | 34/35 passed |
+
+Both emulators passed the actual Regular workflow that mirrors a privacy cover, runs Undo/Redo, reopens the named project, exports PNG, and checks the decoded pixels. It took 6.586 seconds on Android 10 and 5.932 seconds on Android 15. All four focused privacy tests and all eight crop gesture tests passed on both.
+
+The shared Collage failure exposed a fresh tile UUID on Done even though the source URI and historical edit recipe matched. Android 10 had one additional failure because the fault-injection test blocked `.new` while the platform’s AtomicFile implementation used `.bak`. The parent integrated the stable-ID and AndroidX AtomicFile fixes for the next candidate. I also flagged a stale cold-recovery snapshot that can reopen a closed Regular photo when the user returns from another workspace.
+
+The separate verify job produced a v2-signed debug APK. Android 15’s failed suite prevented upload of the emulator-exercised phone-test APK. Picker recovery tests were absent from this commit and require verification on the next candidate.
+
+----- T059-00006 | 2026-11-24T05:04:35.051Z | Assistant -----
+I’ll add a focused Collage test that recreates the host while the destination picker is pending, then checks the reopened tiles and the decoded PNG.
+
+----- T059-00007 | 2026-11-24T05:07:22.090Z | Assistant -----
+Android 15 found a runtime verifier failure before the editor could open. I’ll move Regular export into a smaller component while preserving the recovery behavior and test coverage.
+
+----- T059-00008 | 2026-11-24T05:11:00.846Z | Assistant -----
+Extracted Regular export state, picker registration, retry handling, sizing, and the staged writer into `PhotoExportController.kt`. The screen delegates through the controller, and the stable Activity Result key and export status messages are preserved. Both Kotlin drafts passed syntax checks. GitHub candidate `4823f54c809fd72e07d01cfb271ee35e6f761026` contains the extraction. Android execution remains pending.
+
+I also staged the Collage recreation regression. It opens a saved two-tile project through the production editor, recreates the activity and restores its result registry, then delivers the destination. It checks the decoded PNG pixels, confirms a duplicate result leaves the second destination untouched, and saves the reopened editor to verify the complete tile document round-trips.
+
+Independent DEX inspection measured 279 registers and 22,366 instruction units in the failing `PhotoEditorScreen` method. Both Android versions rejected the same instruction. The earlier build loaded with 270 registers and 21,033 instruction units. The next Android 10 and Android 15 runs will verify the extracted build.
+
+----- T059-00009 | 2026-11-24T05:25:20.928Z | Assistant -----
+I’ll compare the Android 15 receipt with the Histogram code and test changes to verify whether the timeout came from the measurement or from how the test found the label.
+
+----- T059-00010 | 2026-11-24T05:26:53.898Z | Assistant -----
+The Android 15 receipt confirms the Histogram measured the correct edited pixels. At exposure −1.3328824, it counted 32,768 black pixels and zero white pixels out of 65,536. The test timed out 10 seconds later while looking for the clipping label. Android 10 measured the same edited counts, then restored 32,768 white pixels in Before view and passed. The old log cannot distinguish whether the measured state failed to reach the dialog or whether the test missed the text node. [Android workflow and receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45331433706)
+
+The follow-up addresses both possibilities. It displays a measurement only when it belongs to the current bitmap, and the test checks the exact string on the actual unmerged clipping text, scrolling it into view before asserting visibility. The pixel thresholds remain unchanged. The replacement build still needs Android 15 execution to confirm the fix.
+
+All 11 dedicated recovery tests passed on both Android versions in the reviewed run. That includes Regular, Collage, Pro, both GIF routes, and journal behavior. The Collage test verified that the recreated editor retained both tile documents and that a duplicate destination result left the alternate file untouched.
+
+=== T060 | Worker of T001 ===
+
+----- T060-00001 | 2026-11-24T06:56:27.233Z | Assistant -----
+Live GitHub confirms PR #26’s repair candidate and merged main both passed all three workflow jobs. The candidate `6a8cceba719dc990d663768f626ab87d9436aad4` and merge `372e0e947caacb2ceaf603bc4ff5a60e44cc33ec` share tree `8222cee20633f8d4af2bfd36d32225eccdfdac46`. Each verified run recorded 174/174 on both Android versions. [PR #26](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/26) · [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45337105839) · [Merged-main run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45339000608)
+
+The main run’s 2.950-second portrait GIF saved in 4.557 seconds on Android 10 and 5.867 seconds on Android 15. Both reopened and independently decoded the 180 × 320, 88-frame output. Five distinct edited preview images appeared in 1.035 and 1.950 seconds. The proof index maps the repaired Pro, GIF, Regular, Collage, Android recovery and CI cases to their tests. [Audit 2 repair evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/docs/AUDIT_2_REPAIR_VERIFICATION.md)
+
+The verified handset artifact contains `GZ Editor Pro 0.12.8 Test`, package `com.greenezone.gzphotoeditor.phonetest.v20`, version code `20`, min API 29 and target API 36. Its v2-signed APK SHA‑256 is `47dbecda29cdb326eaf797594e14a5840e8517133f8e5445b56f8a7b604d957c`. [Main-run APK artifact](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45339000608/artifacts/14895803102)
+
+The owner retains handset and release acceptance. Physical Back, picker reclamation, provider aliases and partial writes, broader professional parity, and commercial release remain open. The separate Video workspace stays gated. The successor’s immediate assignment is to review the handoff and wait for the owner to deliver GPT‑6 Pro’s current review. [Release gates](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/docs/RELEASE_GATE.md)
+
+The public transcript in PR #24 contains 176 visible messages through the earlier November 23 handoff request at 8:46:02 a.m. MST, with published redactions. The complete current chat includes the Audit 2 continuation and today’s successor request. [Earlier transcript index](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/docs/review-handoff-2026-11-23/README.md)
+
+----- T060-00002 | 2026-11-24T06:58:46.215Z | Assistant -----
+The active GitHub documentation needs four status updates. Live `main` is still `372e0e947caacb2ceaf603bc4ff5a60e44cc33ec`, and the full repository tree contains no `AGENTS.md`.
+
+- **`README.md` lines 5 and 82** should lead with the merged Audit 2 result and link the tested v0.12.8 handset APK, the exact main CI run, and the repair evidence index. The opening still describes older Revision 4 reports as the current field-correction work. The build section describes generic debug output and omits the current handset artifact. [README](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/README.md)
+- **`docs/CONTINUITY.md` lines 3–5 and 31** should identify the current baseline and record the owner’s review hold. The latest directive is that the successor reviews the handoff and waits for the owner to provide GPT‑6 Pro’s review. The standing engineering authorization needs to be read subject to that hold. [Continuity](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/docs/CONTINUITY.md)
+- **`docs/PRODUCT_SPEC.md` line 5** should point to the Audit 2 report for original findings and the repair evidence index for present status. It currently identifies the pre-repair report as the current defect priorities. The product boundaries and remaining owner decisions are accurate. [Product requirements](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/docs/PRODUCT_SPEC.md)
+- **`docs/RELEASE_GATE.md` line 9** should mark exact-candidate and merged-main JVM/API 29/API 35 verification and debug APK identification complete for this build, with the exact evidence linked. The handset checks remain open. The older unchecked CI items in the 0.8, 0.9 and independent 0.12.1 sections can be labeled historical or recurring checklist criteria so they do not imply the merged build is unverified. [Release gates](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/docs/RELEASE_GATE.md)
+
+The v0.12.7 review packet, archived Audit 2 execution prompt, and November 22 field guide accurately record their named baselines. They contain actionable language from those earlier checkpoints, so the successor needs a current applicability note. I would preserve their source text and checksums and direct readers to the current continuity entry. The Audit 2 repair evidence and PR #26’s verification body already report the correct result. [Prior review packet](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/docs/review-handoff-2026-11-23/README.md) · [Audit 2 evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/docs/AUDIT_2_REPAIR_VERIFICATION.md)
+
+The supplemental execution checklist has an earlier unchecked Audit 2 list and a statement at line 243 that merged-main CI and the handset artifact are pending. Its final section already confirms both. Label the earlier sequence as a historical checkpoint and put the authoritative current status and review hold near the top. The current handset handoff already has the correct app, APK hash, verification runs and open handset acceptance. [Execution checklist](<[local]/OneDrive/Documents/Google Play App Development/For Codex/REV4_EXECUTION_CHECKLIST.txt>) · [Phone handoff](<[local]/OneDrive/Documents/Google Play App Development/For Codex/REV4_PHONE_HANDOFF.txt>)
+
+=== T061 | Worker of T001 ===
+
+----- T061-00001 | 2026-11-24T06:55:04.579Z | Assistant -----
+I’ll check which records hold the original chat messages and how to verify the transcript’s coverage.
+
+----- T061-00002 | 2026-11-24T07:00:28.449Z | Assistant -----
+The transcript cutoff through source line 18,741 includes the latest documentation request. All **200 visible messages** match the ordered desktop UI records exactly, including role, phase, turn ID, and text. The 200 comprise 20 human messages, 167 progress messages, and 13 final replies.
+
+- Parent chat `T001`. [Source rollout](</[local]/.codex/sessions/2026/11/22/rollout-2026-11-22T13-28-16-T001.jsonl>)
+- Complete-line source prefix SHA-256 `4f35c39de44e1113abf51277e1699b0db94bc499ad78e7b2ee9f12914f8b9217`.
+- Canonical visible-message tuple SHA-256 `d03b3f7f3b9740d3437551aaa42224930f0681730c30816eb9a75f42759118d8`.
+- Existing Codex project **Google Play App**, local project ID `[private ID]`. The desktop model catalog confirms `gpt-6-astra` supports `ultra`. Its effective settings can be confirmed in the successor rollout’s `thread_settings_applied` event.
+
+I reported the stale active pointers in the local checklist and phone handoff and the corresponding GitHub entry points. The historical intake and audit snapshots have their own original evidence. The current local project record has no stored instruction field, and there is no active project `AGENTS.md` locally or in GitHub. All checks were read-only.

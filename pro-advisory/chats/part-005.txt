@@ -1,0 +1,907 @@
+
+=== T062 | Successor review ===
+
+----- T062-00001 | 2026-11-24T07:05:12.425Z | Assistant -----
+I’ll read the complete handoff and transcript, verify the recorded app and Android evidence, and then hold for Lance to share GPT‑6 Pro’s completed review. This onboarding will remain read-only.
+
+
+----- T062-00002 | 2026-11-24T07:05:54.660Z | Assistant -----
+The transcript and attachment match their recorded byte counts and SHA‑256 hashes. PR #27 is now merged; its metadata identifies it as a five-file documentation refresh. I’m continuing through every transcript exchange and checking the Android evidence against the PR #26 app baseline.
+
+
+----- T062-00003 | 2026-11-24T07:07:01.943Z | Assistant -----
+The current continuity page, product requirements, release gate, and PR #26 record agree on the handoff: the emulator verification is complete, while handset and release acceptance remain open. I’ve also read the earlier corrections about product progress and ordered work; those engineering commands remain historical under the current review hold.
+
+
+----- T062-00004 | 2026-11-24T07:08:01.418Z | Assistant -----
+I’ve finished all 2,084 transcript lines, including all 201 messages in order, and read the attachment and work ledger. The live comparison shows only the five documentation changes after PR #26. I’m finishing a check of the existing Android receipts; no new tests or engineering work are running.
+
+
+----- T062-00005 | 2026-11-24T07:09:23.679Z | Assistant -----
+Read-only onboarding is complete. I’ve taken custody of the GZ Editor Pro handoff and am **on hold until you share GPT‑6 Pro’s completed review here**.
+
+I read the entire handoff, all **2,084 transcript lines in consecutive batches**, the Subject & Background attachment, the work ledger, the handset instructions, and the current repository guidance and release gates. I verified that the transcript contains **201 messages in order: 20 user messages, 168 progress messages, and 13 final responses**. Its **157,615 bytes** and SHA‑256 match the [verification receipt](<[local]/OneDrive/Documents/Google Play App Development/For Codex/GZ Audit 2 Successor Handoff 2026-11-23/TRANSCRIPT_VERIFICATION.json>):
+
+`0ac69b97f5eb7c0a30455ec240e84f9f64842d4e8fea672d500485a8085d6566`
+
+The attachment’s size and hash also match. The earlier public GitHub transcript remains a separate, historical 176-message cutoff.
+
+The verified application baseline is **PR #26 merge `372e0e947caacb2ceaf603bc4ff5a60e44cc33ec`**. GitHub shows no file differences between its tested candidate and merge. **PR #27 is now merged**, and the live comparison against the app baseline contains only its five Markdown changes; application, test, build, and workflow files are unchanged. [Application PR #26](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/26) · [Documentation PR #27](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/27)
+
+I checked the existing candidate and merged-main workflow results, then independently read both merged-main XML receipt archives in memory and verified their archive hashes:
+
+| Merged-main result | Android 10 / API 29 | Android 15 / API 35 |
+|---|---:|---:|
+| Unique tests passed | **174/174** | **174/174** |
+| Failures / errors / skips | **0 / 0 / 0** | **0 / 0 / 0** |
+| Edited portrait GIF save | **4.557 s** | **5.867 s** |
+| Five distinct edited preview images | **1.035 s** | **1.950 s** |
+
+Both receipts contain the same test cases. Their logs confirm the **180 × 320, 88-frame, 2.950-second** saved GIF measurements. These are fixture-specific emulator results. [Merged-main evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45339000608)
+
+The designated handset build remains **GZ Editor Pro 0.12.8 Test**, package `com.greenezone.gzphotoeditor.phonetest.v20`, version code **20**, from [APK artifact 14895803102](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45339000608/artifacts/14895803102).
+
+Still open after the independent review:
+
+- **Your handset pass:** the original portrait GIF workflow, saved GIF playback, Regular privacy through flip/crop/export, Yes/No Regular-to-Pro transfer, named-project saves, independent Collage edits, and physical Back/picker behavior.
+- **Resilience qualification:** actual process reclamation while a separate picker is foreground, provider aliases and partial writes, source permission loss, and sustained memory/thermal conditions.
+- **Product and release acceptance:** remaining professional capabilities, formal workspace acceptance, commercial checks, and a production-signed AAB. The separate Video workspace remains gated. [Release gates](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/RELEASE_GATE.md)
+
+No repository or workspace files were changed, and no builds, tests, workers, timers, or monitoring were started. GPT‑6 Pro’s review stays separate from future engineering. I’ll wait for you to bring that review here and apply it together with your new directions.
+
+----- T062-00006 | 2026-11-24T07:16:50.786Z | User -----
+
+# Files pasted by the user:
+
+## "# Verdict — **CHANGES REQUIRED** **I recommend holding the combined phone test.…": [local]/.codex/attachments/[private ID]/Pasted text.txt
+
+## My request:
+i basically need you to fix any issues, review the overall goals of the app, the instructions and etc, create yourself a full road map of what we need to do in order to create this entire app the way we inteneded with our full vision of it at a AAA quality level and release it as a professionally made app on the google play store. you are gpt 6 astra ultra. you are considered the strongest model that OpenAI offers. please act like it.
+
+there are rules, no circling/looping. correcting yourself whenever you drift. no drifting. coherent instuctions that cant cause you to drift or circle/loop. if you go back to the beginning of dissect what this app is uspposed to be and its features and see what we have and havent done yet, you can put together a fairly clean road map, if you are unsure of something, you can simply ask rather than assume.
+
+
+----- T062-00007 | 2026-11-24T07:17:04.124Z | Assistant -----
+I’ll read GPT‑6 Pro’s findings, reconcile them with the current app and original requirements, and build an ordered roadmap through Play Store release. I’ll start fixing the confirmed issues as part of that work, with clear completion criteria so we don’t keep revisiting settled repairs. If the records leave a product decision unclear, I’ll ask.
+
+
+----- T062-00008 | 2026-11-24T07:17:41.999Z | User -----
+you also have full access to the repo which is our main workspace
+
+
+----- T062-00009 | 2026-11-24T07:18:11.392Z | Assistant -----
+Yes—`MrSkyrimFan/GZ-Mobile-001` remains the main workspace, and I’ll work directly in GitHub without cloning it to your SSD or OneDrive. The review identifies two high-priority defects and two gesture defects. I’ll handle those first while reconciling the full roadmap, and keep the combined phone test on hold until the corrections are verified.
+
+
+----- T062-00010 | 2026-11-24T07:20:38.230Z | Assistant -----
+For the Play Store release roadmap, what is the status of Greenezone’s Google Play Console developer account? This determines the account-verification and testing gates; it won’t block the current repairs.
+- Verified organization account
+- Personal developer account
+- Not set up yet or unsure
+
+----- T062-00011 | 2026-11-24T07:21:14.882Z | Assistant -----
+The original vision is much broader than the current repairs: five separate workspaces, professional photo development, layered compositing and retouching, complete GIF editing, and eventually multitrack video. The later instructions also settle the apparent conflicts: no Masks authoring in Regular, no Text authoring in Pro, stickers deferred during repairs, and Video gated on your acceptance of the four existing workspaces. I’m carrying those decisions into one current roadmap.
+
+
+----- T062-00012 | 2026-11-24T07:21:37.924Z | User -----
+<send_user_message_question_reply>
+[{"questionItemId":"[\"request_user_input_async\",\"[private route]\",0]","question":"For the Play Store release roadmap, what is the status of Greenezone’s Google Play Console developer account? This determines the account-verification and testing gates; it won’t block the current repairs.","answer":"not set up yet. last step after a fully functioning app is produced andn after we finish our greenezone website"}]
+</send_user_message_question_reply>
+
+
+----- T062-00013 | 2026-11-24T07:21:43.421Z | Assistant -----
+Understood. Play Console setup will be a final-stage task, after the app is fully functioning and the Greenezone website is finished. I’ll record the website as a release dependency and keep this work confined to the app repository.
+
+
+----- T062-00014 | 2026-11-24T07:23:54.234Z | Assistant -----
+The source checks confirm that Regular already has a bounded serializer, but its project-save and export paths bypass it. That gives us a focused repair. The inventory also confirms substantial unfinished work: Pro currently has a flat 12-layer model and basic selection/retouch tools; groups, clipping, advanced masks, Subject & Background, RAW/color management, catalog/batch, and the separate Video editor still need implementation and qualification.
+
+
+----- T062-00015 | 2026-11-24T07:32:30.485Z | Assistant -----
+The four corrections are drafted and have passed independent source review. I’m moving them into verification: first the new regression tests against the unchanged app, then the same tests against the repair. The roadmap now covers 77 capability families and explicitly keeps Play Console setup behind both the finished app and website.
+
+
+----- T062-00016 | 2026-11-24T07:36:30.344Z | Assistant -----
+Play Console setup is recorded as the final stage, after the app and Greenezone website are complete. The regression tests are now running against the unchanged app to establish which failures they reproduce. I’m also reconciling the repository’s active instructions so future work follows one roadmap and work ledger instead of conflicting historical directions.
+
+
+----- T062-00017 | 2026-11-24T07:40:41.322Z | Assistant -----
+The repair candidate is now in GitHub, and its Android verification is starting. It includes the four targeted fixes and a roadmap covering all five workspaces, with 77 capability families and defined completion criteria. The roadmap also records the major unfinished work—RAW and color management, advanced Pro tools, Subject & Background, organization and batch processing, GIF completion, and Video—so this repair wave cannot be mistaken for a release-ready app.
+
+
+----- T062-00018 | 2026-11-24T07:42:44.190Z | Assistant -----
+Independent review found one scope omission in the roadmap: the promised photo-and-audio slideshow workflow and non-AI audio noise reduction needed explicit entries. I’ve added their behavior and acceptance checks. [PR #29](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/29) now holds the repairs and roadmap; it remains a draft while verification runs.
+
+
+----- T062-00019 | 2026-11-24T07:44:12.610Z | Assistant -----
+The unchanged app fails the new regression tests on both Android versions. The storage cases reproduce false save/export success on Android 15 and memory exhaustion inside the unbounded production encoder on Android 10. There are also failures outside the intended reproduction cases, so I’m checking those separately before treating the baseline as valid evidence. The corrected candidate is still running.
+
+
+----- T062-00020 | 2026-11-24T07:47:34.753Z | Assistant -----
+The Crop, Draw, and lasso tests now each have a confirmed failure at the expected behavior in the old app. I also traced one extra baseline failure to a Collage test updating Android views from a background thread; that is separate from the four review findings. I’m resolving the cause rather than counting it as useful regression evidence or retrying the run unchanged.
+
+
+----- T062-00021 | 2026-11-24T07:51:37.236Z | Assistant -----
+On Android 10, the corrected build now passes 182 of 184 tests, including all storage, Crop, cancellation, and lasso cases. Two long-Draw tests still fail at a late-corner check, so the repair gate remains closed. I’m tracing whether the saved stroke lost that corner or the test expected the wrong coordinate; the corner requirement will stay in place.
+
+
+----- T062-00022 | 2026-11-24T07:56:37.190Z | Assistant -----
+Both Android suites completed with the same two Draw failures; all 174 existing tests passed on the corrected build. The cause is now clear: the sampler kept tightly packed zigzags at the expense of larger late corners. The revised sampler preserves those corners and backtracking strokes within the existing limits, and it has passed independent source review. I’m also reducing allocations in legacy Pro project loading to address the memory failure observed in the baseline run.
+
+
+----- T062-00023 | 2026-11-24T07:59:47.513Z | Assistant -----
+The legacy Pro loading failure is traced to a temporary 7.6 MB allocation while unescaping the saved recipe. I’m replacing the whole-file read with a streaming read and preserving the existing format, validation, recovery behavior, and size limits. The ledger now records each observed failure and its cause, so the next test run will verify specific corrections rather than repeat an unexplained failure.
+
+
+----- T062-00024 | 2026-11-24T08:04:07.455Z | Assistant -----
+The revised sampler, streaming loader, and test scheduler changes have cleared source review. Review also caught and corrected a short-read edge case in the new loader before testing. I’m now running the integrated candidate with 186 Android cases per platform; the existing gesture assertions, compatibility checks, and performance budgets remain intact.
+
+
+----- T062-00025 | 2026-11-24T08:08:01.662Z | Assistant -----
+The integrated candidate has passed JVM tests, assembly, signing checks, and the permission checks. Both Android suites are still running. Once they pass, I’ll verify the merged build and its APK identity, then update the active ledger so the next engineer starts with the remaining durability work rather than reopening these repairs.
+
+
+----- T062-00026 | 2026-11-24T08:15:07.820Z | Assistant -----
+The code is fixed for this verification run. I’ve prepared the APK checks as well: package ID, version, SDK levels, SHA-256, and signing certificate. The phone download will come from the merged-main test run, so its identity and test results can be checked together.
+
+
+----- T062-00027 | 2026-11-24T08:18:17.900Z | Assistant -----
+The final candidate passed: **186 of 186 tests on Android 10 and 186 of 186 on Android 15**, with no failures, errors, or skipped cases. Independent checks confirmed the repaired gestures, save protections, legacy project handling, and exported pixels. I’m merging this reviewed commit, then checking merged-main results and the phone APK.
+
+
+----- T062-00028 | 2026-11-24T08:23:03.956Z | Assistant -----
+[PR #29](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/29) is merged, and its repository tree exactly matches the tested candidate. Merged-main JVM and packaging checks have passed; Android verification is still running. I’ve also preserved the failure and candidate-test receipts alongside your project intake, so future work can use that evidence without repeating the investigation.
+
+
+----- T062-00029 | 2026-11-24T08:33:25.042Z | Assistant -----
+Merged main also passed **186/186 tests on both Android versions**, with no failures, errors, or skips. I’m checking the exercised phone APK now and updating the ledger to mark the repair wave complete. The remaining handset and release checks will stay explicitly open.
+
+
+----- T062-00030 | 2026-11-24T08:38:32.411Z | Assistant -----
+The APK checks passed. The package is **GZ Editor Pro 0.12.9 Test**, version code 21, with a valid APK v2 signature and the expected Android 10 minimum. The final documentation review also caught a stale instruction to reselect the next task; I corrected it. The ledger now points to one next step: bounded saved-project listing, followed by recoverable working drafts.
+
+
+----- T062-00031 | 2026-11-24T08:44:56.759Z | Assistant -----
+**The four blocking review findings are fixed, merged, and verified.** I also reconciled the handoff, blueprints, supplied review, current implementation, and project instructions into one complete roadmap in the repository.
+
+Your Play Console direction is recorded: **setup comes last, after the fully functioning app and the Greenezone website are both finished.**
+
+The repairs are in [PR #29](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/29):
+
+| Issue | Corrected behavior |
+|---|---|
+| Fresh privacy cover followed by manual Crop | The held gesture stays active, and the cover remains anchored to the same source pixels through cropping, history, reopening, and export. |
+| Oversized Regular saves and export requests | The app rejects unreadable recipes before overwriting a healthy save or opening the destination picker. Failed saves preserve the active dirty work. |
+| Long Regular Draw gestures and cancellation | Long strokes retain their late corners and endpoint within the existing point limit. Canceling Draw or Erase restores the prior document and history. This also works in the selected Collage tile. |
+| Long Pro lasso gestures | The saved selection represents the complete contour. Canceling a replacement restores the earlier selection; mask application, history, saving, and reopening are verified. |
+
+I also reduced allocations during legacy Pro project loading and corrected an observed Compose test-scheduler fault. Independent review caught a short-read edge case in the new loader before it was accepted.
+
+The regression tests demonstrated the original failures first. The final candidate and merged application then passed:
+
+| Verification | Final candidate | Merged application |
+|---|---:|---:|
+| JVM, assembly, and signing checks | Passed | Passed |
+| Android 10 — API 29 | **186/186** | **186/186** |
+| Android 15 — API 35 | **186/186** | **186/186** |
+
+There were **zero failures, errors, or skipped Android cases** in those final runs. The merged application commit is `c9efc5aa0673f21b98f150733582a24996b34d10`, and its tree exactly matches the tested candidate. [Merged-main verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45355074845)
+
+The qualified phone build is **GZ Editor Pro 0.12.9 Test**, version code 21:
+
+- [Download the APK from your project folder](<[local]/OneDrive/Documents/Google Play App Development/For Codex/new/PR29_Qualification_2026-11-24/GZ_Editor_Pro_0.12.9_Test_PR29.apk>)
+- [GitHub phone-build artifact](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45355074845/artifacts/14903086243)
+- [Full qualification receipt, hashes, and remaining gates](<[local]/OneDrive/Documents/Google Play App Development/For Codex/new/PR29_Qualification_2026-11-24/QUALIFICATION.json>)
+
+I independently verified its package, version, Android 10 minimum, SHA-256, and APK v2 signature. It is the APK exercised by the merged Android 15 job; Android 10 separately passed at the same source commit.
+
+**The full app plan is now an explicit delivery sequence**, with **77 capability families** tracked by their actual implementation and evidence status:
+
+| Stage | Required outcome |
+|---|---|
+| **R0 — Completed engineering** | Correct the independent-review defects and qualify the repaired build. Handset acceptance remains open. |
+| **R1 — Durability and recovery** | Bounded project listing/loading, recoverable working drafts, process-loss recovery, safe source/provider handling, consistent Back/history, repeated project exchange, and portable bundles. |
+| **R2 — Pro foundation** | Layer groups, clipping, locks, multiselect, reliable geometry, and a memory-bounded compositor. |
+| **R3 — Professional Pro tools** | Complete selections, masks, brushes, retouching, shapes, transforms, effects, and a declared layered interchange capability. |
+| **R4 — Subject & Background** | Offline subject extraction, background removal/replacement, edge refinement, object removal, reshaping, and retexturing. |
+| **R5 — Professional photography** | RAW/DNG development, managed color and higher precision, optics, photographic processing, HDR merge, panorama, and focus stacking. |
+| **R6 — Organization and creativity** | Catalog/metadata, virtual copies, batch processing, complete typography and decorative tools, and at least **500 finished usable stickers**. |
+| **R7 — GIF and Collage completion** | Full animation editing, captions, palette/timing controls, legacy project upgrade, and complete qualification of independent edits across all 20 Collage tiles. |
+| **R8 — Pre-Video acceptance** | Device, performance, accessibility, and workflow qualification, followed by your four explicit workspace locks. |
+| **R9 — Video** | The separate professional timeline, multitrack editing, audio, slideshows, keyframes, compositing, color, redaction, and verified MP4 output. |
+| **R10 — Final app experience** | Acceptance of all five editing workspaces, followed by English/Spanish welcome, help, and customer legal/acceptance flows. |
+| **R11 — Google Play release** | Finished app **and website**, then Console setup, account verification, production signing/AAB, store requirements/testing, listing, and your publication approval. |
+
+The controlling documents are:
+
+- [Complete engineering roadmap](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/GZ_ENGINEERING_ROADMAP.md)
+- [77-family capability and evidence inventory](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/CAPABILITY_MATRIX.md)
+- [Single active work ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/WORK_LEDGER.md)
+- [Repository engineering instructions](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/AGENTS.md)
+
+The instructions now require one selected task, a defined observable result, a decisive check, and a recorded reason before reopening completed work. Failures require diagnosis and a bounded correction; unchanged retries and weakened assertions do not count as progress. During the final documentation review, we found and removed an older paragraph that would have reopened task selection.
+
+**The next task is already selected:** R1.1, bounded saved-project listing and loading. R1.2, recoverable Regular working drafts, follows it. [PR #30](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/30) records that state; its documentation-only changes preserve the qualified application, tests, build, and workflow.
+
+Your handset acceptance remains open, with a focused combined checklist in PR #29 covering Crop/privacy, Draw/cancellation, Pro lasso, the portrait GIF workflow, and physical Back/picker behavior. Broader process-loss and low-memory qualification, the reversible legacy-v4 GIF framing upgrade, the remaining professional features, and commercial release gates remain tracked work. The full 201-message handoff transcript was read and its supplied integrity values verified; that provenance and the review’s hash are preserved in the qualification receipt.
+
+----- T062-00032 | 2026-11-25T06:06:40.214Z | User -----
+
+# Files pasted by the user:
+
+## "## Part 1 is complete and merged into the repository Your phone-test results, u…": [local]/.codex/attachments/[private ID]/Pasted text.txt
+
+## My request:
+full gpt convo plus prompt for u
+
+
+----- T062-00033 | 2026-11-25T06:06:50.847Z | Assistant -----
+I’ll read the attached conversation and prompt, then check the repository’s current instructions and state before continuing from that handoff.
+
+
+----- T062-00034 | 2026-11-25T06:08:13.633Z | Assistant -----
+The attachment activates Stage 2 of the alignment exchange: answer all 25 questions, preserve the full existing roadmap as a separate snapshot, write exactly 50 substantive questions for ChatGPT, and publish the documents through a reviewed PR. Application engineering stays paused under your handoff. I’ll finish with the return prompt for Stage 3.
+
+
+----- T062-00035 | 2026-11-25T06:15:28.817Z | Assistant -----
+The source inspection confirms two concrete causes behind the phone feedback: Collage explicitly uses a double-tap to hide its controls, and several navigation paths leave edited work without a save/discard decision. I’m documenting those paths and preserving the existing roadmap verbatim, with proposed changes kept separate for the next review stage. Application engineering remains paused.
+
+----- T062-00036 | 2026-11-25T06:17:48.251Z | Assistant -----
+The GIF review found an important measurement gap: the app already logs parts of decoding and encoding, but those timings do not fully separate decoder waiting, destination-provider writes and time spent in the file picker. The response keeps your 2–5-minute report open and proposes a focused measurement plan without lowering output quality. All 77 feature families remain in the roadmap reconciliation.
+
+----- T062-00037 | 2026-11-25T06:21:48.452Z | Assistant -----
+The documentation also distinguishes gaps from features that already work. Regular and Collage have some save-before-replace prompts; the problem is that Back and workspace-switch routes bypass them. Regular’s project list eagerly decodes every saved recipe, while Pro and Collage already list names separately. The proposed work targets those specific gaps and preserves the existing protections.
+
+----- T062-00038 | 2026-11-25T06:30:19.112Z | Assistant -----
+The draft now contains all 25 answers, exactly 50 follow-up questions, and a row-by-row reconciliation of all 77 families. Both the roadmap from my previous checkpoint and the version immediately before this handoff are preserved in full; their source hashes match. I’m checking the documents for factual mistakes and conflicting instructions before publishing the documentation-only PR.
+
+----- T062-00039 | 2026-11-25T06:33:18.161Z | Assistant -----
+Review caught two ambiguities in the draft, which are now corrected: selected-tile Save/Open remains intact until Stage 3 decides its future placement, and canceling a save dialog must clear the pending departure so a later Save cannot unexpectedly navigate away. The ledger will point to the exact reviewed documents and keep engineering paused for ChatGPT’s answers.
+
+----- T062-00040 | 2026-11-25T06:35:37.600Z | Assistant -----
+I read the supplied attachment in full and completed **Stage 2**. The documentation is reviewed, merged into the repository, and verified on `main`.
+
+[**PR #35 — Completed Codex Stage 2 alignment**](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/35)  
+Merged commit: `df0faa23c4908bfd847410c84798a8c3402b27af`
+
+The repository now contains:
+
+- [**All 25 answers, full roadmap snapshots, and the 77-family reconciliation**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/df0faa23c4908bfd847410c84798a8c3402b27af/docs/coordination/CODEX_RESPONSE_TO_25_2026-11-24.md). This includes the actual complete roadmap from my previous checkpoint and the complete version immediately before this handoff, with their necessary child documents. Proposed changes are kept separate from those historical snapshots.
+- [**Exactly 50 questions for ChatGPT**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/df0faa23c4908bfd847410c84798a8c3402b27af/docs/coordination/CODEX_QUESTIONS_50_2026-11-24.md), covering the immediate phone findings and the full remaining app.
+- [**Updated work ledger**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/df0faa23c4908bfd847410c84798a8c3402b27af/docs/WORK_LEDGER.md), stating **“Stage 2 complete — awaiting ChatGPT answers.”**
+
+Three independent document-review scopes checked the work. The review findings were corrected, all 77 families remain present, and the complete historical source snapshots were independently matched against their pinned repository versions.
+
+**Only those three documentation files changed.** The qualified application remains PR #31 commit `3ad65c533f7667a136d4fa1838afcc06d3f484da`, with its recorded candidate and merge results of **193/193 on Android 10 and 193/193 on Android 15**. No application code, tests, build configuration or CI changed, and no APK was rebuilt or test suite rerun.
+
+Paste this into the ChatGPT chat to activate Stage 3:
+
+```text
+Continue the GZ Editor Pro three-stage alignment in MrSkyrimFan/GZ-Mobile-001.
+
+Codex Stage 2 is complete and merged through PR #35:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/35
+
+Exact merged commit:
+df0faa23c4908bfd847410c84798a8c3402b27af
+
+Read AGENTS.md, docs/CODEX_ALIGNMENT_HANDOFF_2026-11-24.md and the current WORK_LEDGER.md. Compare live main with the supplied commit and preserve any newer authorized work.
+
+Then read BOTH of these documents IN FULL at the supplied commit, using consecutive batches with sufficient output limits if necessary:
+
+1. All 25 Codex answers, complete frozen roadmap and child-document snapshots, all 77 family mappings, discrepancies, proposed command/departure contracts and engineering sequence:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/df0faa23c4908bfd847410c84798a8c3402b27af/docs/coordination/CODEX_RESPONSE_TO_25_2026-11-24.md
+
+2. Exactly CQ01–CQ50:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/df0faa23c4908bfd847410c84798a8c3402b27af/docs/coordination/CODEX_QUESTIONS_50_2026-11-24.md
+
+Do not substitute an outline or the opening sections for the full read. The frozen roadmap appendices are historical comparison evidence, not revived engineering instructions or competing active plans.
+
+Complete Stage 3 directly in the repository:
+
+- Answer every CQ01–CQ50 in:
+  docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md
+
+- For each answer distinguish settled owner requirements/measured facts, engineering decisions or recommendations, unresolved uncertainty, and any genuine owner-only decision. Do not simulate my approval or silently reduce required scope.
+
+- Reconcile PRODUCT_SPEC.md, GZ_ENGINEERING_ROADMAP.md, CAPABILITY_MATRIX.md, RELEASE_GATE.md, CONTINUITY.md and WORK_LEDGER.md where justified. Preserve all 77 family IDs and required child scope. Maintain one active roadmap and ledger.
+
+- Resolve the common Options/header/command ownership, dirty-departure, selected-tile and cancellation contracts. Agree the first bounded engineering batch, its exact baseline, file ownership, observable exits, reproduction and qualification requirements. Distinguish actual blockers from work that can proceed independently.
+
+- After the answers and reconciliation are complete, create:
+  docs/coordination/ENGINEERING_RESUME_2026-11-24.md
+
+  Link the reviewed Codex response, all 50 answers, reconciled canonical documents and agreed batch with exact committed references.
+
+- Update the ledger to:
+  “Alignment complete — ready for owner to relay Codex resume prompt.”
+
+Use the authorized documentation-only PR/review/merge workflow. Return a copy-ready prompt for me to bring back to Codex, identifying the exact committed answers and resume instruction.
+
+Application engineering remains paused during Stage 3. No app-source changes, APK rebuilds or test-suite reruns were made during Stage 2. Internal document reviewers do not replace your Stage 3 answers. Do not start another arbitrary 25/50-question cycle or restart completed audits.
+
+The qualified app remains PR #31 merge:
+3ad65c533f7667a136d4fa1838afcc06d3f484da
+
+Preserve the scoped owner-reported phone passes and existing engineering evidence. The Collage tap/dirty-exit findings, common UI changes and 120–300-second GIF Save report remain open. Do not treat the small GIF fixture as resolving the phone workload.
+
+Video still requires four explicit workspace locks. Final English/Spanish onboarding follows all-five editing acceptance. Play Console setup remains last, after the finished app AND the Greenezone website. Public publication requires my explicit approval.
+
+After I relay your final prompt, Codex must read the completed answers and engineering-resume instruction before starting the agreed work.
+```
+
+I’m holding application engineering here until you bring back the completed Stage 3 response and resume prompt.
+
+----- T062-00041 | 2026-11-25T07:19:51.317Z | User -----
+
+# Files pasted by the user:
+
+## "**Stage 3 is complete, merged, and verified on `main`.** The repository now con…": [local]/.codex/attachments/[private ID]/Pasted text.txt
+
+## My request:
+- \- from gpt. full chat + prompt
+
+
+----- T062-00042 | 2026-11-25T07:19:56.181Z | Assistant -----
+I’ll read the full attachment, verify the Stage 3 documents against the repository, and follow the agreed resume instructions. I’ll keep the work bounded to the selected engineering batch and preserve the qualified baseline.
+
+----- T062-00043 | 2026-11-25T07:21:17.634Z | Assistant -----
+Stage 3’s merge matches live `main`, and the application inputs still match the qualified PR #31 build. The agreed contract resolves the earlier choices: the header hides with the tools, tile photo saves stay separate from applying to Collage, and canceling a nested departure must preserve the unapplied tile work. I’m completing the required reads while the Pro, GIF and persistence owners prepare their implementation boundaries.
+
+----- T062-00044 | 2026-11-25T07:22:18.383Z | Assistant -----
+For the GIF that took 2–5 minutes to save, please share whatever you know: phone model/Android version, approximate clip length, selected GIF size/FPS, and destination app (for example, Files or Google Drive). Was most of the wait before the save-location picker appeared, or after you confirmed the location? This will help reproduce that specific delay; the interface and safe-exit repairs will continue independently.
+
+----- T062-00045 | 2026-11-25T07:23:14.818Z | Assistant -----
+I’ve now read all 50 answers, the full resume instruction and the reconciled project documents. I’m activating B1 from the verified Stage 3 commit. The first step is to reproduce the named menu, tap and departure failures, then implement the shared controls and safeguards while preserving the existing 193-test coverage.
+
+----- T062-00046 | 2026-11-25T07:27:07.697Z | User -----
+<send_user_message_question_reply>
+[{"questionItemId":"[\"request_user_input_async\",\"[private route]\",0]","question":"For the GIF that took 2–5 minutes to save, please share whatever you know: phone model/Android version, approximate clip length, selected GIF size/FPS, and destination app (for example, Files or Google Drive). Was most of the wait before the save-location picker appeared, or after you confirmed the location? This will help reproduce that specific delay; the interface and safe-exit repairs will continue independently.","answer":"the wait was before the save location was able to be chosen.\n\nuhh idk phone and model version and etc.\n\nlength was like a2-3 second clip. umm all of the options were stock options besides the length of video? thats all i know and remember4 a the moment"}]
+</send_user_message_question_reply>
+
+
+----- T062-00047 | 2026-11-25T07:27:11.983Z | Assistant -----
+That helps narrow the GIF issue: the delay happened while preparing a roughly 2–3 second clip, before the save-location picker appeared, with the other settings left at their defaults. I’ll use that as the reproduction target and keep the phone-specific result open until we can confirm it. The workspace and safe-exit repairs can continue independently.
+
+----- T062-00048 | 2026-11-25T07:28:49.430Z | Assistant -----
+The save adapters now have an agreed interface: a saved project’s identity stays separate from its display name, and save results are checked before they can complete a pending exit. I’m also preserving the distinction between a collage tile’s edits and a separately saved photo, so saving that photo cannot silently apply changes to the collage.
+
+----- T062-00049 | 2026-11-25T07:32:08.020Z | Assistant -----
+The new reproduction tests are committed against the unchanged app code. They exercise dirty Back and workspace switching in Pro/GIF, plus Collage’s single-tap and dirty-Back behavior. I’ve requested the existing Android CI checks for that test-only commit; those results will establish the failures separately from the repair’s final verification.
+
+----- T062-00050 | 2026-11-25T07:38:45.254Z | Assistant -----
+The first implementation pass now covers the shared header and Regular’s guarded exits. Replacement photos are decoded before a pending Discard takes effect, so a failed load preserves the current draft. I’m also correcting the text, shape and privacy drag handlers so cancellation rolls back the gesture instead of committing it. These changes still need integration and test verification.
+
+----- T062-00051 | 2026-11-25T07:45:00.853Z | Assistant -----
+The baseline test run hit a separate CI problem on Android 10: Android’s system process ran out of memory before it reached the new reproduction tests. The logs show a 16 MB system heap. I’ve prepared an explicit emulator-memory configuration for the next run; this failure does not establish an app regression, and none of the test assertions or timing limits are being relaxed.
+
+----- T062-00052 | 2026-11-25T07:50:27.520Z | Assistant -----
+Android 15 completed the baseline run: all 193 existing tests passed. The new tests reproduced Pro leaving dirty work on Back and workspace switch, and video-GIF leaving dirty work on Back. Three other new cases failed because of mistakes in their test setup; I’ve corrected those and kept the assertions intact.
+
+Independent review also caught two issues in the draft repair: stale photo-picker results could affect a newer operation, and Back could cancel a drag without stopping later pointer movement from restarting it. Both now have fixes in the draft and still need verification.
+
+----- T062-00053 | 2026-11-25T08:01:45.446Z | Assistant -----
+The review found another data-preservation issue: a failed export’s recovery record could reopen edits after the user had explicitly discarded them. I’m separating permission to restore editable work from permission to retry the captured export, so Discard can remain effective without erasing export-retry information.
+
+The store review also found that a failed verification could occur after old project bytes had already been replaced. That repair will keep the previous healthy save recoverable until publication is verified. Both issues must be resolved before this is a handset candidate.
+
+----- T062-00054 | 2026-11-25T08:17:02.798Z | Assistant -----
+Your GIF detail narrows the delay to preparation before the save picker, so the measurement case now uses a 2–3 second clip with the default quality settings. I’m integrating the workspace repairs and checking the existing tests against the new menus and save decisions. The next build will check compilation; the full Android runs will then check behavior and measure that GIF preparation delay.
+
+----- T062-00055 | 2026-11-25T08:19:40.746Z | Assistant -----
+The corrected reproduction run confirms the six targeted defects on both Android versions, with all 193 existing cases still passing on the old app. The integrated repair is now in draft PR #37 for compilation. Independent reviewers are checking the save/recovery and departure paths, while the existing tests are being updated to use Options and the new save decisions without weakening their image, history, or timing checks.
+
+----- T062-00056 | 2026-11-25T08:22:04.868Z | Assistant -----
+Review has caught a few remaining edge cases before the phone candidate: a recovered photo could appear clean despite unsaved edits, and a late Collage picker result could attach to a newer request. Save-failure and GIF collision handling also need corrections. I’m keeping these within the current repair scope and checking that each fix protects the original work when an operation fails or is canceled.
+
+----- T062-00057 | 2026-11-25T08:25:40.581Z | Assistant -----
+The first build compiled the app and passed its JVM tests. It stopped while compiling the Android test package because of one invalid test import, which is now corrected. The remaining review fixes address specific cancellation and recovery paths; they do not change export quality or the app’s agreed feature scope.
+
+----- T062-00058 | 2026-11-25T08:30:10.212Z | Assistant -----
+All 193 inherited test identities are retained. The added regressions now cover late picker results, failed save readback and rollback, recovered-draft exit protection, and canceled object edits. I also caught a misplaced draft ledger update and am consolidating it into the existing `docs/WORK_LEDGER.md`, so the repository keeps one active execution record.
+
+----- T062-00059 | 2026-11-25T08:36:11.750Z | Assistant -----
+The integrated build now passes app compilation, Android test-package compilation, JVM tests, and APK signature verification. The final scoped review also confirms the recovery and header corrections. I’m moving to the full Android 10 and Android 15 runs with all 250 cases, including the default-quality GIF timing profile.
+
+----- T062-00060 | 2026-11-25T08:38:34.708Z | Assistant -----
+Both Android runs are underway. I’ve verified that their source tree contains the intended changes, all 193 original test cases, and only the canonical work ledger. The existing qualified app remains the delivery baseline until these runtime checks and the GIF measurements are complete.
+
+----- T062-00061 | 2026-11-25T08:40:25.389Z | Assistant -----
+The full candidate has also passed its JVM, build, and signing job; the two emulator suites are still running. For the GIF result, I’ll use the time from Export to the save picker as the relevant measure. Destination copying happens afterward, so it cannot explain the delay you reported.
+
+----- T062-00062 | 2026-11-25T08:42:24.831Z | Assistant -----
+I’ve kept the release sequence intact: this correction wave is followed by document durability, the remaining Pro and Regular tools, complete GIF/Collage work, then your pre-Video acceptance gates. Video and final customer onboarding remain later steps. Play Console setup stays last, after the functioning app and Greenezone website, as you directed.
+
+----- T062-00063 | 2026-11-25T08:44:20.940Z | Assistant -----
+The Android suites are still running. Their results will determine the next step: any reproduced failure gets a specific diagnosis and correction; the GIF measurements will determine whether preparation needs an optimization. I’m keeping the existing timing limits and requested output quality unchanged.
+
+----- T062-00064 | 2026-11-25T08:46:47.868Z | Assistant -----
+The preserved Android 10 baseline receipt now confirms the same six targeted failures as Android 15, with all 193 inherited cases passing. That gives us an executed before-state for the repairs. The new candidate’s emulator runs are still in progress.
+
+----- T062-00065 | 2026-11-25T08:49:24.162Z | Assistant -----
+The runtime results are still pending, so there is no handset APK to recommend yet. I’m updating the PR and evidence record to reflect the completed implementation, preserved tests, and current qualification run. The next result that matters is the Android behavior and output evidence, including the GIF preparation time.
+
+----- T062-00066 | 2026-11-25T08:51:09.474Z | Assistant -----
+The build and signing checks are green; both Android suites remain in progress. I’m waiting for their complete receipts before changing the candidate again, so any failures and GIF timings stay tied to one exact source revision.
+
+----- T062-00067 | 2026-11-25T08:54:10.734Z | Assistant -----
+One compatibility check exposed a gap in the draft GIF recovery change: an unchanged named project should still be recognized after activity recreation, while a deleted and recreated project with the same name must remain separate. I’m correcting recovery to validate the saved project’s stable identity and version. The existing regression assertion stays intact.
+
+----- T062-00068 | 2026-11-25T08:57:32.556Z | Assistant -----
+The first full Android run has finished, and both Android versions reported test failures. The build and JVM checks passed. I’m collecting the complete failure reports now so each correction follows a specific result; the current candidate is not ready for your phone yet.
+
+----- T062-00069 | 2026-11-25T08:59:05.894Z | Assistant -----
+The GIF measurement now matches the delay you described: a 2.7-second trim at default settings took about 21 seconds before the picker on Android 10 and 26 seconds on Android 15. Most of that time was spent preparing source frames; writing the finished GIF after the picker took milliseconds. This gives me a concrete place to investigate while preserving the selected size, frame rate, and quality. Your handset result will still need a separate retest.
+
+----- T062-00070 | 2026-11-25T09:02:50.355Z | Assistant -----
+The Android failures have now been narrowed to specific causes. They include a saved-project recovery regression, inconsistent file-write rollback between Android versions, and several tests that need to wait for the newly asynchronous operations or target the correct dialog. For GIF preparation, I’ve recorded the performance and fidelity targets before changing the reader, so the next run will judge the change against fixed criteria.
+
+----- T062-00071 | 2026-11-25T09:08:10.188Z | Assistant -----
+The corrections now preserve the original test expectations, including the saved content, Undo/Redo behavior, source bytes, and GIF timing checks. The GIF reader change also has a separate comparison that checks every decoded pixel against the previous sampling path. I’m finishing review of those changes before running the combined Android suite again.
+
+----- T062-00072 | 2026-11-25T09:11:32.371Z | Assistant -----
+One storage edge case needed an additional check: Android’s recovery helper can remove an empty folder that obstructs a save before the app rejects the write. I’m making that failure leave both the obstruction and the healthy saved project intact, with a regression test for it. The combined suite now retains all 193 original cases and includes the new departure, recovery, gesture, and GIF checks.
+
+----- T062-00073 | 2026-11-25T09:14:13.380Z | Assistant -----
+The corrected combined candidate is now running through build, JVM, Android 10, and Android 15 verification. It contains 258 Android tests, including every original test. This run will also show whether the GIF reader improvement meets the recorded speed targets without changing decoded pixels, output timing, or cancellation behavior.
+
+----- T062-00074 | 2026-11-25T09:17:17.977Z | Assistant -----
+Build, JVM tests, Android test compilation, and signature verification have passed for the new candidate. Both Android suites are still running. I’m also checking the starting point for the already-planned project-storage work, without adding it to this correction build.
+
+----- T062-00075 | 2026-11-25T09:19:20.058Z | Assistant -----
+At the default settings, that short trim still produces 80 full-resolution frames—about 166 million pixels to process. The current speed change targets repeated buffer access during frame preparation. It keeps those frames and their timing intact; the running checks will measure the benefit and verify the output.
+
+----- T062-00076 | 2026-11-25T09:21:49.823Z | Assistant -----
+The next storage task is now pinned to three specific areas: saved-project storage, the project list, and the photo editor’s load/save callbacks. The current list decodes every saved photo project at once. R1.1 will make listing lightweight and load only the selected project, while verifying migration of existing saves. It remains the next package after this correction build.
+
+----- T062-00077 | 2026-11-25T09:23:45.117Z | Assistant -----
+Both Android lanes are still running the combined suite. The next decision depends on their full reports: the previous failures must be resolved, and the GIF speed change must meet its fixed targets while preserving the output checks. The last qualified phone build remains available throughout this work.
+
+----- T062-00078 | 2026-11-25T09:26:01.679Z | Assistant -----
+I’ve prepared an independent check for the eventual phone APK’s package, version, signing certificate, and SHA-256 hash. The delivery receipt will identify the exact APK exercised by the successful Android run. The planned build is **0.12.11 Test**, installed separately from your existing test version.
+
+----- T062-00079 | 2026-11-25T09:28:34.268Z | Assistant -----
+The detailed build log confirms that the new tests compiled and the APK passed Android v2 signature verification. Android execution is still in progress; I’m waiting for the complete test and timing reports before deciding whether this candidate is ready to merge.
+
+----- T062-00080 | 2026-11-25T09:32:35.569Z | Assistant -----
+Android 15 has finished with **257 of 258 tests passing**. The earlier failures are resolved there, including the GIF recovery and storage cases. One Pro departure assertion still fails; I’m tracing that specific state transition. The new pixel-equivalence and cancellation tests passed, and I’m extracting the GIF timing measurements next.
+
+----- T062-00081 | 2026-11-25T09:41:24.323Z | Assistant -----
+Android 10 passed **all 258 tests**. Android 15’s remaining failure is a test that reads the parent’s state before Compose finishes updating it; the production discard sequence is correct, and the test synchronization is corrected.
+
+The first GIF optimization improved preparation to roughly **18 seconds on Android 10 and 16 seconds on Android 15**, but it missed the recorded 10-second target. Output checks remained unchanged and cancellation completed in about 0.1 seconds. I’m retaining those results and testing one further bounded improvement in the still-dominant frame reader.
+
+----- T062-00082 | 2026-11-25T09:42:45.845Z | Assistant -----
+The second GIF change will reuse a color-conversion result only when the source sample and color settings match exactly. Its cache is bounded to 32 KiB per reader. The previous conversion remains the reference for pixel comparisons, and the original speed and quality targets remain in place.
+
+----- T062-00083 | 2026-11-25T09:45:58.746Z | Assistant -----
+The remaining Pro failure needs only a test synchronization fix; its exact document and recovery assertions are preserved. The GIF cache implementation is now being checked for collisions, changing color settings, and reverse playback before the next combined run.
+
+----- T062-00084 | 2026-11-25T09:50:00.355Z | Assistant -----
+The next combined run is starting now. It includes the Pro test synchronization correction and the bounded GIF color cache, with four new checks for exact output, cache replacement, and changing color settings. The 258 Android cases and the original performance targets are unchanged.
+
+----- T062-00085 | 2026-11-25T09:52:33.584Z | Assistant -----
+The phone result remains a separate check. These measurements use a known 1080p clip with the trim length and default options you described; your original resolution and codec are still unknown. Once the candidate qualifies, the focused phone test will measure the wait before the picker and confirm the exported GIF’s motion and duration.
+
+----- T062-00086 | 2026-11-25T09:54:21.790Z | Assistant -----
+The new cache checks have passed with the build and JVM suite. They verify exact results across repeated samples, cache replacement, all four color/range combinations, and channel extremes. Android 10 and Android 15 are now checking the integrated behavior and preparation times.
+
+----- T062-00087 | 2026-11-25T09:56:51.864Z | Assistant -----
+Both Android suites are still running. I’m also checking that the in-app Help uses the new Options command names, so the interface and its instructions stay consistent. This is a focused check of the renamed commands.
+
+----- T062-00088 | 2026-11-25T09:59:30.164Z | Assistant -----
+The Help check passed: Photo, Pro, GIF, and Collage instructions match the current Options routes, including the distinction between saving a project and exporting an image. No further application change was needed. The Android runs are still in progress.
+
+----- T062-00089 | 2026-11-25T10:02:04.342Z | Assistant -----
+The full Android runs are still in progress. The candidate is frozen while they finish; the next reports will determine whether the remaining Pro check passes and whether the GIF preparation target is met.
+
+----- T062-00090 | 2026-11-25T10:03:55.579Z | Assistant -----
+Both Android jobs are still executing. Build and JVM verification are green; the complete Android results and GIF timing measurements are the remaining checks for this candidate.
+
+----- T062-00091 | 2026-11-25T10:05:56.222Z | Assistant -----
+Android execution has not finished yet. I’m keeping this as one combined qualification run, with the candidate and acceptance criteria unchanged while the reports are produced.
+
+----- T062-00092 | 2026-11-25T10:08:34.280Z | Assistant -----
+The Android jobs are taking longer than the preceding run, but both are still executing. There is no new failure report yet. I’ll use their complete results to decide the next step; the build and JVM checks remain green.
+
+----- T062-00093 | 2026-11-25T10:14:48.380Z | Assistant -----
+Android 15 now passes **all 258 tests**. Its representative GIF preparation fell from **26.3 seconds to 13.7 seconds**, with the same output checks and exact sampled pixels; cancellation completed in **84 ms**. That is a measured improvement, but it still misses the 10-second target, and one start acknowledgement measured 257 ms against the 250 ms target. I’m keeping those misses explicit while Android 10 finishes.
+
+----- T062-00094 | 2026-11-25T10:21:42.696Z | Assistant -----
+Android 10 has finished with a failure, so this candidate is not ready to merge. I’m checking the failure receipt now to identify the cause before making any further change.
+
+
+----- T062-00095 | 2026-11-25T10:22:53.218Z | Assistant -----
+The Android 10 log shows the test process was limited to a **16 MiB heap**. That caused allocation failures in both the new GIF checks and an existing saved-project test; the GIF profile then waited for a picker the failed job could never open. I’m checking why the emulator’s configured memory settings did not take effect and adding prompt failure reporting to the profile tests.
+
+
+----- T062-00096 | 2026-11-25T10:24:47.127Z | Assistant -----
+The CI configuration has a confirmed mismatch: the emulator action writes the heap setting under a key the emulator does not use. I’m correcting the setup and requiring a check of the effective heap before tests start. The app’s memory limits, output-quality checks and timing targets will remain unchanged.
+
+
+----- T062-00097 | 2026-11-25T10:26:43.248Z | Assistant -----
+The remaining changes are confined to the test environment and failure diagnostics. I’m also keeping the performance result explicit: the measured GIF improvement can accompany a qualified B1 build, but the 10-second target and your original phone finding remain open.
+
+
+----- T062-00098 | 2026-11-25T10:28:49.565Z | Assistant -----
+The correction is ready for verification. Android 10 will now check its heap settings after a fresh framework start, and the GIF tests will record the app’s actual heap and report export errors immediately. The existing assertions and time limits are preserved. I’m publishing this bounded change and running the full candidate checks.
+
+
+----- T062-00099 | 2026-11-25T10:30:45.399Z | Assistant -----
+The new full run is underway. While it runs, I’m preparing the documentation update so the qualified app, historical failures and open performance targets will have consistent pointers. The next roadmap item remains bounded saved-project loading, followed by recoverable drafts.
+
+
+----- T062-00100 | 2026-11-25T10:33:20.012Z | Assistant -----
+The new preflight successfully applied both 256 MiB settings, but stopped because it assumed `pidof zygote64` would return one process; this emulator returned two. I’m correcting that check to identify the zygote owned by Android’s init process. No Android 10 tests ran in that attempt.
+
+
+----- T062-00101 | 2026-11-25T10:36:18.947Z | Assistant -----
+The corrected readiness check is published, and the full suite is running again. These last two revisions changed CI and test diagnostics only. I’m keeping the app’s implemented corrections together for one qualified handset build, with the GIF performance limitations stated alongside it.
+
+
+----- T062-00102 | 2026-11-25T10:38:20.260Z | Assistant -----
+The build and emulator jobs are still running; the completed emulator suites have taken about 20 minutes each. The documentation refresh is staged but unpublished. I’ll fill in the final source, run and APK identities only after the checks establish them.
+
+
+----- T062-00103 | 2026-11-25T10:39:58.566Z | Assistant -----
+The candidate has passed compilation, JVM tests, APK assembly and the signing check. Android 10 and Android 15 are still running the full regression suite. The code is unchanged while those checks finish.
+
+
+----- T062-00104 | 2026-11-25T10:42:07.028Z | Assistant -----
+The documentation review is checking that all 77 feature families remain accounted for and that B1 test results do not imply broader acceptance. In particular, handset confirmation, full accessibility, process-loss recovery, Video and release remain separate gates.
+
+
+----- T062-00105 | 2026-11-25T10:43:35.734Z | Assistant -----
+Both Android suites are still running, with no completed result yet. The candidate remains fixed, and the documentation review is continuing in parallel.
+
+
+----- T062-00106 | 2026-11-25T10:44:55.843Z | Assistant -----
+The remaining qualification step is the full Android execution. After that passes, I’ll verify the merged build and its exact phone APK before delivery. The candidate’s measured performance misses will stay visible in the receipt.
+
+
+----- T062-00107 | 2026-11-25T10:46:31.526Z | Assistant -----
+The documentation review caught two stale instructions that could misdirect the next session: an old APK download link and a ledger section telling it to restart B1. Both are corrected in the staged refresh; the next action now consistently points to the R1.1 storage baseline.
+
+
+----- T062-00108 | 2026-11-25T10:48:10.996Z | Assistant -----
+The documentation review is complete. The staged refresh preserves all 77 feature families and the full roadmap, marks old build instructions as historical, and keeps the next task consistent. The two Android jobs are still running.
+
+
+----- T062-00109 | 2026-11-25T10:49:57.702Z | Assistant -----
+The code and documentation reviews are finished. I’m waiting for the Android receipts, which will establish the complete test counts and the effective application heap for this candidate before I merge it.
+
+
+----- T062-00110 | 2026-11-25T10:52:16.487Z | Assistant -----
+Both emulator jobs are still in their test step. No new application changes are being made while they run.
+
+
+----- T062-00111 | 2026-11-25T10:54:23.749Z | Assistant -----
+The emulator suites have not finished yet. The PR remains a draft, with the failed attempts preserved in its verification record; I’ll merge only after the complete results are available.
+
+
+----- T062-00112 | 2026-11-25T10:54:59.181Z | Assistant -----
+Android 10 now passes **258/258 tests**, with no failures, errors or skips. The app reports the intended **256 MiB heap**. The representative GIF reached the picker in **13.7 seconds**, with the same tested output, and cancellation completed in **137 ms**. The preparation targets remain unmet; Android 15 is still finishing.
+
+
+----- T062-00113 | 2026-11-25T10:56:53.715Z | Assistant -----
+Android 10’s complete receipt is verified, including every expected test identity and the artifact hash. Android 15 is the remaining candidate check. If it passes, the next step is the required merged-build verification.
+
+
+----- T062-00114 | 2026-11-25T10:58:16.411Z | Assistant -----
+The candidate now passes **258/258 tests on both Android 10 and Android 15**, with all expected test identities present and no failures, errors or skips. The representative GIF preparation measured **13.7 seconds and 13.6 seconds**, with unchanged tested output. I’m checking the exact phone APK, then I’ll merge and verify the merged build.
+
+
+----- T062-00115 | 2026-11-25T10:59:24.168Z | Assistant -----
+PR #37 is merged. The candidate phone APK passed independent signature, package, version and byte-hash verification. I’m now checking the merged commit and running its required full verification; the APK delivered to you will come from that merged run.
+
+
+----- T062-00116 | 2026-11-25T11:01:40.018Z | Assistant -----
+The merged commit has exactly the same file tree as the qualified candidate. Its JVM and both Android jobs are running now. The phone check will use the merged run’s artifact, with its own verified hash and signature.
+
+
+----- T062-00117 | 2026-11-25T11:02:46.902Z | Assistant -----
+The merged build has passed its JVM, assembly and signing checks. Both Android suites are still running. The documentation update is ready for their receipts and the merged APK’s final identity.
+
+
+----- T062-00118 | 2026-11-25T11:04:30.165Z | Assistant -----
+Merged-main Android verification is still running. No changes have been made to the tested code or acceptance checks.
+
+
+----- T062-00119 | 2026-11-25T11:07:01.522Z | Assistant -----
+The merged Android jobs are still running. Once their receipts are verified, the remaining work is to verify the merged APK, publish the prepared documentation refresh and deliver the focused phone-test package.
+
+
+----- T062-00120 | 2026-11-25T11:09:29.423Z | Assistant -----
+The candidate’s performance results are recorded with their limits: both preparation-time targets remain unmet, and the source-reader target is unmet on Android 10. Those open items are separate from the B1 interaction corrections. The merged Android checks are still running.
+
+
+----- T062-00121 | 2026-11-25T11:12:03.616Z | Assistant -----
+The merged Android suites are still in progress. No further engineering changes are pending for this candidate.
+
+
+----- T062-00122 | 2026-11-25T11:13:04.262Z | Assistant -----
+I’m waiting for the merged-run Android receipts. The candidate’s full passes remain verified, and the separate merged-run checks are still outstanding.
+
+
+----- T062-00123 | 2026-11-25T11:15:30.816Z | Assistant -----
+The merged Android jobs are still running. The final documentation update will keep the tested application commit distinct from the later documentation-only commit, so the APK’s source remains unambiguous.
+
+
+----- T062-00124 | 2026-11-25T11:17:15.621Z | Assistant -----
+Both merged Android suites are still running. The next action remains receipt and artifact verification; no additional fixes or scope changes have been introduced.
+
+
+----- T062-00125 | 2026-11-25T11:18:52.682Z | Assistant -----
+The merged build passes **258/258 on Android 10**, with the exact test set and heap verified again. Its GIF profile measured **14.2 seconds before the picker** and **138 ms to complete cancellation**. Android 15 is the last runtime check.
+
+
+----- T062-00126 | 2026-11-25T11:20:59.960Z | Assistant -----
+Android 15 is still completing the merged run. Android 10 and JVM/signing verification are complete; the final APK and documentation receipts will be checked as soon as the last job finishes.
+
+
+----- T062-00127 | 2026-11-25T11:22:10.683Z | Assistant -----
+The merged build now passes **258/258 on both Android versions**, with no failures, errors or skips. The final GIF samples measured **14.2 and 14.9 seconds before the picker**, with the same tested dimensions, frame schedule and fidelity checks. I’m verifying the merged phone APK and publishing the final documentation receipt now.
+
+
+----- T062-00128 | 2026-11-25T11:23:52.007Z | Assistant -----
+The merged APK passed independent verification: **0.12.11 Test, code 23, the expected package and SDK values, a valid v2 signature, and a confirmed SHA-256 hash**. It is saved in your `For Codex` folder. I’m finishing the documentation-only update; all application checks are complete.
+
+
+----- T062-00129 | 2026-11-25T11:25:40.039Z | Assistant -----
+The documentation refresh is merged and verified to change only the eight canonical Markdown files. The qualified app remains pinned to PR #37, the exact APK is saved and verified, and the ledger now consistently names R1.1 as the next task while keeping B2 and handset confirmation open.
+
+
+----- T062-00130 | 2026-11-25T11:26:43.310Z | Assistant -----
+**The B1 correction is merged, and GZ Editor Pro 0.12.11 Test is ready for a focused phone check.** The common interface and safe-exit repairs passed qualification. GIF preparation improved in the measured workload, but your original phone-performance finding remains open.
+
+**[Download GZ Editor Pro 0.12.11 Test](<[local]/OneDrive/Documents/Google Play App Development/For Codex/GZ Editor Pro 0.12.11 Test 2026-11-25/GZ Editor Pro 0.12.11 Test - 46ffc891.apk>)**  
+[GitHub download alternative](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45600142592/artifacts/15017086053)
+
+This is **version 0.12.11, code 23**, with the launcher name **GZ Editor Pro 0.12.11 Test**. It installs separately from the older test versions; their saved projects remain in those apps.
+
+The completed changes include:
+
+- **Consistent workspace controls:** one top-right Options menu, a common header and Undo/Redo arrows. The requested Regular More, Create collage and Histogram entries are removed.
+- **Collage single-tap behavior:** a free-canvas tap selects the appropriate tile and toggles the interface once, while preserving tool and gesture behavior.
+- **Protected departures:** Save/Discard/Cancel follows the correct Regular, Pro, Collage or GIF document. Failed or canceled saves retain the work. Editing a Collage tile remains distinct from applying that edit to its parent.
+- **Safer named saves and delayed results:** Save, Save as, replacement, recovery and picker callbacks retain the intended project identity. Canceled gestures restore their prior document and history.
+- **Truthful GIF progress and cancellation:** preparation remains visibly active until its worker actually stops. The reader optimizations preserve the tested pixels, dimensions, frame schedule and output-fidelity checks.
+
+**Both the final candidate and merged application passed the JVM/build/signing checks and 258/258 tests on each of Android 10 and Android 15**, with zero failures, errors or skips. All 193 inherited Android test identities remain. I also independently verified the delivered APK’s signature, package, version, SDK values and SHA-256 hash.
+
+The qualified application is [commit `46ffc891`](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30), merged through [PR #37](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/37). The [verification receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/B1_WORKSPACE_VERIFICATION.md) records the exact runs, artifacts, hashes, retained failures and qualification limits.
+
+**GIF performance is improved, but not finished.** For the representative 1080×1920 clip trimmed to about 2.7 seconds with the other settings left at defaults:
+
+| Measured interval | Android 10 | Android 15 |
+|---|---:|---:|
+| Initial preparation before the picker | 20.9 seconds | 26.3 seconds |
+| Merged-build preparation before the picker | **14.2 seconds** | **14.9 seconds** |
+| Observed cancellation completion | **138 ms** | **132 ms** |
+
+These are individual CI observations, not measurements from your handset or a completed matched cold/warm study. The fixed **10-second and 50% preparation-improvement targets remain unmet**. I preserved those misses rather than changing the targets or reducing resolution, frame rate or quality. Your reported **2–5-minute wait before the picker** remains a specific open finding.
+
+For this build, the focused phone checks are:
+
+1. **Common controls:** visit Regular, Pro, Collage and GIF. Check the top-right Options menu and Undo/Redo, including larger text if you use it.
+2. **Collage:** try one tap on a tile and one on a margin to hide/show the interface. Edit one tile, start leaving, then cancel the parent departure; confirm the child work and parent remain available.
+3. **Unsaved work:** make a visible change in Regular, Pro and Collage, then try Back or a workspace switch. Cancel should retain it, Save should finish before leaving, and Discard should affect only the specified unsaved work.
+4. **Named projects:** Save, change the project and Save again, then use Save as for a second name. Reopen both and check their independent contents.
+5. **Your GIF case:** repeat the approximately 2–3-second trim with the other settings at defaults. Note the wait **before the save-location picker**, separately from the wait afterward, and open the finished GIF to check movement, orientation and duration.
+6. **GIF cancellation:** cancel a separate preparation and confirm that it acknowledges the request, finishes stopping, and leaves the native edits available.
+
+I also merged the documentation refresh in [PR #38](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/38). It changes only the eight canonical Markdown files. The old download pointers and instructions to restart B1 are corrected, and **all 77 capability families remain accounted for**.
+
+The next engineering item is **R1.1: bounded saved-project listing and selected-project loading**, followed by **R1.2: recoverable working drafts**. The [single roadmap](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/GZ_ENGINEERING_ROADMAP.md), [capability inventory](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/CAPABILITY_MATRIX.md) and [work ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/WORK_LEDGER.md) retain the full intended Regular, Pro, Subject & Background, GIF, Collage and later Video scope. Video still requires the four explicit workspace locks; final bilingual onboarding follows acceptance of all five editing workspaces; Play Console setup remains last, after the functioning app and Greenezone website.
+
+
+
+----- T062-00131 | 2026-11-25T20:09:28.067Z | User -----
+can yu give me a full promot for gpt 6 pro to review your work in the repo, and then also what is left to do in our full road map and what needs to be tested in this next run. please
+
+
+----- T062-00132 | 2026-11-25T20:09:34.652Z | Assistant -----
+I’ll check the current repository state, then write a copy-ready prompt for GPT‑6 Pro covering the implementation review, the full remaining roadmap, and the next phone-test pass.
+
+
+----- T062-00133 | 2026-11-25T20:11:30.843Z | Assistant -----
+The repository still matches the delivered build: PR #37 is the tested application, and PR #38 changes only documentation. I’m separating three things in the prompt: the independent review, the immediate 0.12.11 phone checks, and the tests needed for R1.1. It will keep the unmet GIF targets and all remaining roadmap work explicit.
+
+
+----- T062-00134 | 2026-11-25T20:15:07.217Z | Assistant -----
+The next phone run can stay focused on six checks: shared controls, Collage taps and child edits, safe exits, named saves, GIF preparation time, and cancellation. The prompt will also require GPT‑6 Pro to account for all 77 capability families, so the review covers the full app vision as well as the latest fixes.
+
+----- T062-00135 | 2026-11-25T20:18:53.667Z | Assistant -----
+Yes. I prepared the **full GPT‑6 Pro review prompt**, including the exact repository checkpoints, the implementation risks to inspect, the complete remaining roadmap, and the next testing requirements.
+
+**Copy the entire contents of this file into GPT‑6 Pro, with access to the GitHub repository:**
+
+[Open the complete GPT‑6 Pro review prompt](</[local]/OneDrive/Documents/Google Play App Development/For Codex/GPT-6 Pro Repository Review Prompt 2026-11-25.txt>)
+
+The prompt requires an independent, read-only review and three separate conclusions:
+
+1. Whether the latest implementation is suitable for the focused phone test.
+2. Which defects, evidence gaps, and GIF performance targets remain.
+3. What remains across **all 77 capability families** before the complete app is ready for professional release.
+
+It also requires precise findings—commit, file/line, trigger, consequence, proposed correction, and decisive regression test—and a clear handoff back to me. It explicitly prevents restarting the old question exchanges, reducing the promised scope, or treating green tests as proof of complete product acceptance.
+
+I checked the current repository state while preparing it. The qualified application remains [PR #37](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/37), application commit **`46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30`**, delivered as **0.12.11 Test / code 23**. Current `main`, **`3cd1ed578d73610548465c29a27bae8e2cef1480`**, is the [PR #38 documentation refresh](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/38). The recorded final candidate and merged application results are **258/258 Android tests on API29 and 258/258 on API35**, alongside JVM/build/signing checks. Those existing results are part of what Pro must scrutinize.
+
+**There is still substantial implementation and qualification ahead.** The latest work addresses the shared interface, safe departures, project/save ownership, and some GIF preparation costs. Here is the remaining roadmap in its current order; the prompt contains the fuller requirements and instructs Pro to reconcile every capability against the repository’s [canonical roadmap](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/GZ_ENGINEERING_ROADMAP.md).
+
+| Package | What remains |
+|---|---|
+| **Current correction wave: B1 / B2 / F03** | Confirm the interface and safe-exit corrections on your phone. Keep the reported GIF delay open until the actual behavior is confirmed. Complete the remaining performance targets and comparable repeated measurements. |
+| **R1.1 — next planned engineering package** | Make saved-project listing and opening use bounded memory: list metadata without decoding every project, load only the selected project, and safely migrate existing saves while preserving identities, names, ordering, and healthy records. |
+| **R1.2 and remaining R1 — project reliability** | Durable recoverable drafts, bounded Undo history, actual process-death recovery, versioned migrations, source permissions/relinking, provider failures and uncertain writes, dependable Regular↔Pro exchanges, portable project bundles, and real same-ID upgrades. |
+| **R2 — Pro foundations** | Complete the layer tree, groups, clipping, locks, multiselect, transforms and blending semantics; bounded rendering with preview/export parity; measured capacity limits; valid empty-canvas save, reopen, and export. |
+| **R3 — advanced Pro editing** | Complete selections/channels/masks, paths and precision tools, brush dynamics, clone/heal/patch/inpainting, ordered effects/styles, actions, and explicitly supported layered interchange with honest loss reporting. Preserve legacy Text without adding new Pro Text authoring. |
+| **R4 — Subject & Background** | Offline conventional subject extraction and correction, refined editable transparency, background replacement, bounded object removal, reversible liquify/reshape/retexture, and preservation of unaffected regions. No runtime AI/ML. |
+| **R5 — complete Regular photo development** | Finish numerical tone/color/Looks workflows, higher-precision color management, qualified RAW development, ICC/wide-gamut/HDR behavior, optics/detail processing, and HDR brackets/panoramas/focus stacking. Keep the agreed Regular interface boundaries. |
+| **R6 — organization and creative assets** | Catalog, metadata, search, collections, duplicates, virtual copies, sidecars and durable batch work; complete typography/decorations; **at least 500 finished usable stickers** with rights and visual QA. The 648 concepts do not satisfy the finished-art requirement. |
+| **R7 — complete GIF and Collage** | GIF media compatibility, playback/timing, frame and segment editing, overlays, palette/dither, encoded preview, photo-sequence creation, legacy compatibility, and later background job reliability. Complete all seven Collage layouts, 1–20 independent tiles, full child-photo editing, recovery, and output verification. |
+| **R8 — qualify the four existing workspaces** | Physical-device, codec, memory, thermal, storage and provider coverage; real accessibility and usability; separate acceptance evidence and your explicit locks for Regular, Pro, Collage, and GIF. |
+| **R9 — professional Video** | After those four locks: precise multitrack video editing, audio/voice/music and mixing, compositing/keyframes/transitions, slideshows, color/HDR, moving privacy effects, mastering/interchange, and measured device/codec/resolution support. GIF remains silent. |
+| **R10 — final bilingual customer experience** | After all five editing workspaces are complete and accepted: full English/Spanish interface/help/accessibility, welcome/language/legal flows, and fresh-install/offline/upgrade/decline testing. |
+| **R11 — commercial release** | After the functioning app **and Greenezone website**: Play Console setup, current account-specific requirements, rights and shipped notices, production signing/AAB/install and upgrade validation, accurate store materials, release testing, your publication approval, and maintenance planning. |
+
+The existing roadmap remains the single plan. Pro’s job is to identify omissions, contradictions, and justified changes to it.
+
+**For this next phone run, use 0.12.11 Test and keep the checks focused.** The separate test installation does not move projects out of older test apps.
+
+1. **Shared controls and Options.**  
+   Visit Regular, Pro, Collage, and the GIF routes. Check that Options stays at the top right, the main commands have one clear location, and Undo/Redo is presented consistently. Check larger text if you use it. Report clipped, missing, duplicated, or unreachable controls.
+
+2. **Collage single taps and child edits.**  
+   Make a two-photo Collage. Tap a tile once and a margin once to hide/show the tools. Confirm the intended tile remains selected. Edit one tile, attempt to leave with Apply, then cancel the parent departure. The child work and parent Collage should both remain available, and the other tile should retain its own appearance.
+
+3. **Safe exits from dirty work.**  
+   Make an obvious change in Regular, Pro, and Collage, then try Back and switching workspaces. **Cancel** must retain your work; **Save** must finish before leaving; **Discard** must affect only the stated unsaved work. Saving a tile photo separately must still leave its Collage Apply decision intact.
+
+4. **Named Save and Save as.**  
+   Save a project, change it, and Save again. Then use Save as with a second name. Reopen both and check that each contains the intended independent version. Cancel a name collision and confirm you remain in your current work.
+
+5. **The GIF delay you reported.**  
+   Use roughly a **2–3-second trim with the other options at defaults**. Record approximately:
+   - How long from Save until the destination picker appears.
+   - How long after confirming the destination until saving finishes.
+
+   Open the saved GIF and check that it moves and has the expected crop, orientation, and duration. You do not need to identify your phone model to perform this check.
+
+   The representative emulator measurements improved from approximately **20.9/26.3 seconds to 14.2/14.9 seconds before the picker**, but the **10-second and 50% improvement targets remain unmet**. Your original 2–5-minute phone case remains unresolved.
+
+6. **Cancel a separate GIF preparation.**  
+   Start another preparation and cancel it. Check that the interface acknowledges cancellation, eventually reaches a completed cancellation state, and leaves your edits usable. Report a stuck state, an unexpected later picker, or lost work. Instrumentation is still needed to establish the exact worker-stop timing.
+
+You can send the results back in this format:
+
+```text
+Version tested:
+1. Options / Undo / Redo:
+2. Collage taps / child and parent retained:
+3. Back / switch — Cancel, Save, Discard:
+4. Save / update / Save as / reopen:
+5. GIF wait before picker:
+   GIF wait after choosing destination:
+   Saved GIF motion / crop / orientation / duration:
+6. GIF cancellation / edits retained:
+
+Any failure:
+- Workspace:
+- What I did:
+- What happened:
+- What I expected:
+```
+
+The prompt separately specifies the engineering tests needed for R1.1, persistence faults, actual process loss, and GIF performance measurements. Those larger technical fixtures belong in engineering validation.
+
+I created the review prompt as a supplemental handoff file. **The repository and application were left unchanged during this request.**
+
+
+
+----- T062-00136 | 2026-11-25T20:19:46.452Z | User -----
+uhh  dude. put the whole thing in the repo and give me a promp to give gpt pro..... idk how you missed that...?
+
+
+----- T062-00137 | 2026-11-25T20:19:50.928Z | Assistant -----
+You’re right—I put the handoff in the local folder instead of the repository. I’ll add the full review brief to GitHub and give you a short prompt that points GPT‑6 Pro to it.
+
+----- T062-00138 | 2026-11-25T20:20:11.589Z | User -----
+get rid of the local version nd put it in the repo. we are doing work differently. remmeber?
+
+
+----- T062-00139 | 2026-11-25T20:20:15.092Z | Assistant -----
+Yes—the repository is our workspace. I’ll verify the complete handoff on GitHub, then delete the local prompt file.
+
+----- T062-00140 | 2026-11-25T20:21:09.367Z | Assistant -----
+The complete brief is now in PR #39, and I verified that GitHub contains the full text. I’m waiting for the repository’s documentation check before merging it and deleting the local copy.
+
+----- T062-00141 | 2026-11-25T20:23:04.167Z | Assistant -----
+The full brief has passed the content review. GitHub’s automatic verification job is still running; both Android emulator jobs were skipped for this documentation-only change. The final prompt will point GPT‑6 Pro directly to the repository document.
+
+----- T062-00142 | 2026-11-25T20:24:35.040Z | Assistant -----
+Done. **The entire review brief is now in the repository, merged into `main` through [PR #39](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/39).** I verified the complete contents on GitHub and **deleted the local copy**.
+
+[View the full review brief in the repository](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/coordination/GPT_6_PRO_REVIEW_BRIEF_2026-11-25.md)
+
+Give GPT‑6 Pro this prompt:
+
+```text
+Please independently review the GZ Editor Pro work in this repository:
+https://github.com/MrSkyrimFan/GZ-Mobile-001
+
+Start by reading this COMPLETE review brief:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ac4e1ee2652db139d8862d91a660abe82450bc57/docs/coordination/GPT_6_PRO_REVIEW_BRIEF_2026-11-25.md
+
+Then read the required project instructions, product specification, roadmap, capability matrix, work ledger, release gates and evidence referenced in that brief. Inspect the actual implementation, changed tests and existing CI evidence—not just Codex’s descriptions.
+
+The brief contains the exact application and documentation checkpoints, known limitations, full remaining roadmap and next testing requirements.
+
+I need:
+1. An independent assessment of the latest implementation, with actionable findings supported by exact code references.
+2. A verdict on whether 0.12.11 Test is ready for the focused phone run.
+3. A complete reconciliation of all 77 capability families and everything remaining before the intended professional app can be released.
+4. A short, precise next phone-test script and a separate engineering test plan.
+5. A finite handoff I can bring back to Codex, identifying the next action, any required corrections and clear completion criteria.
+
+Follow the full brief. Preserve the complete intended scope. Keep known GIF performance misses and evidence gaps explicit. Do not restart settled planning, repeat completed audits without a specific reason, or confuse automated passes with handset acceptance or release readiness.
+
+This is a read-only review. Do not modify the repository or implement fixes. If any source or artifact is inaccessible, identify the exact missing evidence and limit your conclusion accordingly. Return the completed review here for me to relay to Codex.
+```
+
+
+
+----- T062-00143 | 2026-11-25T20:29:03.529Z | User -----
+okay, now i need you to perform the full handoff process of where we are now, directly into a new chat on 6.2 sol ultra. update ALL stale docs. continuation and resume papers and etc. everything w do in this chat needs to work the same in the new chat. our workflow and etc. it all needs to remain the same. there can be no dataloss or ir drifting or workflow loss. and etc. please and thank you.
+
+gpt 6 pro is reviewing in chat. i need you to setup the next chat and prep it.
+
+
+----- T062-00144 | 2026-11-25T20:29:11.147Z | Assistant -----
+I’ll reconcile the repository’s active instructions and continuation documents, preserve this chat’s decisions and handoff record, and prepare the new chat to use the same repository-first workflow. I’ll set its immediate state to review onboarding, then a hold pending the GPT‑6 Pro review you bring back—no engineering in the successor before that handoff is complete.
+
+----- T062-00145 | 2026-11-25T20:32:22.368Z | Assistant -----
+The new chat is created on **GPT‑6.2 Sol with Ultra reasoning**. I found stale instructions that could send it backward: an old handoff still requires delivering 0.12.10, the resume paper still treats Stage 3 activation as pending, and the product spec still labels PR #31 as current. I’m correcting those active references while preserving the dated evidence.
+
+----- T062-00146 | 2026-11-25T20:38:47.742Z | Assistant -----
+The source-history check passed: the handoff preserves a verified route to all **145 visible entries from this chat**, including the two question cards, plus the earlier **201-message transcript** and original attachments. I’m also marking the old delivery and resume instructions as historical so the successor cannot mistake them for current work.
+
+----- T062-00147 | 2026-11-25T20:42:46.929Z | Assistant -----
+The documentation reconciliation is complete in PR #40: nine active documents corrected, thirty dated documents given clear historical routing, and all 77 capability rows preserved. Both independent checks passed, including the original transcripts and checksum records. I’m finishing publication, then I’ll have the new chat complete its onboarding and confirm it is ready to wait for your Pro review.
+
+----- T062-00148 | 2026-11-25T20:45:29.239Z | Assistant -----
+PR #40 is merged, and I verified that `main` contains the exact reviewed documentation tree with **no application changes**. The new chat now has the final handoff, verified source-history routes, and instructions to read everything before acknowledging custody. Its next state will be idle standby for your GPT‑6 Pro review.
+
+----- T062-00149 | 2026-11-25T20:46:52.307Z | Assistant -----
+The successor has finished reading the active ledger, product specification, release gates, full roadmap, and all 77 capability rows. It independently confirmed the documentation-only changes and is now checking the qualification history and preserved conversation before its final acknowledgement.
+
+----- T062-00150 | 2026-11-25T20:48:04.431Z | Assistant -----
+The successor independently reproduced the transcript hashes and finished reading all 145 current-chat entries plus the captured handoff tail. It also verified all seven original intake and attachment files against their recorded hashes. It’s finishing those historical reads; the repository work is complete.
+
+----- T062-00151 | 2026-11-25T20:50:45.632Z | Assistant -----
+**The full handoff is complete.** The new chat, **“GZ Editor Pro — Sol Ultra Continuation,”** is running on **GPT‑6.2 Sol with Ultra reasoning**, has finished onboarding, and is now idle awaiting your GPT‑6 Pro review.
+
+::created-thread{threadId="T075"}
+
+Everything is committed and merged through [PR #40](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/40), with verified `main` at **`0726cdd4ee22f735973a6584b88d7e93d7b1a51c`**.
+
+- **Reconciled the documentation:** reviewed all 61 Markdown documents and accounted for 95 documentation/evidence files. Corrected nine active documents, including project instructions, continuity, ledger, product specification, roadmap, capability matrix, and release gates. Added clear historical routing to thirty older documents so their delivery, resume, and testing instructions cannot override the current task.
+- **Preserved the history:** original historical bodies, transcripts, evidence, and original package checksum manifests remain intact. The successor independently verified the hashes and read all **145 current-chat entries**, the captured handoff tail, the earlier **201-message transcript**, and all companion intake files and attachments.
+- **Preserved the workflow:** GitHub remains the sole engineering workspace. New handoffs, reviews, continuation records, and engineering documents belong in the repository. No local source checkout or new local handoff copies were created.
+- **Preserved the complete scope:** all **77 capability rows remain unchanged**, with the full R1–R11 roadmap, outstanding GIF targets, handset checks, workspace acceptance requirements, and website-before-Play-Console sequencing carried forward.
+- **Preserved the qualified application:** the app remains **PR #37 / 0.12.11 Test / code 23**, with its existing candidate and merged-app **258/258 results on both API29 and API35**. This handoff changed documentation only.
+
+The main records are now in the repository:
+
+- [Complete successor handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/NEW_CHAT_HANDOFF_2026-11-25.md)
+- [Documentation reconciliation and preservation receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/coordination/SUCCESSOR_DOCUMENT_AUDIT_2026-11-25.json)
+- [Conversation and attachment integrity receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/coordination/SUCCESSOR_SOURCE_RECEIPT_2026-11-25.json)
+
+I waited for the successor to finish and verified its completed acknowledgement:
+
+> **HANDOFF READ — STANDBY. Awaiting Lance’s GPT‑6 Pro review and directions.**
+
+**You can bring the completed Pro review directly into the new chat.** It knows to reconcile the findings into the existing ledger, address any substantiated blocking defect first, and otherwise continue with R1.1—without restarting the old planning exchanges or changing our workflow.
+
+
