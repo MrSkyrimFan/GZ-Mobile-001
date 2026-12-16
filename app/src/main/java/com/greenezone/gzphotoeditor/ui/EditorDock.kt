@@ -205,6 +205,7 @@ fun EditorDock(
     cropAdjustment: CropAdjustment? = null,
     onCropAdjustment: ((CropAdjustment) -> Unit)? = null,
     allowEdgeLightening: Boolean = false,
+    curveGestureEpoch: Long? = null,
     ownsCaptionNumericGesture: ((EditDocument, EditDocument?) -> Boolean)? = null
 ) {
     Column(
@@ -232,7 +233,9 @@ fun EditorDock(
             )
             EditTab.CURVES -> CurveDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished, onDevelopControlTargetChange,
-                developTarget as? DevelopDockTarget.Curve, onDevelopTarget
+                selectedTarget = developTarget as? DevelopDockTarget.Curve,
+                curveGestureEpoch = curveGestureEpoch,
+                onTargetChange = onDevelopTarget
             )
             EditTab.PRIVACY -> PrivacyDeck(
                 document, selectedPrivacyIndex, !busy, onSelectPrivacy, onAddPrivacy,
@@ -652,6 +655,7 @@ internal fun CurveDeck(
     onFinished: () -> Unit,
     onControlTargetChange: (() -> Boolean)? = null,
     selectedTarget: DevelopDockTarget.Curve? = null,
+    curveGestureEpoch: Long? = null,
     onTargetChange: ((DevelopDockTarget) -> Unit)? = null
 ) {
     var localTarget by remember { mutableStateOf(DevelopDockTarget.Curve(CurveChannel.MASTER, 2)) }
@@ -708,7 +712,7 @@ internal fun CurveDeck(
         CurveThumb(points, Modifier.size(72.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
-            key(capturedRevision) {
+            key(capturedRevision, curveGestureEpoch) {
                 SingleAdjustment(
                     title = activeChannel.title + " • " +
                         listOf("Black", "Shadows", "Mid", "Highlights", "White")[activeKnot],
