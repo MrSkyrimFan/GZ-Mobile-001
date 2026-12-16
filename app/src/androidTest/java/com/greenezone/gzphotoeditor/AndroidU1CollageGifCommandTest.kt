@@ -62,6 +62,7 @@ import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifFit
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
@@ -69,6 +70,7 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
+import com.greenezone.gzphotoeditor.editor.PhotoProjectFiles
 import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
@@ -301,6 +303,12 @@ class AndroidU1CollageGifCommandTest {
                 rule.waitUntil(15_000) { picker.mediaCodes.size == 1 }
                 rule.onNodeWithTag("collage-sections").performScrollToNode(hasText("Photos"))
                 tapText("Photos")
+                rule.onNodeWithTag("collage-photos").performScrollToNode(hasText("Photo 2", substring = false))
+                val photoTwo = rule.onNodeWithText("Photo 2", substring = false)
+                photoTwo.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                photoTwo.assertIsSelected()
+                val selectedTile = edited.photos[1]
+                assertNotEquals(edited.photos[0].edits, selectedTile.edits)
                 val tileActions = rule.onNodeWithTag("collage-tile-actions")
                 tileActions.performScrollToNode(hasText("Remove photo", substring = false))
                 rule.onNodeWithText("Remove photo", substring = false).assertIsNotEnabled()
@@ -308,11 +316,93 @@ class AndroidU1CollageGifCommandTest {
                 tileActions.performScrollToNode(hasText("Edit selected"))
                 tapText("Edit selected")
                 waitText("Done")
+                rule.waitUntil("Photo 2 is loaded in the mounted child", 15_000) {
+                    rule.onAllNodesWithContentDescription("Photo editing canvas. Tap to hide or show tools.",
+                        substring = false).fetchSemanticsNodes().isNotEmpty()
+                }
+                val savedPhotoName = "Photo 2 independent"
+                rule.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click() }
+                rule.onNodeWithTag("workspace-command-save").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .assert(hasText("Save photo project", substring = false)).performTouchInput { click(center) }
+                rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(savedPhotoName)
+                tapDialog("Save")
+                waitText("Project saved on your phone")
+                val photoIndex = PhotoProjectFiles.indexFile(context)
+                val photoCutover = File(requireNotNull(photoIndex.parentFile), "cutover")
+                val sidecarSuffixes = listOf(".bak", ".new", ".save-pending", ".save-pending.bak",
+                    ".save-pending.new", ".save-previous", ".save-previous.bak", ".save-previous.new")
+                fun assertNoPublicationSidecars(file: File) {
+                    for (suffix in sidecarSuffixes) {
+                        val sidecar = File(file.path + suffix)
+                        assertFalse("Unexpected named-photo transaction file: ${sidecar.name}", sidecar.exists())
+                    }
+                }
+
+                fun readBoundPayload(file: File, record: PhotoProjectFiles.Record): ByteArray {
+                    assertNoPublicationSidecars(file)
+                    val payload = file.readBytes()
+                    assertEquals("Named-photo payload length", record.byteCount, payload.size.toLong())
+                    assertEquals("Named-photo payload version", record.project.version, NamedProjectIdentity.version(payload))
+                    return payload
+                }
+
+                // Observe the original and committed files before either store read can recover them.
+                assertArrayEquals(original, bytes(source))
+                assertNoPublicationSidecars(photoIndex)
+                val savedIndexBytes = photoIndex.readBytes()
+                assertNoPublicationSidecars(photoCutover)
+                assertTrue("The acknowledged named Save requires an established cutover marker", photoCutover.isFile)
+                val savedCutoverBytes = photoCutover.readBytes()
+
+                fun assertCutoverUnchanged() {
+                    assertNoPublicationSidecars(photoCutover)
+                    assertArrayEquals("The named-photo cutover marker must stay exact",
+                        savedCutoverBytes, photoCutover.readBytes())
+                }
+
+                val savedRecord = requireNotNull(PhotoProjectFiles.readIndex(context))
+                    .single { it.project.name == savedPhotoName }
+                assertTrue("The independently saved Photo 2 record must be readable", savedRecord.readable)
+                val savedPayload = PhotoProjectFiles.payloadFile(context, requireNotNull(savedRecord.generation))
+                val savedPhotoBytes = readBoundPayload(savedPayload, savedRecord)
+                assertNoPublicationSidecars(photoIndex)
+                assertNoPublicationSidecars(savedPayload)
+                assertCutoverUnchanged()
+                val savedPhoto = requireNotNull(ProjectStore.loadNamed(context, savedPhotoName))
+                assertEquals(savedRecord.project, savedPhoto.project)
+                assertEquals(source, savedPhoto.content.image)
+                assertEquals("The independently saved edits must belong to Photo 2", selectedTile.edits,
+                    savedPhoto.content.document)
+
+                fun assertDeleteCustody() {
+                    assertArrayEquals(original, bytes(source))
+                    assertNoPublicationSidecars(photoIndex)
+                    assertArrayEquals("The named-photo index bytes must stay exact", savedIndexBytes, photoIndex.readBytes())
+                    assertArrayEquals("The named-photo generation bytes must stay exact",
+                        savedPhotoBytes, readBoundPayload(savedPayload, savedRecord))
+                    assertCutoverUnchanged()
+
+                    val currentRecord = requireNotNull(PhotoProjectFiles.readIndex(context))
+                        .single { it.project.name == savedPhotoName }
+                    assertEquals("The exact named-photo row and generation must stay bound", savedRecord, currentRecord)
+                    assertNoPublicationSidecars(photoIndex)
+                    assertNoPublicationSidecars(savedPayload)
+                    assertCutoverUnchanged()
+                    assertEquals("Delete must leave the independently saved Photo 2 record exact",
+                        savedPhoto, ProjectStore.loadNamed(context, savedPhotoName))
+                    assertEquals(protected, CollageStore.loadNamed(context, "Protected collage"))
+                }
+
+                assertEquals("Saving the child must not apply it to the parent", edited, current.value)
+                assertEquals("The original media picker must remain pending", 1, picker.mediaCodes.size)
+                rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+
                 option("reset")
                 waitText("Reset all edits?")
                 tapDialog("Reset")
                 rule.onNodeWithContentDescription("Undo").assertIsEnabled()
                 assertEquals("Pending child reset must leave the parent unchanged", edited, current.value)
+                assertDeleteCustody()
 
                 val scope = "Clears the entire working collage and its pending photo edits."
                 val delete = showDeleteOption().assertIsEnabled()
@@ -330,6 +420,7 @@ class AndroidU1CollageGifCommandTest {
                 waitText("Done")
                 rule.onNodeWithContentDescription("Undo").assertIsEnabled()
                 assertEquals(edited, current.value)
+                assertDeleteCustody()
 
                 val blocked = File(storage, "pending-exports/native-resolutions.json")
                 assertTrue(blocked.mkdir())
@@ -337,6 +428,7 @@ class AndroidU1CollageGifCommandTest {
                 tapDialog("Delete")
                 waitText("Could not update local recovery. Try Delete again.")
                 assertEquals(edited, current.value)
+                assertDeleteCustody()
                 assertTrue(blocked.delete())
 
                 tapDialog("Delete")
@@ -347,6 +439,7 @@ class AndroidU1CollageGifCommandTest {
                 rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
                 rule.onNodeWithContentDescription("Redo").assertIsNotEnabled()
                 rule.onNodeWithText("Done").assertDoesNotExist()
+                assertDeleteCustody()
 
                 rule.runOnIdle { picker.deliver(picker.mediaCodes.single(), source) }
                 rule.waitForIdle()
@@ -356,8 +449,7 @@ class AndroidU1CollageGifCommandTest {
                 assertEquals(recipe, retained.recipe)
                 assertEquals(PendingExportPhase.RETRY, retained.phase)
                 assertFalse(retained.restoreNativeDraft)
-                assertEquals(protected, CollageStore.loadNamed(context, "Protected collage"))
-                assertArrayEquals(original, bytes(source))
+                assertDeleteCustody()
             }
         }
 
