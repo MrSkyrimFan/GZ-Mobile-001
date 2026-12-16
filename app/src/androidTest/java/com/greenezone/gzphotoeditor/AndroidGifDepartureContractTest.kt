@@ -15,10 +15,12 @@ import android.graphics.Color
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import android.view.KeyEvent
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
@@ -33,12 +35,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -48,8 +57,10 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.GifAspect
 import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifEncodingPalette
+import com.greenezone.gzphotoeditor.editor.GifFit
 import com.greenezone.gzphotoeditor.editor.GifPaletteStyle
 import com.greenezone.gzphotoeditor.editor.GifColorBarSize
 import com.greenezone.gzphotoeditor.editor.GifSize
@@ -61,6 +72,8 @@ import com.greenezone.gzphotoeditor.editor.GifPreviewDiagnostics
 import com.greenezone.gzphotoeditor.editor.GifPreviewRoute
 import com.greenezone.gzphotoeditor.editor.GifFrameReader
 import com.greenezone.gzphotoeditor.editor.NamedProject
+import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
+import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
 import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
@@ -83,6 +96,7 @@ import com.greenezone.gzphotoeditor.ui.LocalGifVideoReaders
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceRoute
 import com.greenezone.gzphotoeditor.ui.PendingGifRecipe
+import com.greenezone.gzphotoeditor.ui.applicationGifPreviewPreparation
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -93,13 +107,21 @@ import java.io.IOException
 import java.util.Locale
 import java.io.OutputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.util.Base64
+import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 
 /** Real Back/save flows: source-supported GIF consistency coverage, not a reported phone exit failure. */
 @RunWith(AndroidJUnit4::class)
@@ -2471,152 +2493,535 @@ class AndroidGifDepartureContractTest {
         verifySharedPhotoPalette(adaptive = false)
 
     @Test fun adaptiveSharedPhotoSequenceReopensAndSavesExactColors() =
-        verifySharedPhotoPalette(adaptive = true)
+        verifySharedPhotoPalette(adaptive = true) { blue, picker, awaitMounted, previewAndClose ->
+            val gray = Color.rgb(128, 128, 128)
+            val striped = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-adaptive-framing.png", "image/png") {
+                val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+                try {
+                    val pixels = IntArray(32 * 32) { index ->
+                        val row = index / 32
+                        if (row in 3..5 || row in 12..14) Color.BLUE else gray
+                    }
+                    bitmap.setPixels(pixels, 0, 32, 0, 0, 32, 32)
+                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                } finally { bitmap.recycle() }
+            }
+            val sourceBytes = bytes(striped)
+            val blueBytes = bytes(blue)
+
+            fun choose(label: String, touch: Boolean = false, scroll: Boolean = true) {
+                val action = hasText(label, substring = false) and hasClickAction() and isEnabled()
+                awaitMounted("$label is enabled") {
+                    rule.onAllNodes(action).fetchSemanticsNodes().size == 1
+                }
+                val node = rule.onNode(action)
+                if (scroll) node.performScrollTo()
+                node.assertIsDisplayed().assertIsEnabled()
+                if (touch) node.performTouchInput { click(center) } else node.performClick()
+            }
+
+            val launches = picker.photoCodes.size
+            choose("Options", scroll = false)
+            choose("New photo sequence", scroll = false)
+            awaitMounted("Clean named work launches one photo picker") {
+                picker.photoCodes.size == launches + 1
+            }
+            assertEquals(1, picker.exportCodes.size)
+            rule.runOnUiThread { picker.deliverPhotos(picker.photoCodes.last(), listOf(striped, blue)) }
+            val fresh = GifDocument(frames = listOf(striped.toString(), blue.toString()))
+            awaitMounted("The exact fresh photo sequence is applied") {
+                current == fresh &&
+                    rule.onAllNodesWithText("Photo sequence opened · 2 frames", substring = false)
+                        .fetchSemanticsNodes().size == 1
+            }
+            assertEquals(350, fresh.delayMs)
+
+            choose("Canvas")
+            choose(GifSize.SMALL.label)
+            awaitMounted("Small canvas is applied") { current == fresh.copy(size = GifSize.SMALL) }
+            choose(GifAspect.LANDSCAPE.label)
+            val framed = fresh.copy(size = GifSize.SMALL, aspect = GifAspect.LANDSCAPE)
+            awaitMounted("Landscape Fit is applied") { current == framed }
+            rule.onNodeWithText(GifFit.FIT.label, substring = false).performScrollTo().assertIsSelected()
+            choose("Output colors")
+            choose("Shared · 256 entries")
+            val fit = framed.copy(encodingPalette = GifEncodingPalette(sharedTable = true))
+            awaitMounted("Adaptive Shared Fit is applied") {
+                current == fit && rule.onAllNodes(
+                    hasText("Shared · 256 entries", substring = false) and isSelected()
+                ).fetchSemanticsNodes().size == 1
+            }
+
+            val (fitOwner, fitBytes) = previewAndClose(fit)
+            choose("Canvas")
+            choose(GifFit.FILL.label, touch = true)
+            val fill = fit.copy(fit = GifFit.FILL)
+            awaitMounted("The single Fill edit is applied") {
+                current == fill && rule.onAllNodes(
+                    hasText(GifFit.FILL.label, substring = false) and isSelected()
+                ).fetchSemanticsNodes().size == 1
+            }
+            choose("Output colors")
+            val (fillOwner, fillBytes) = previewAndClose(fill)
+            assertEquals(fitOwner, fillOwner)
+            assertEquals(fill, current)
+
+            fun assertFraming(data: ByteArray, expected: List<Int>) {
+                assertEquals(listOf(35, 35), readGifDelays(data))
+                val movie = requireNotNull(Movie.decodeByteArray(data, 0, data.size))
+                assertEquals(700, movie.duration())
+                assertEquals(320, movie.width())
+                assertEquals(180, movie.height())
+                val bitmap = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+                try {
+                    val canvas = Canvas(bitmap)
+                    movie.setTime(50)
+                    movie.draw(canvas, 0f, 0f)
+                    val points = listOf(160 to 25, 160 to 60, 160 to 90, 40 to 90)
+                    assertEquals(expected, points.map { (x, y) -> bitmap.getPixel(x, y) })
+                    bitmap.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(400)
+                    movie.draw(canvas, 0f, 0f)
+                    val second = IntArray(176 * 180)
+                    bitmap.getPixels(second, 0, 176, 72, 0, 176, 180)
+                    assertTrue("The second source must remain blue across the common image area",
+                        second.all { it == Color.BLUE })
+                } finally { bitmap.recycle() }
+            }
+            assertFraming(fitBytes, listOf(Color.BLUE, gray, gray, Color.BLACK))
+            assertFraming(fillBytes, listOf(gray, Color.BLUE, gray, gray))
+            assertArrayEquals(sourceBytes, bytes(striped))
+            assertArrayEquals(blueBytes, bytes(blue))
+            assertEquals(launches + 1, picker.photoCodes.size)
+            assertEquals(1, picker.exportCodes.size)
+        }
 
     @Test fun adaptiveSharedDiffusionPhotoSequenceStagesAndReopens() =
         verifySharedPhotoPalette(adaptive = true, diffusion = true)
 
-    private fun verifySharedPhotoPalette(adaptive: Boolean, diffusion: Boolean = false) = isolated { context ->
-        val gray = photo("gz-shared-gray.png", Color.rgb(128, 128, 128))
-        val blue = photo("gz-shared-gray-blue.png", Color.BLUE)
-        val grayBytes = bytes(gray)
-        val blueBytes = bytes(blue)
-        val original = GifDocument(frames = listOf(gray.toString(), blue.toString()), size = GifSize.SMALL)
-        val sentinel = byteArrayOf(26, 52, 79)
-        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-shared-gray.gif", "image/gif") {
-            it.write(sentinel)
-        }
-        val journal = PendingExportJournal(context.filesDir)
-        val picker = DelayedPicker()
-        mount(context.filesDir, original, picker)
-
-        fun chooseColor(label: String) =
-            rule.onNodeWithText(label, substring = false).performScrollTo().assertIsEnabled().performClick()
-
-        fun stagePreview(expected: GifDocument): Pair<File, ByteArray> {
-            chooseColor("Preview encoded GIF")
-            rule.waitUntil(30_000) {
-                rule.onAllNodesWithTag("staged-gif-encoded-preview").fetchSemanticsNodes().isNotEmpty()
-            }
-            assertTrue(picker.exportCodes.isEmpty())
-            assertArrayEquals(sentinel, bytes(destination))
-            val request = requireNotNull(journal.read(ExportWorkspace.GIF))
-            assertEquals(expected, PendingGifRecipe.decode(request.recipe)?.document)
-            val stage = File(target.cacheDir, "gz-gif-export/${request.stageKey}.gif")
-            return stage to stage.readBytes()
-        }
-
-        fun assertPaletteAnimation(data: ByteArray) {
-            assertEquals(listOf(35, 35), readGifDelays(data))
-            val movie = requireNotNull(Movie.decodeByteArray(data, 0, data.size))
-            assertEquals(700, movie.duration())
-            assertEquals(320, movie.width())
-            assertEquals(320, movie.height())
-            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
-            try {
-                val canvas = Canvas(frame)
-                val pixels = IntArray(frame.width * frame.height)
-                val secondColor = if (adaptive) Color.BLUE else Color.rgb(19, 19, 19)
-                for ((time, expectedColor) in listOf(50 to Color.rgb(128, 128, 128), 400 to secondColor)) {
-                    frame.eraseColor(Color.TRANSPARENT)
-                    movie.setTime(time)
-                    movie.draw(canvas, 0f, 0f)
-                    frame.getPixels(pixels, 0, frame.width, 0, 0, frame.width, frame.height)
-                    assertTrue("Every pixel should match the reference color at ${time}ms",
-                        pixels.all { it == expectedColor })
+    private fun verifySharedPhotoPalette(
+        adaptive: Boolean,
+        diffusion: Boolean = false,
+        continuation: ((
+            blue: Uri, picker: DelayedPicker, awaitMounted: (String, () -> Boolean) -> Unit,
+            previewAndClose: (GifDocument) -> Pair<String, ByteArray>
+        ) -> Unit)? = null
+    ) {
+        val owned = continuation != null
+        val lifecycleJob = if (owned) Job() else null
+        var view: ComposeView? = null
+        var recomposer: Recomposer? = null
+        val allowContent = mutableStateOf(true)
+        var finished = false
+        val ownedTeardown: ((Context) -> Boolean)? = if (!owned) null else { storage ->
+            val ownerJob = checkNotNull(lifecycleJob)
+            check(Looper.myLooper() != Looper.getMainLooper())
+            rule.runOnUiThread {
+                allowContent.value = false
+                try {
+                    view?.let { ownedView ->
+                        (ownedView.parent as? ViewGroup)?.removeView(ownedView)
+                        ownedView.disposeComposition()
+                        check(!ownedView.isAttachedToWindow)
+                    }
+                } finally {
+                    try { recomposer?.cancel() } finally { ownerJob.cancel() }
                 }
-            } finally { frame.recycle() }
+            }
+            runBlocking {
+                withTimeout(15_000) {
+                    val ownedRecomposer = recomposer
+                    if (ownedRecomposer != null) {
+                        ownedRecomposer.currentState.first { it == Recomposer.State.ShutDown }
+                    }
+                    ownerJob.join()
+                }
+            }
+            val previewActive = rule.runOnUiThread {
+                applicationGifPreviewPreparation.isRunning(storage.filesDir)
+            }
+            finished && !previewActive
         }
+        isolated(ownedTeardown = ownedTeardown) { context ->
+            val gray = photo("gz-shared-gray.png", Color.rgb(128, 128, 128))
+            val blue = photo("gz-shared-gray-blue.png", Color.BLUE)
+            val grayBytes = bytes(gray)
+            val blueBytes = bytes(blue)
+            val original = GifDocument(frames = listOf(gray.toString(), blue.toString()), size = GifSize.SMALL)
+            val sentinel = byteArrayOf(26, 52, 79)
+            val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-shared-gray.gif", "image/gif") {
+                it.write(sentinel)
+            }
+            val journal = PendingExportJournal(context.filesDir)
+            val picker = DelayedPicker()
+            val ownedMount: ((@Composable () -> Unit) -> Unit)? = if (!owned) null else { content ->
+                val frameReady = CountDownLatch(1)
+                val mainFrame = AtomicBoolean(false)
+                val ownerJob = checkNotNull(lifecycleJob)
+                rule.activityRule.scenario.onActivity { activity ->
+                    check(view == null && allowContent.value)
+                    val ownedView = ComposeView(activity)
+                    view = ownedView
+                    val ownedRecomposer = ownedView.createLifecycleAwareWindowRecomposer(
+                        coroutineContext = ownerJob, lifecycle = activity.lifecycle
+                    )
+                    recomposer = ownedRecomposer
+                    ownedView.setParentCompositionContext(ownedRecomposer)
+                    val storage = object : ContextWrapper(activity) {
+                        override fun getFilesDir() = context.filesDir
+                        override fun getCacheDir() = context.cacheDir
+                    }
+                    ownedView.setContent {
+                        if (allowContent.value) {
+                            LaunchedEffect(ownedView) {
+                                val effect = currentCoroutineContext()[Job]
+                                val ownedEffect = ownerJob.children.any { parent ->
+                                    parent.children.any { it === effect }
+                                }
+                                withFrameNanos {
+                                    mainFrame.set(ownedEffect && ownedView.isAttachedToWindow &&
+                                        Looper.myLooper() == Looper.getMainLooper())
+                                    frameReady.countDown()
+                                }
+                            }
+                            CompositionLocalProvider(LocalContext provides storage) { content() }
+                        }
+                    }
+                    activity.setContentView(ownedView)
+                }
+                assertTrue("The owned GIF mount did not deliver a frame.", frameReady.await(15, TimeUnit.SECONDS))
+                assertTrue("The GIF frame must belong to the owned main-thread composition.", mainFrame.get())
+            }
+            mount(context.filesDir, original, picker, ownedMount = ownedMount)
+            val mountedToken = if (owned) rule.runOnUiThread { checkNotNull(view?.windowToken) } else null
 
-        chooseColor("Output colors")
-        if (!adaptive) chooseColor("Grayscale")
-        val local = if (adaptive) original
-            else original.copy(encodingPalette = GifEncodingPalette(GifPaletteStyle.GRAYSCALE))
-        rule.runOnIdle { assertEquals(local, current) }
-        val localLabel = if (adaptive) "Per frame · 256 entries" else "Per frame"
-        rule.onNodeWithText(localLabel, substring = false).performScrollTo().assertIsSelected()
-        if (diffusion) rule.onNodeWithText("Diffusion", substring = false).assertDoesNotExist()
-        val (localStage, localBytes) = stagePreview(local)
-        assertPaletteAnimation(localBytes)
-        rule.onNodeWithText("Close preview", substring = false).performClick()
-        rule.waitUntil(15_000) { !localStage.exists() && journal.read(ExportWorkspace.GIF) == null }
+            fun waitMounted(label: String, timeout: Long = 15_000L, condition: () -> Boolean) {
+                val deadline = SystemClock.elapsedRealtime() + timeout
+                rule.waitUntil(label, timeout) {
+                    if (condition()) true
+                    else {
+                        check(Looper.myLooper() != Looper.getMainLooper())
+                        rule.runOnUiThread {
+                            check(allowContent.value && view?.isAttachedToWindow == true && view?.windowToken == mountedToken)
+                            Snapshot.sendApplyNotifications()
+                        }
+                        val remaining = deadline - SystemClock.elapsedRealtime()
+                        check(remaining > 0L) { "Timed out waiting for $label." }
+                        runBlocking { withTimeout(remaining) { checkNotNull(recomposer).awaitIdle() } }
+                        condition()
+                    }
+                }
+                rule.runOnUiThread {
+                    check(allowContent.value && view?.isAttachedToWindow == true && view?.windowToken == mountedToken)
+                }
+            }
 
-        chooseColor("Shared · 256 entries")
-        val shared = local.copy(encodingPalette = local.encodingPalette.copy(sharedTable = true,
-            diffusionDither = diffusion))
-        if (diffusion) {
-            rule.onNodeWithText("Off", substring = false).performScrollTo().assertIsSelected()
-            chooseColor("Diffusion")
-            rule.runOnIdle { assertEquals(shared, current) }
-            chooseColor(localLabel)
+            fun waitEnabled(label: String) {
+                val action = hasText(label, substring = false) and hasClickAction() and isEnabled()
+                waitMounted("$label is enabled on the owned GIF mount") {
+                    rule.onAllNodes(action).fetchSemanticsNodes().size == 1
+                }
+            }
+
+            fun chooseColor(label: String) {
+                if (owned) waitEnabled(label)
+                rule.onNodeWithText(label, substring = false).performScrollTo().assertIsEnabled().performClick()
+            }
+
+            fun paletteOption(label: String) {
+                if (!owned) option(label)
+                else {
+                    waitEnabled("Options")
+                    rule.onNodeWithText("Options", substring = false).performClick()
+                    waitEnabled(label)
+                    rule.onNodeWithText(label, substring = false).performClick()
+                }
+            }
+
+            val journalFile = File(context.filesDir, "pending-exports/GIF.json")
+            val stageFolder = File(context.cacheDir, "gz-gif-export")
+            val requestIds = mutableSetOf<String>()
+            val stageKeys = mutableSetOf<String>()
+            data class Preview(val id: String, val key: String, val owner: String, val file: File, val bytes: ByteArray)
+            var baselinePreview: Preview? = null
+            fun assertRawPaths(base: File, includeBase: Boolean) {
+                for (publication in listOf("", ".save-pending", ".save-previous")) {
+                    for (atomic in listOf("", ".bak", ".new")) {
+                        if (!includeBase && publication.isEmpty() && atomic.isEmpty()) continue
+                        val path = File(base.path + publication + atomic)
+                        assertTrue("Unexpected fixture path $path", Files.notExists(path.toPath(), LinkOption.NOFOLLOW_LINKS))
+                    }
+                }
+            }
+            fun rawSettled(base: File): ByteArray {
+                assertRawPaths(base, includeBase = false)
+                assertTrue("Missing fixture file $base", Files.isRegularFile(base.toPath(), LinkOption.NOFOLLOW_LINKS))
+                val bytes = base.readBytes()
+                assertRawPaths(base, includeBase = false)
+                return bytes
+            }
+            fun assertAppPreviewIdle() {
+                assertFalse("Application preview preparation still owns the fixture.",
+                    rule.runOnUiThread { applicationGifPreviewPreparation.isRunning(context.filesDir) })
+            }
+            fun assertPreviewRemoved(preview: Preview) {
+                assertAppPreviewIdle()
+                assertTrue(Files.notExists(preview.file.toPath(), LinkOption.NOFOLLOW_LINKS))
+                assertTrue(Files.notExists(File(stageFolder, "${preview.id}.part").toPath(), LinkOption.NOFOLLOW_LINKS))
+                assertRawPaths(journalFile, includeBase = true)
+            }
+
+            val previewTag = "staged-gif-encoded-preview"
+            val cancelledNotice = "GIF export cancelled"
+            fun capturePreview(expected: GifDocument, saved: NamedProjectRef?, launchCount: Int): Preview {
+                assertAppPreviewIdle()
+                assertRawPaths(journalFile, includeBase = true)
+                rule.onNodeWithTag(previewTag).assertDoesNotExist()
+                waitMounted("The requested GIF recipe is applied") { current == expected }
+                chooseColor("Preview encoded GIF")
+                waitMounted("The current encoded preview is mounted", 30_000) {
+                    rule.onAllNodesWithTag(previewTag).fetchSemanticsNodes().size == 1
+                }
+                assertEquals(launchCount, picker.exportCodes.size)
+                val raw = JSONObject(rawSettled(journalFile).toString(Charsets.UTF_8))
+                assertEquals("GIF", raw.getString("workspace"))
+                assertEquals("PICKING", raw.getString("phase"))
+                assertTrue(raw.getBoolean("reviewGifBeforeSaving"))
+                assertEquals("", raw.optString("destination"))
+                val recipe = requireNotNull(PendingGifRecipe.decode(raw.getString("recipe")))
+                assertEquals(expected, recipe.document)
+                assertEquals(saved, recipe.savedProject)
+                val id = raw.getString("id")
+                val key = raw.optString("stageId", id)
+                val owner = raw.getString("nativeOwnerId")
+                for (uuid in listOf(id, key, owner)) assertEquals(uuid, UUID.fromString(uuid).toString())
+                assertTrue("Preview request was reused", requestIds.add(id))
+                assertTrue("Preview stage was reused", stageKeys.add(key))
+                val stage = File(stageFolder, "$key.gif")
+                assertAppPreviewIdle()
+                return Preview(id, key, owner, stage, rawSettled(stage))
+            }
+
+            fun closePreview(preview: Preview, touch: Boolean = false) {
+                rule.onNodeWithText(cancelledNotice, substring = false).assertDoesNotExist()
+                waitEnabled("Close preview")
+                val close = rule.onNodeWithText("Close preview", substring = false).assertIsDisplayed().assertIsEnabled()
+                if (touch) close.performTouchInput { click(center) } else close.performClick()
+                waitMounted("The current preview emitted its cancellation") {
+                    rule.onAllNodesWithTag(previewTag).fetchSemanticsNodes().isEmpty() &&
+                        rule.onAllNodesWithText(cancelledNotice, substring = false).fetchSemanticsNodes().size == 1
+                }
+                assertPreviewRemoved(preview)
+            }
+
+            fun stagePreview(expected: GifDocument): Pair<File, ByteArray> {
+                if (owned) {
+                    val saved = retained.identity?.project
+                    val preview = capturePreview(expected, saved, launchCount = 0)
+                    baselinePreview = preview
+                    assertTrue(picker.exportCodes.isEmpty())
+                    assertArrayEquals(sentinel, bytes(destination))
+                    val request = requireNotNull(journal.read(ExportWorkspace.GIF))
+                    assertEquals(preview.id, request.id)
+                    assertEquals(preview.key, request.stageKey)
+                    assertEquals(expected, PendingGifRecipe.decode(request.recipe)?.document)
+                    return preview.file to preview.bytes
+                }
+                chooseColor("Preview encoded GIF")
+                rule.waitUntil(30_000) {
+                    rule.onAllNodesWithTag("staged-gif-encoded-preview").fetchSemanticsNodes().isNotEmpty()
+                }
+                assertTrue(picker.exportCodes.isEmpty())
+                assertArrayEquals(sentinel, bytes(destination))
+                val request = requireNotNull(journal.read(ExportWorkspace.GIF))
+                assertEquals(expected, PendingGifRecipe.decode(request.recipe)?.document)
+                val stage = File(target.cacheDir, "gz-gif-export/${request.stageKey}.gif")
+                return stage to stage.readBytes()
+            }
+
+            fun assertPaletteAnimation(data: ByteArray) {
+                assertEquals(listOf(35, 35), readGifDelays(data))
+                val movie = requireNotNull(Movie.decodeByteArray(data, 0, data.size))
+                assertEquals(700, movie.duration())
+                assertEquals(320, movie.width())
+                assertEquals(320, movie.height())
+                val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+                try {
+                    val canvas = Canvas(frame)
+                    val pixels = IntArray(frame.width * frame.height)
+                    val secondColor = if (adaptive) Color.BLUE else Color.rgb(19, 19, 19)
+                    for ((time, expectedColor) in listOf(50 to Color.rgb(128, 128, 128), 400 to secondColor)) {
+                        frame.eraseColor(Color.TRANSPARENT)
+                        movie.setTime(time)
+                        movie.draw(canvas, 0f, 0f)
+                        frame.getPixels(pixels, 0, frame.width, 0, 0, frame.width, frame.height)
+                        assertTrue("Every pixel should match the reference color at ${time}ms",
+                            pixels.all { it == expectedColor })
+                    }
+                } finally { frame.recycle() }
+            }
+
+            chooseColor("Output colors")
+            if (!adaptive) chooseColor("Grayscale")
+            val local = if (adaptive) original
+                else original.copy(encodingPalette = GifEncodingPalette(GifPaletteStyle.GRAYSCALE))
             rule.runOnIdle { assertEquals(local, current) }
-            rule.onNodeWithText("Diffusion", substring = false).assertDoesNotExist()
-            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
-            rule.waitUntil(15_000) { current == shared }
-        } else rule.runOnIdle { assertEquals(shared, current) }
-        val wire = GifStore.encode(shared)
-        val sharedVersion = if (diffusion) 28 else if (adaptive) 27 else 22
-        val localVersion = if (adaptive) 5 else 9
-        assertTrue(wire.startsWith("{\"version\":$sharedVersion,"))
-        assertEquals(shared, GifStore.decode(wire))
-        assertNull(GifStore.decode(GifStore.encode(local)
-            .replaceFirst("\"version\":$localVersion", "\"version\":$sharedVersion")))
-        assertNull(GifStore.decode(wire
-            .replaceFirst("\"version\":$sharedVersion", "\"version\":${sharedVersion - 1}")))
-        val sizedBar = GifTimedCaptions(listOf(GifTimedCaption(
-            "00000000-0000-0000-0000-000000000022", "", 0, 20,
-            kind = GifTimedOverlayKind.COLOR_BAR, colorBarSize = GifColorBarSize(80, 12)
-        )))
-        val withBar = shared.copy(timedCaptions = sizedBar)
-        assertEquals(withBar, GifStore.decode(GifStore.encode(withBar)))
-
-        val name = when {
-            diffusion -> "Shared dithered photos"
-            adaptive -> "Adaptive shared photos"
-            else -> "Shared grayscale"
-        }
-        option("Save project")
-        rule.onNode(hasSetTextAction()).performTextInput(name)
-        rule.onNodeWithText("Save", substring = false).assertIsEnabled().performClick()
-        rule.waitUntil(15_000) {
-            GifStore.loadNamed(context, name)?.content == shared && retained.identity?.project?.name == name
-        }
-
-        if (adaptive) {
-            val owner = requireNotNull(retained.identity).ownerId
-            option("Open project…")
-            rule.onNodeWithText(name, substring = false).assertIsDisplayed().assertIsEnabled().performClick()
-            rule.waitUntil(15_000) {
-                retained.identity?.ownerId != owner && retained.identity?.project?.name == name && current == shared
+            val localLabel = if (adaptive) "Per frame · 256 entries" else "Per frame"
+            if (owned) waitMounted("Output colors and the local table are selected") {
+                current == local && rule.onAllNodes(hasText("Output colors", substring = false) and isSelected())
+                    .fetchSemanticsNodes().size == 1 &&
+                    rule.onAllNodes(hasText(localLabel, substring = false) and isSelected())
+                        .fetchSemanticsNodes().size == 1
             }
-            rule.onNode(hasText("Output colors", substring = false) and hasClickAction()).assertIsSelected()
-            if (diffusion) rule.onNodeWithText("Diffusion", substring = false).performScrollTo().assertIsSelected()
-        }
-        val (sharedStage, sharedBytes) = stagePreview(shared)
-        assertEquals(0xf0, localBytes[10].toInt() and 255)
-        assertEquals(0xf7, sharedBytes[10].toInt() and 255)
-        assertEquals(774, localBytes.size - sharedBytes.size)
-        if (adaptive) {
-            val table = (0 until 256).map { index ->
-                val offset = 13 + index * 3
-                Color.rgb(sharedBytes[offset].toInt() and 255, sharedBytes[offset + 1].toInt() and 255,
-                    sharedBytes[offset + 2].toInt() and 255)
+            rule.onNodeWithText(localLabel, substring = false).performScrollTo().assertIsSelected()
+            if (diffusion) rule.onNodeWithText("Diffusion", substring = false).assertDoesNotExist()
+            val (localStage, localBytes) = stagePreview(local)
+            assertPaletteAnimation(localBytes)
+            if (owned) closePreview(checkNotNull(baselinePreview))
+            else rule.onNodeWithText("Close preview", substring = false).performClick()
+            rule.waitUntil(15_000) { !localStage.exists() && journal.read(ExportWorkspace.GIF) == null }
+
+            chooseColor("Shared · 256 entries")
+            val shared = local.copy(encodingPalette = local.encodingPalette.copy(sharedTable = true,
+                diffusionDither = diffusion))
+            if (diffusion) {
+                rule.onNodeWithText("Off", substring = false).performScrollTo().assertIsSelected()
+                chooseColor("Diffusion")
+                rule.runOnIdle { assertEquals(shared, current) }
+                chooseColor(localLabel)
+                rule.runOnIdle { assertEquals(local, current) }
+                rule.onNodeWithText("Diffusion", substring = false).assertDoesNotExist()
+                rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+                rule.waitUntil(15_000) { current == shared }
+            } else {
+                if (owned) waitMounted("The shared palette is selected and applied") {
+                    current == shared && rule.onAllNodes(
+                        hasText("Shared · 256 entries", substring = false) and isSelected()
+                    ).fetchSemanticsNodes().size == 1
+                }
+                rule.runOnIdle { assertEquals(shared, current) }
             }
-            assertEquals(Color.BLACK, table.first())
-            assertEquals(setOf(Color.rgb(128, 128, 128), Color.BLUE), table.drop(1).filter { it != Color.BLACK }.toSet())
+            val wire = GifStore.encode(shared)
+            val sharedVersion = if (diffusion) 28 else if (adaptive) 27 else 22
+            val localVersion = if (adaptive) 5 else 9
+            assertTrue(wire.startsWith("{\"version\":$sharedVersion,"))
+            assertEquals(shared, GifStore.decode(wire))
+            assertNull(GifStore.decode(GifStore.encode(local)
+                .replaceFirst("\"version\":$localVersion", "\"version\":$sharedVersion")))
+            assertNull(GifStore.decode(wire
+                .replaceFirst("\"version\":$sharedVersion", "\"version\":${sharedVersion - 1}")))
+            val sizedBar = GifTimedCaptions(listOf(GifTimedCaption(
+                "00000000-0000-0000-0000-000000000022", "", 0, 20,
+                kind = GifTimedOverlayKind.COLOR_BAR, colorBarSize = GifColorBarSize(80, 12)
+            )))
+            val withBar = shared.copy(timedCaptions = sizedBar)
+            assertEquals(withBar, GifStore.decode(GifStore.encode(withBar)))
+
+            val name = when {
+                diffusion -> "Shared dithered photos"
+                adaptive -> "Adaptive shared photos"
+                else -> "Shared grayscale"
+            }
+            paletteOption("Save project")
+            if (owned) waitMounted("The GIF naming field is ready") {
+                rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog())).fetchSemanticsNodes().size == 1
+            }
+            rule.onNode(hasSetTextAction()).performTextInput(name)
+            if (owned) waitEnabled("Save")
+            rule.onNodeWithText("Save", substring = false).assertIsEnabled().performClick()
+            val savedAssociation = {
+                GifStore.loadNamed(context, name)?.content == shared && retained.identity?.project?.name == name
+            }
+            if (owned) waitMounted("The saved GIF and mounted association agree", condition = savedAssociation)
+            else rule.waitUntil(15_000, condition = savedAssociation)
+
+            if (adaptive) {
+                val owner = requireNotNull(retained.identity).ownerId
+                paletteOption("Open project…")
+                if (owned) waitEnabled(name)
+                rule.onNodeWithText(name, substring = false).assertIsDisplayed().assertIsEnabled().performClick()
+                val reopened = {
+                    retained.identity?.ownerId != owner && retained.identity?.project?.name == name && current == shared
+                }
+                if (owned) waitMounted("The named GIF has a fresh mounted owner and exact shared recipe") {
+                    reopened() && rule.onAllNodes(
+                        hasText("Output colors", substring = false) and isSelected()
+                    ).fetchSemanticsNodes().size == 1
+                }
+                else rule.waitUntil(15_000, condition = reopened)
+                rule.onNode(hasText("Output colors", substring = false) and hasClickAction()).assertIsSelected()
+                if (diffusion) rule.onNodeWithText("Diffusion", substring = false).performScrollTo().assertIsSelected()
+            }
+            val (sharedStage, sharedBytes) = stagePreview(shared)
+            assertEquals(0xf0, localBytes[10].toInt() and 255)
+            assertEquals(0xf7, sharedBytes[10].toInt() and 255)
+            assertEquals(774, localBytes.size - sharedBytes.size)
+            if (adaptive) {
+                val table = (0 until 256).map { index ->
+                    val offset = 13 + index * 3
+                    Color.rgb(sharedBytes[offset].toInt() and 255, sharedBytes[offset + 1].toInt() and 255,
+                        sharedBytes[offset + 2].toInt() and 255)
+                }
+                assertEquals(Color.BLACK, table.first())
+                assertEquals(setOf(Color.rgb(128, 128, 128), Color.BLUE), table.drop(1).filter { it != Color.BLACK }.toSet())
+            }
+            assertPaletteAnimation(sharedBytes)
+            if (owned) waitEnabled("Save this GIF")
+            rule.onNodeWithText("Save this GIF", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { picker.exportCodes.size == 1 }
+            assertArrayEquals(sharedBytes, sharedStage.readBytes())
+            assertArrayEquals(sentinel, bytes(destination))
+            rule.runOnIdle { picker.deliver(picker.exportCodes.single(), destination) }
+            if (owned) {
+                waitMounted("The baseline GIF delivery is acknowledged") {
+                    rule.onAllNodesWithText("GIF exported · 2 frames · no watermark", substring = false)
+                        .fetchSemanticsNodes().size == 1
+                }
+                assertPreviewRemoved(checkNotNull(baselinePreview))
+            }
+            rule.waitUntil(15_000) { journal.read(ExportWorkspace.GIF) == null && !sharedStage.exists() }
+            assertArrayEquals(sharedBytes, bytes(destination))
+            assertArrayEquals(grayBytes, bytes(gray))
+            assertArrayEquals(blueBytes, bytes(blue))
+            assertEquals(shared, GifStore.loadNamed(context, name)?.content)
+            assertEquals(shared, current)
+
+            if (continuation != null) {
+                val saved = requireNotNull(GifStore.loadNamed(context, name))
+                val oldOwner = requireNotNull(retained.identity).ownerId
+                assertEquals(saved.project, retained.identity?.project)
+                assertEquals(oldOwner, checkNotNull(baselinePreview).owner)
+                val key = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
+                val payload = File(context.filesDir, "gz_gif_projects/$key.gzgif")
+                val identity = File(context.filesDir, "named-project-identities/gif/$key.id")
+                val payloadBytes = rawSettled(payload)
+                val identityBytes = rawSettled(identity)
+                assertEquals(saved.project.version, NamedProjectIdentity.version(payloadBytes))
+                assertArrayEquals(saved.project.id.toByteArray(Charsets.UTF_8), identityBytes)
+
+                fun assertBaseline() {
+                    assertArrayEquals(payloadBytes, rawSettled(payload))
+                    assertArrayEquals(identityBytes, rawSettled(identity))
+                    assertEquals(saved, GifStore.loadNamed(context, name))
+                    assertArrayEquals(grayBytes, bytes(gray))
+                    assertArrayEquals(blueBytes, bytes(blue))
+                    assertArrayEquals(sharedBytes, bytes(destination))
+                }
+
+                continuation(blue, picker, { label, condition -> waitMounted(label, condition = condition) }) { expected ->
+                    val preview = capturePreview(expected, saved = null, launchCount = 1)
+                    assertNotEquals(oldOwner, preview.owner)
+                    assertArrayEquals(sharedBytes, bytes(destination))
+                    closePreview(preview, touch = true)
+                    assertEquals(expected, current)
+                    assertEquals(1, picker.exportCodes.size)
+                    assertBaseline()
+                    preview.owner to preview.bytes
+                }
+                assertBaseline()
+                finished = true
+            }
         }
-        assertPaletteAnimation(sharedBytes)
-        rule.onNodeWithText("Save this GIF", substring = false).assertIsEnabled().performClick()
-        rule.waitUntil(15_000) { picker.exportCodes.size == 1 }
-        assertArrayEquals(sharedBytes, sharedStage.readBytes())
-        assertArrayEquals(sentinel, bytes(destination))
-        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), destination) }
-        rule.waitUntil(15_000) { journal.read(ExportWorkspace.GIF) == null && !sharedStage.exists() }
-        assertArrayEquals(sharedBytes, bytes(destination))
-        assertArrayEquals(grayBytes, bytes(gray))
-        assertArrayEquals(blueBytes, bytes(blue))
-        assertEquals(shared, GifStore.loadNamed(context, name)?.content)
-        assertEquals(shared, current)
     }
 
     private fun ByteArray.startsWithGif(): Boolean =
@@ -3748,13 +4153,37 @@ class AndroidGifDepartureContractTest {
 
     private fun mount(
         folder: File, initial: GifDocument, picker: DelayedPicker? = null,
-        readers: GifVideoReaders = DefaultGifVideoReaders, onDocumentObserved: (GifDocument) -> Unit = {}
+        readers: GifVideoReaders = DefaultGifVideoReaders, onDocumentObserved: (GifDocument) -> Unit = {},
+        ownedMount: ((@Composable () -> Unit) -> Unit)? = null
     ) {
         current = initial
         departures = 0
         retained = GifWorkspaceSession()
-        rule.setContent { Workspace(folder, initial, picker, readers, onDocumentObserved) }
-        rule.waitForIdle()
+        if (ownedMount == null) {
+            rule.setContent { Workspace(folder, initial, picker, readers, onDocumentObserved) }
+            rule.waitForIdle()
+        } else {
+            ownedMount {
+                val registry = picker ?: requireNotNull(LocalActivityResultRegistryOwner.current)
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry,
+                    LocalGifVideoReaders provides readers) {
+                    MaterialTheme(colorScheme = darkColorScheme()) {
+                        var document by remember { mutableStateOf(initial) }
+                        var session by remember { mutableStateOf(GifWorkspaceSession()) }
+                        val appliedDocument = document
+                        val appliedSession = session
+                        GifMakerScreenContent(appliedDocument,
+                            onDocument = { onDocumentObserved(it); document = it },
+                            onBack = { departures++ }, onSwitch = { departures++ },
+                            session = appliedSession, onSession = { session = it; sessionUpdates++ })
+                        SideEffect {
+                            current = appliedDocument
+                            retained = appliedSession
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Composable
@@ -3807,25 +4236,48 @@ class AndroidGifDepartureContractTest {
     private fun bytes(uri: Uri): ByteArray =
         requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
 
-    private fun isolated(test: (Context) -> Unit) {
+    private fun isolated(ownedTeardown: ((Context) -> Boolean)? = null, test: (Context) -> Unit) {
         val folder = Files.createTempDirectory(target.cacheDir.toPath(), "gz-gif-departure-").toFile()
-        val context = object : ContextWrapper(target) { override fun getFilesDir(): File = folder }
+        val privateCache = File(folder, "cache")
+        val context = object : ContextWrapper(target) {
+            override fun getFilesDir(): File = folder
+            override fun getCacheDir(): File = if (ownedTeardown == null) super.getCacheDir() else privateCache
+        }
         var bodyFailure: Throwable? = null
         try {
+            if (ownedTeardown != null) check(privateCache.mkdir())
             test(context)
         } catch (failure: Throwable) {
             bodyFailure = failure
             throw failure
         } finally {
             try {
-                // Detach on the main thread so pending layout cannot block fixture cleanup.
-                rule.runOnUiThread {
-                    rule.activityRule.scenario.onActivity { activity ->
-                        activity.setContentView(android.widget.FrameLayout(activity))
+                if (ownedTeardown == null) {
+                    // Detach on the main thread so pending layout cannot block fixture cleanup.
+                    rule.runOnUiThread {
+                        rule.activityRule.scenario.onActivity { activity ->
+                            activity.setContentView(android.widget.FrameLayout(activity))
+                        }
                     }
+                    media.forEach { resolver.delete(it, null, null) }
+                    folder.deleteRecursively()
+                } else if (ownedTeardown(context)) {
+                    var cleanupFailure: Throwable? = null
+                    fun clean(action: () -> Unit) {
+                        try { action() } catch (failure: Throwable) {
+                            val first = cleanupFailure
+                            if (first == null) cleanupFailure = failure
+                            else if (first !== failure) first.addSuppressed(failure)
+                        }
+                    }
+                    media.forEach { uri ->
+                        clean { check(resolver.delete(uri, null, null) == 1) { "Could not delete $uri." } }
+                    }
+                    clean { check(folder.deleteRecursively()) { "Could not delete $folder." } }
+                    cleanupFailure?.let { throw it }
+                } else {
+                    Log.w("GifAdaptiveFraming", "Preserving unsettled GIF fixture $folder and $media")
                 }
-                media.forEach { resolver.delete(it, null, null) }
-                folder.deleteRecursively()
             } catch (cleanupFailure: Throwable) {
                 val primary = bodyFailure ?: throw cleanupFailure
                 primary.addSuppressed(cleanupFailure)
