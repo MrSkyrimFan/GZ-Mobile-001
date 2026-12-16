@@ -20,6 +20,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -41,12 +42,14 @@ import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.TextAlignment
 import com.greenezone.gzphotoeditor.editor.TextDirection
 import com.greenezone.gzphotoeditor.editor.TextFont
+import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.TextParagraph
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.util.Base64
 import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Rule
@@ -62,6 +65,122 @@ class AndroidCollageInheritedTypographyTest {
 
     @Test fun mixedDirectionCombiningTextStaysEditableAndRendersInTheSelectedNamedTile() =
         verifyChildParagraph(mixedScript = true)
+
+    @Test fun textCornerResizeToFivePercentAppliesOnlyTheVerifiedSelectedTile() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-text-corner-").toFile()
+        val storage = object : ContextWrapper(activity) {
+            override fun getFilesDir() = folder
+        }
+        val resolver = activity.contentResolver
+        val originalBytes = ByteArrayOutputStream().use { output ->
+            val bitmap = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.rgb(31, 58, 99))
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        val source = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "gz-collage-text-corner-" + UUID.randomUUID() + ".png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }))
+        val mounted = mutableStateOf(true)
+        try {
+            requireNotNull(resolver.openOutputStream(source, "wt")).use { it.write(originalBytes) }
+            assertEquals(1, resolver.update(source, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null))
+
+            val proof = ProMaskSourceRef(NamedProjectIdentity.version(originalBytes),
+                originalBytes.size.toLong(), ProPixelSize(320, 320))
+            val original = CollageDocument(List(2) { CollagePhoto(source.toString(), sourceIdentity = proof) },
+                CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, quality = CollageQuality.STANDARD))
+            val baselineName = "Collage typography base"
+            assertTrue(CollageStore.save(storage, baselineName, original))
+            val baseline = requireNotNull(CollageStore.loadNamed(storage, baselineName))
+            val key = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(baselineName.toByteArray(Charsets.UTF_8))
+            val namedFile = File(folder, "gz_collages/$key.gzc")
+            val baselineBytes = namedFile.readBytes()
+            val shown = mutableStateOf(original)
+            rule.setContent {
+                if (mounted.value) {
+                    val session = remember { mutableStateOf(CollageWorkspaceSession(entryDocument = original)) }
+                    CompositionLocalProvider(LocalContext provides storage) {
+                        CollageWorkspaceScreenContent(shown.value, { shown.value = it }, {}, {},
+                            session.value, { session.value = it })
+                    }
+                }
+            }
+
+            val photos = hasAnyAncestor(hasTestTag("collage-photos"))
+            val secondPhoto = rule.onNode(hasText("Photo 2", substring = false) and hasClickAction() and photos)
+            choose("collage-sections", "Photos")
+            secondPhoto.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            secondPhoto.assertIsSelected()
+            choose("collage-tile-actions", "Edit selected")
+            rule.waitUntil(24_000) { rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().size == 1 }
+            choose("photo-tools", "Text")
+            tap("+ Add text")
+            val caption = "Narrow text"
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(caption)
+            dialogAction("Apply")
+            rule.waitUntil(24_000) { rule.onAllNodesWithTag("editable-object").fetchSemanticsNodes().size == 1 }
+            val overlay = rule.onNodeWithTag("editable-object").assertIsDisplayed()
+            val canvas = overlay.fetchSemanticsNode().size
+            val edge = minOf(canvas.width, canvas.height).toFloat()
+            assertTrue(edge > 0f)
+            val left = (canvas.width - edge) / 2f
+            val top = (canvas.height - edge) / 2f
+            // The default caption is centered at (.50, .50), with width .70 and height .24.
+            val y = top + .62f * edge
+            overlay.performTouchInput {
+                swipe(Offset(left + .85f * edge, y), Offset(left + .50f * edge, y), durationMillis = 350)
+            }
+
+            assertEquals(original, rule.runOnIdle { shown.value })
+
+            val tile = original.photos[1]
+            val text = TextOverlay(content = caption, width = .05f)
+            val completed = original.copy(photos = listOf(original.photos[0],
+                tile.copy(edits = tile.edits.copy(creative = tile.edits.creative.copy(text = listOf(text))))))
+            rule.onNode(hasText("Done", substring = false) and hasClickAction())
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil("Done installs the exact narrow caption on Photo 2", 30_000) {
+                shown.value == completed && rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isEmpty()
+            }
+            secondPhoto.assertIsDisplayed().assertIsSelected()
+            val installedText = rule.runOnIdle { shown.value.photos[1].edits.creative.text.single() }
+            assertEquals(.05f, installedText.width, 0f)
+            assertEquals(.24f, installedText.height, 0f)
+            val applied = requireNotNull(CollageTileRecoveryStore.read(storage).draft)
+            assertEquals(tile.id, applied.selectedTileId)
+            assertEquals(completed, applied.document)
+
+            val undo = rule.onNodeWithContentDescription("Undo", substring = false)
+            val redo = rule.onNodeWithContentDescription("Redo", substring = false)
+            undo.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.runOnIdle { assertEquals(original, shown.value) }
+            undo.assertIsNotEnabled()
+            redo.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.runOnIdle { assertEquals(completed, shown.value) }
+            redo.assertIsNotEnabled()
+
+            assertEquals(baseline, CollageStore.loadNamed(storage, baselineName))
+            assertArrayEquals(baselineBytes, namedFile.readBytes())
+            assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            resolver.delete(source, null, null)
+            folder.deleteRecursively()
+        }
+    }
 
     private fun verifyChildParagraph(mixedScript: Boolean) {
         val activity = rule.activity
