@@ -1170,6 +1170,9 @@ fun PhotoEditorScreen(
                     notice = when {
                         pickedDngNotice != null && unownedPhoto == null && pickedDng != null &&
                             pendingDeparture === pickedDng && beforePublish() -> pickedDngNotice
+                        sourceName != null && precisionFormat == RegularPrecisionFormat.CANON_350D_CR2 ->
+                            "Could not open file. Work unchanged. In Options → Open Canon EOS 350D CR2…, " +
+                                "choose an original full-resolution 12-bit lossless CR2."
                         sourceName != null -> "This $sourceName is unsupported or unreadable. Your current work is unchanged."
                         else -> "Could not open photo: " + (error.message ?: "file missing or permission revoked")
                     }

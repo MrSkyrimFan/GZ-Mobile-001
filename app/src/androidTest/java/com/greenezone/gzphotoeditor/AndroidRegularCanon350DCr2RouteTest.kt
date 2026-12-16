@@ -91,7 +91,10 @@ class AndroidRegularCanon350DCr2RouteTest {
                 assertEquals(RegularPrecisionFormat.CANON_350D_CR2, opened.precisionFormat)
                 editor.exposureValue("+0.00")
                 editor.openCanonCr2(rejected)
-                editor.waitText("This Canon EOS 350D CR2 is unsupported or unreadable. Your current work is unchanged.")
+                editor.waitText(
+                    "Could not open file. Work unchanged. In Options → Open Canon EOS 350D CR2…, " +
+                        "choose an original full-resolution 12-bit lossless CR2."
+                )
                 assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
                 editor.openCanonCr2(null)
                 assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
