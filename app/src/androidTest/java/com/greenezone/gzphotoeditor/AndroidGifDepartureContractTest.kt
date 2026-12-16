@@ -20,6 +20,7 @@ import android.provider.MediaStore
 import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityWindowInfo
+import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -266,6 +267,120 @@ class AndroidGifDepartureContractTest {
             rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
         }
         assertExactOwner()
+    }
+
+    @Test fun toolsPopupBackKeepsSelectedPhotoAndDirtyNamedGif() = isolated { context ->
+        val owner = dirtyCompressionHeaderOwner(context, DelayedPicker())
+        val originalProject = requireNotNull(owner.checkpoint.identity?.project)
+        val originalName = originalProject.name
+        val saved = requireNotNull(GifStore.loadNamed(context, originalName))
+        assertEquals(originalProject, saved.project)
+        assertEquals(owner.original, saved.content)
+        val projectKey = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(originalName.toByteArray(Charsets.UTF_8))
+        val namedFile = File(context.filesDir, "gz_gif_projects/$projectKey.gzgif")
+        val savedBytes = namedFile.readBytes()
+
+        fun assertExactOwner(revision: Long = owner.checkpoint.contentRevision) {
+            assertCompressionHeaderOwner(owner, revision)
+            assertEquals(listOf(originalName), GifStore.names(context))
+            assertEquals(saved, GifStore.loadNamed(context, originalName))
+            assertArrayEquals(savedBytes, namedFile.readBytes())
+            owner.photos.zip(owner.originalBytes).forEach { (uri, original) ->
+                assertArrayEquals(original, bytes(uri))
+            }
+        }
+
+        val popup = hasAnyAncestor(isPopup())
+        val photosAction = hasText("Photos", substring = false) and hasClickAction() and isEnabled()
+        rule.onNode(photosAction and !popup).performScrollTo()
+            .assertIsDisplayed().performTouchInput { click(center) }
+        val photoOne = rule.onNode(hasText("Photo 1", substring = false) and hasClickAction())
+        val photoTwo = rule.onNode(hasText("Photo 2", substring = false) and hasClickAction())
+        photoTwo.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        fun assertPhotoTwoSelected() {
+            photoTwo.assertIsDisplayed().assertIsSelected()
+            photoOne.assertIsDisplayed().assertIsEnabled().assert(!isSelected())
+        }
+        fun assertLiveHistoryControls() {
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsDisplayed().assertIsEnabled()
+        }
+        assertPhotoTwoSelected()
+        assertExactOwner()
+        rule.onAllNodes(isPopup()).assertCountEquals(0)
+        rule.onAllNodes(isDialog()).assertCountEquals(0)
+
+        val decor = rule.runOnUiThread { rule.activity.window.decorView }
+        rule.waitUntil("mounted GIF editor is attached and focused before opening Tools", 8_000) {
+            rule.runOnUiThread { decor.isAttachedToWindow && decor.hasWindowFocus() }
+        }
+        val editorToken = requireNotNull(rule.runOnUiThread { decor.windowToken })
+        rule.onNode(hasTestTag("workspace-tools") and hasText("Tools", substring = false) and hasClickAction())
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+
+        val popupPhotosMatcher = photosAction and popup
+        rule.waitUntil("one actionable Photos row inside the Tools popup", 8_000) {
+            rule.onAllNodes(popupPhotosMatcher).fetchSemanticsNodes().size == 1
+        }
+        rule.onAllNodes(isPopup()).assertCountEquals(1)
+        val popupPhotos = rule.onNode(popupPhotosMatcher).assertIsDisplayed()
+        val rowRoot = checkNotNull(popupPhotos.fetchSemanticsNode().root) as ViewRootForTest
+        val popupView = rule.runOnUiThread { rowRoot.view.rootView }
+        rule.waitUntil("the GIF Tools row belongs to the focused app-owned popup window", 8_000) {
+            rule.runOnUiThread {
+                val focusedPopup = WindowInspector.getGlobalWindowViews().singleOrNull { window ->
+                    window.javaClass.name == "androidx.compose.ui.window.PopupLayout" &&
+                        window.isAttachedToWindow && window.hasWindowFocus() &&
+                        window.applicationWindowToken == editorToken
+                }
+                decor.isAttachedToWindow && decor.windowToken == editorToken && !decor.hasWindowFocus() &&
+                    focusedPopup === popupView && popupView.windowToken != null && popupView.windowToken != editorToken
+            }
+        }
+
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        rule.waitUntil("first Android Back retires only Tools and refocuses the same GIF editor", 8_000) {
+            rule.onAllNodes(isPopup()).fetchSemanticsNodes().isEmpty() &&
+                rule.runOnUiThread {
+                    !popupView.isAttachedToWindow &&
+                        decor.isAttachedToWindow && decor.windowToken == editorToken && decor.hasWindowFocus()
+                }
+        }
+        rule.onAllNodes(isDialog()).assertCountEquals(0)
+        assertPhotoTwoSelected()
+        assertLiveHistoryControls()
+        assertExactOwner()
+
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        val dialog = hasAnyAncestor(isDialog())
+        val prompt = hasText("Save the current photo GIF project before leaving these edits?",
+            substring = false) and dialog
+        rule.waitUntil("second Android Back offers one dirty GIF departure decision", 15_000) {
+            rule.onAllNodes(prompt).fetchSemanticsNodes().size == 1 &&
+                rule.onAllNodes(isDialog()).fetchSemanticsNodes().size == 1
+        }
+        rule.onNode(prompt).assertIsDisplayed()
+        assertExactOwner()
+        rule.onNode(hasText("Discard", substring = false) and hasClickAction() and dialog)
+            .assertIsDisplayed().assertIsEnabled()
+        rule.onNode(hasText("Cancel", substring = false) and hasClickAction() and dialog)
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil("Cancel closes the decision and refocuses the same GIF editor", 8_000) {
+            rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() &&
+                rule.runOnUiThread { decor.isAttachedToWindow && decor.windowToken == editorToken && decor.hasWindowFocus() }
+        }
+        rule.onAllNodes(isPopup()).assertCountEquals(0)
+        assertPhotoTwoSelected()
+        assertLiveHistoryControls()
+        assertExactOwner()
+
+        val replayed = compressionHeaderHistory(owner.original, owner.edited)
+        val revisionDelta = 4L // Two Undo actions and two Redo actions.
+        assertCompressionHeaderCheckpoint(owner.emptyCheckpoint, replayed,
+            owner.emptyCheckpoint.contentRevision + revisionDelta)
+        assertExactOwner(owner.checkpoint.contentRevision + revisionDelta)
     }
 
     @Test fun rememberedVideoRelinksOnlyItsOriginalBytesAndKeepsTheOutput() = isolated { context ->
