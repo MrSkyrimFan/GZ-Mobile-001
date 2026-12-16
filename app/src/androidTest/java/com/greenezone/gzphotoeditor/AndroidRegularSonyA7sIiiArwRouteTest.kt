@@ -12,6 +12,7 @@ import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.PhotoProjectFiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -81,17 +82,40 @@ class AndroidRegularSonyA7sIiiArwRouteTest {
                     }
                     editor.exposureValue("+0.00")
 
-                    editor.openSonyA7sIiiArw(unsupported)
-                    editor.waitText("This Sony A7S III ARW is unsupported or unreadable. Your current work is unchanged.")
-                    assertEquals(opened, editor.awaitRegular { it.ownerId == opened.ownerId })
-
                     editor.setExposure(.5f, "+0.50")
                     val exposed = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == .5f }
                     assertEquals(opened.document, exposed.history.undo.last())
                     editor.saveProject(PROJECT, scrollToCommand = true)
                     saved = editor.awaitRegular {
-                        it.ownerId == opened.ownerId && it.savedRef != null && it.clean == exposed.document
+                        it.ownerId == opened.ownerId && it.savedRef != null &&
+                            it.document == exposed.document && it.clean == exposed.document
                     }
+                    assertEquals(exposed.history, saved.history)
+                    editor.exposureValue("+0.50")
+                    val savedRef = requireNotNull(saved.savedRef)
+                    val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, PROJECT))
+                    assertEquals(savedRef, named.project)
+                    assertEquals(source, named.content.image)
+                    assertEquals(saved.document, named.content.document)
+                    val row = requireNotNull(PhotoProjectFiles.readIndex(fixture.storage)).single { it.project == savedRef }
+                    val index = PhotoProjectFiles.indexFile(fixture.storage)
+                    val payload = PhotoProjectFiles.payloadFile(fixture.storage, requireNotNull(row.generation))
+                    val indexBytes = index.readBytes()
+                    val payloadBytes = payload.readBytes()
+                    val rejectedDigest = requireNotNull(resolver.openInputStream(unsupported)).use(::sha256)
+
+                    editor.openSonyA7sIiiArw(unsupported)
+                    val guidance = "Could not open this Sony A7S III ARW. Try a full-frame, uncompressed 14-bit ARW " +
+                        "from the Sony A7S III in normal orientation. Your current work is kept."
+                    editor.waitText(guidance)
+                    compose.onNodeWithText(guidance, substring = false).assertIsDisplayed()
+                    editor.exposureValue("+0.50")
+                    assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                    assertEquals(named, ProjectStore.loadNamed(fixture.storage, PROJECT))
+                    assertArrayEquals(indexBytes, index.readBytes())
+                    assertArrayEquals(payloadBytes, payload.readBytes())
+                    assertEquals(SHA256, requireNotNull(resolver.openInputStream(source)).use(::sha256))
+                    assertEquals(rejectedDigest, requireNotNull(resolver.openInputStream(unsupported)).use(::sha256))
                 }, afterRecreate = { editor ->
                     assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
                     editor.awaitRecreatedPrecisionPhoto()
