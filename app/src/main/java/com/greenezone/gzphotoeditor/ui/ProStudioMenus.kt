@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -35,19 +36,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -82,21 +90,81 @@ private val proToolPeers = listOf(
     ProSection.PIXEL, ProSection.SUBJECT, ProSection.CANVAS
 )
 
+internal data class ProActiveToolRevealRequest(
+    val id: Long,
+    val section: ProSection,
+    val requestKeyboardFocus: Boolean
+)
+
 @Composable
 internal fun ProToolStrip(
     section: ProSection,
     onTool: (ProSection) -> Unit,
     enabled: Boolean,
-    state: LazyListState = rememberLazyListState()
+    state: LazyListState = rememberLazyListState(),
+    activeToolRevealRequest: ProActiveToolRevealRequest? = null,
+    onActiveToolRevealConsumed: (Long) -> Boolean = { false },
+    isActiveToolRevealCurrent: (Long) -> Boolean = { false }
 ) {
     val active = if (section == ProSection.BLEND) ProSection.LAYERS else section
-    LaunchedEffect(active, state) {
-        val index = proToolPeers.indexOf(active)
-        val layout = snapshotFlow { state.layoutInfo }.first { it.totalItemsCount == proToolPeers.size }
-        val chip = layout.visibleItemsInfo.firstOrNull { it.index == index }
-        if (chip == null || chip.offset < layout.viewportStartOffset ||
-            chip.offset + chip.size > layout.viewportEndOffset) {
-            state.animateScrollToItem(index)
+    val activeIndex = proToolPeers.indexOf(active)
+    var passiveRevealPending by remember(active, state) { mutableStateOf(true) }
+    val activeTabFocus = remember(active) { FocusRequester() }
+    var activeTabCoordinates by remember(active) { mutableStateOf<LayoutCoordinates?>(null) }
+    val inputModeManager = LocalInputModeManager.current
+    val isRevealCurrent by rememberUpdatedState(isActiveToolRevealCurrent)
+    val consumeReveal by rememberUpdatedState(onActiveToolRevealConsumed)
+    val reveal = activeToolRevealRequest?.takeIf { enabled && it.section == section }
+
+    fun activeTabIsVisible(layout: LazyListLayoutInfo): Boolean {
+        val chip = layout.visibleItemsInfo.firstOrNull { it.index == activeIndex } ?: return false
+        return chip.offset >= layout.viewportStartOffset &&
+            chip.offset + chip.size <= layout.viewportEndOffset
+    }
+
+    LaunchedEffect(active, state, reveal?.id) {
+        var consumptionAttempted = false
+        val startedInKeyboard = reveal?.requestKeyboardFocus == true && inputModeManager.inputMode == InputMode.Keyboard
+        try {
+            if (reveal == null && !passiveRevealPending) return@LaunchedEffect
+            if (reveal != null && !isRevealCurrent(reveal.id)) return@LaunchedEffect
+            val layout = snapshotFlow { state.layoutInfo }.first { it.totalItemsCount == proToolPeers.size }
+            if (reveal == null) {
+                passiveRevealPending = false
+                if (!activeTabIsVisible(layout)) state.animateScrollToItem(activeIndex)
+                return@LaunchedEffect
+            }
+
+            if (!isRevealCurrent(reveal.id)) return@LaunchedEffect
+            passiveRevealPending = false
+            val keyboardBeforeScroll = startedInKeyboard && inputModeManager.inputMode == InputMode.Keyboard
+            if (!activeTabIsVisible(layout)) state.scrollToItem(activeIndex)
+            if (!isRevealCurrent(reveal.id)) return@LaunchedEffect
+
+            val readyToFocus = if (keyboardBeforeScroll && inputModeManager.inputMode == InputMode.Keyboard &&
+                activeTabIsVisible(state.layoutInfo)) {
+                snapshotFlow {
+                    when {
+                        !isRevealCurrent(reveal.id) || state.isScrollInProgress ||
+                            inputModeManager.inputMode != InputMode.Keyboard ||
+                            !activeTabIsVisible(state.layoutInfo) -> false
+                        activeTabCoordinates?.isAttached == true -> true
+                        else -> null
+                    }
+                }.first { it != null } == true
+            } else false
+
+            val canFocus = readyToFocus && inputModeManager.inputMode == InputMode.Keyboard &&
+                activeTabCoordinates?.isAttached == true && !state.isScrollInProgress &&
+                activeTabIsVisible(state.layoutInfo)
+            if (!isRevealCurrent(reveal.id)) return@LaunchedEffect
+            consumptionAttempted = true
+            if (consumeReveal(reveal.id) && canFocus) activeTabFocus.requestFocus()
+        } finally {
+            // A competing user scroll can cancel the reveal without changing its request ID.
+            if (reveal != null && !consumptionAttempted && isRevealCurrent(reveal.id)) {
+                consumeReveal(reveal.id)
+            }
         }
     }
 
@@ -110,6 +178,10 @@ internal fun ProToolStrip(
         items(proToolPeers, key = { it.name }) { tool ->
             val selected = tool == active
             val shape = RoundedCornerShape(14.dp)
+            val focus = if (selected) {
+                Modifier.focusRequester(activeTabFocus)
+                    .onGloballyPositioned { activeTabCoordinates = it }
+            } else Modifier
             Box(
                 modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
                     .testTag("pro-tool-" + tool.name.lowercase())
@@ -120,6 +192,7 @@ internal fun ProToolStrip(
                         if (selected) EditorMint else Color(0xFF414B5B),
                         shape
                     )
+                    .then(focus)
                     .selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onTool(tool) })
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center

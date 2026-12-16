@@ -18,6 +18,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -27,12 +28,16 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CurveChannel
 import com.greenezone.gzphotoeditor.editor.CurveMath
+import com.greenezone.gzphotoeditor.editor.NamedProjectRef
+import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
+import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProHistory
@@ -41,10 +46,13 @@ import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProSection
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.saved
 import java.io.File
+import java.util.Base64
 import java.util.UUID
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -551,6 +559,219 @@ class AndroidProInlineDockTest {
         layers.assertIsNotSelected()
         savedSelections.assertIsDisplayed().assertIsEnabled().assertTextEquals("Saved selections")
         assertOneSelectionAndDeck()
+    }
+
+    @Test fun expandedToolsEnterRevealsAndFocusesTheClippedSelectedTab() {
+        rule.runOnIdle { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        rule.waitUntil("current Pro activity reached landscape", 5_000) {
+            rule.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        }
+        val context = rule.activity.applicationContext
+        val resolver = context.contentResolver
+        val suffix = UUID.randomUUID().toString().take(8)
+        val projectName = "Tools focus $suffix"
+        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-pro-tools-$suffix.png")
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }))
+        var namedProject: NamedProjectRef? = null
+        try {
+            val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.GREEN)
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use {
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            } finally {
+                bitmap.recycle()
+            }
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null))
+            val original = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+            val size = ProPixelSize(64, 64)
+            val photo = ProImageGeometry.recordImport(
+                ProLayer(uri.toString(), name = "Source photo", layerId = UUID.randomUUID().toString()),
+                size, placementId = UUID.randomUUID().toString()
+            )
+            val adjustment = ProLayer("", name = "Upper adjustment", kind = ProLayerKind.ADJUSTMENT,
+                layerId = UUID.randomUUID().toString())
+            val clean = ProDocument(layers = listOf(photo, adjustment), canvasSize = size,
+                background = ProBackground.WHITE)
+            val dirty = clean.copy(layers = listOf(photo, adjustment.copy(opacity = .75f)))
+            val saved = requireNotNull(
+                ProStore.saveNamed(context, ProjectSaveIntent.Create(projectName), clean, clean) as? ProjectSaveResult.Saved
+            ).project
+            namedProject = saved
+            val stem = Base64.getUrlEncoder().withoutPadding().encodeToString(saved.name.toByteArray(Charsets.UTF_8))
+            val savedFile = File(context.filesDir, "gz_pro_projects/$stem.gzpro")
+            val namedBytes = savedFile.readBytes()
+            val namedBefore = requireNotNull(ProStore.loadNamed(context, saved.name))
+            assertEquals(saved, namedBefore.project)
+            val startingSession = ProWorkspaceSession(
+                documentEstablished = true, selectedLayer = 1, entryDocument = clean, resetDocument = clean,
+                panelExpanded = true, history = ProHistory(
+                    undo = listOf(ProHistoryEntry(clean, selectedLayer = 1)),
+                    redo = listOf(ProHistoryEntry(dirty.copy(background = ProBackground.TRANSPARENT), selectedLayer = 1))
+                )
+            ).saved(clean, saved)
+            val (document, session) = mount(dirty, narrow = true, startingSession = startingSession)
+            val activity = rule.activity
+            val decor = rule.runOnUiThread { activity.window.decorView }
+            fun focusedWindow(): Boolean = rule.runOnUiThread {
+                !activity.isDestroyed && decor.isAttachedToWindow && decor.hasWindowFocus()
+            }
+            fun keyboardMode(): Boolean = rule.runOnUiThread { !decor.isInTouchMode }
+            rule.waitUntil("current Pro activity window is attached and focused", 5_000) { focusedWindow() }
+
+            val stripTag = "pro-tool-strip"
+            val strip = rule.onNodeWithTag(stripTag)
+            val tabs = hasAnyAncestor(hasTestTag(stripTag)) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+            val layersMatcher = tabs and hasTestTag("pro-tool-layers") and hasText("Layers", substring = false)
+            val layers = rule.onNode(layersMatcher)
+            val toolsMatcher = hasTestTag("workspace-tools") and hasText("Tools", substring = false) and hasClickAction()
+            val tools = rule.onNode(toolsMatcher)
+            val minimum = 48 * activity.resources.displayMetrics.density
+
+            fun visibleLayers(): Pair<Rect, IntSize>? {
+                val tab = rule.onAllNodes(layersMatcher).fetchSemanticsNodes().singleOrNull() ?: return null
+                val viewport = rule.onAllNodesWithTag(stripTag).fetchSemanticsNodes().singleOrNull() ?: return null
+                return tab.boundsInRoot.intersect(tab.touchBoundsInRoot).intersect(viewport.boundsInRoot) to tab.size
+            }
+
+            fun clippedLayers(): Boolean {
+                val (bounds, measured) = visibleLayers() ?: return false
+                return bounds.width > 1f && bounds.width + 1 < measured.width &&
+                    bounds.height + 1 >= measured.height
+            }
+
+            fun fullLayers(): Boolean {
+                val (bounds, measured) = visibleLayers() ?: return false
+                return bounds.width + 1 >= maxOf(minimum, measured.width.toFloat()) &&
+                    bounds.height + 1 >= maxOf(minimum, measured.height.toFloat())
+            }
+
+            rule.waitUntil("default Layers is fully visible in the expanded strip", 5_000) { fullLayers() }
+            assertEquals(LayoutDirection.Ltr, strip.fetchSemanticsNode().layoutInfo.layoutDirection)
+            layers.assertIsSelected().assertIsEnabled().assertIsNotFocused()
+            tools.assertIsDisplayed().assertIsEnabled()
+            rule.onAllNodes(tabs and isFocused()).assertCountEquals(0)
+            val (beforeDocument, before) = rule.runOnIdle { document.value to session.value }
+            assertEquals(dirty, beforeDocument)
+            assertEquals(saved, before.saveTarget.savedRef)
+            assertEquals(1, before.selectedLayer)
+            assertEquals(startingSession.history, before.history)
+
+            fun assertCustody() {
+                rule.runOnIdle {
+                    assertEquals(beforeDocument, document.value)
+                    assertEquals(before.ownerId, session.value.ownerId)
+                    assertEquals(before.saveTarget, session.value.saveTarget)
+                    assertEquals(before.resetDocument, session.value.resetDocument)
+                    assertEquals(before.selectedLayer, session.value.selectedLayer)
+                    assertEquals(before.section, session.value.section)
+                    assertEquals(before.contentRevision, session.value.contentRevision)
+                    assertEquals(before.sourceRevision, session.value.sourceRevision)
+                    assertEquals(before.history, session.value.history)
+                }
+                assertArrayEquals(namedBytes, savedFile.readBytes())
+                assertEquals(namedBefore, ProStore.loadNamed(context, saved.name))
+                assertArrayEquals(original, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            }
+
+            fun assertLayersDeck() {
+                layers.assertIsSelected().assertIsEnabled()
+                rule.onAllNodes(tabs and isSelected()).assertCountEquals(1)
+                rule.onAllNodesWithTag("pro-active-deck").assertCountEquals(1)
+                rule.onNodeWithTag("pro-layer-1").assertIsSelected()
+                rule.onAllNodes(isDialog()).assertCountEquals(0)
+            }
+
+            val stripBounds = strip.fetchSemanticsNode().boundsInRoot
+            val layersBounds = layers.fetchSemanticsNode().boundsInRoot
+            val drag = layersBounds.left - stripBounds.left + layersBounds.width / 2f
+            strip.performTouchInput {
+                val start = width * .85f
+                swipeLeft(startX = start, endX = start - drag, durationMillis = 900)
+            }
+            assertTrue("Real strip swipe must leave Layers partly visible, bounds=${visibleLayers()}", clippedLayers())
+            assertLayersDeck()
+            assertCustody()
+            rule.onAllNodes(tabs and isFocused()).assertCountEquals(0)
+
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            fun shiftTab() {
+                val down = SystemClock.uptimeMillis()
+                instrumentation.sendKeySync(KeyEvent(
+                    down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 0, KeyEvent.META_SHIFT_ON
+                ))
+                instrumentation.sendKeySync(KeyEvent(
+                    down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 0, KeyEvent.META_SHIFT_ON
+                ))
+            }
+
+            fun toolsFocused(): Boolean =
+                rule.onAllNodes(toolsMatcher and isFocused()).fetchSemanticsNodes().size == 1
+
+            val traversal = ArrayDeque<String>()
+            val deadline = SystemClock.uptimeMillis() + 8_000
+            while (!toolsFocused() && SystemClock.uptimeMillis() < deadline) {
+                assertTrue("Pro lost its window during reverse keyboard traversal", focusedWindow())
+                shiftTab()
+                rule.waitForIdle()
+                val labels = rule.onAllNodes(isFocused()).fetchSemanticsNodes().map { node ->
+                    node.config.getOrNull(SemanticsProperties.TestTag)
+                        ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
+                        ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+                        ?: "unlabeled"
+                }
+                if (traversal.size == 12) traversal.removeFirst()
+                traversal.addLast("keyboard=${keyboardMode()}, focused=$labels, Layers=${visibleLayers()}")
+                assertTrue("Reverse traversal changed clipping before Tools: $traversal", clippedLayers())
+            }
+            assertTrue("Native Shift+Tab did not reach footer Tools while Layers stayed clipped. $traversal",
+                toolsFocused())
+            tools.assertIsDisplayed().assertIsEnabled().assertIsFocused()
+            assertTrue("Tools must own real keyboard focus in the current window. $traversal",
+                focusedWindow() && keyboardMode())
+            layers.assertIsNotFocused()
+            val clippedBeforeEnter = visibleLayers()
+            assertTrue("Layers must still be clipped immediately before Enter: $clippedBeforeEnter", clippedLayers())
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+
+            rule.waitUntil("Tools Enter fully reveals and focuses the same Layers tab", 5_000) {
+                fullLayers() && rule.onAllNodes(layersMatcher and isFocused()).fetchSemanticsNodes().size == 1
+            }
+            assertTrue(focusedWindow() && keyboardMode())
+            layers.assertIsFocused()
+            tools.assertIsNotFocused()
+            assertLayersDeck()
+            assertCustody()
+            Log.i("GzProToolsReveal", "Native Tools Enter: Layers $clippedBeforeEnter -> ${visibleLayers()}. $traversal")
+
+            rule.onNode(hasContentDescription("Collapse tools", substring = false) and hasClickAction())
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil("Collapse tools removes the strip and active deck", 5_000) {
+                rule.onAllNodesWithTag(stripTag).fetchSemanticsNodes().isEmpty() &&
+                    rule.onAllNodesWithTag("pro-active-deck").fetchSemanticsNodes().isEmpty()
+            }
+            rule.onNode(hasContentDescription("Expand tools", substring = false) and hasClickAction())
+                .assertIsDisplayed().assertIsEnabled()
+            assertFalse(rule.runOnIdle { session.value.panelExpanded })
+            assertCustody()
+        } finally {
+            try {
+                namedProject?.let { seed ->
+                    ProStore.loadNamed(context, seed.name)?.project?.takeIf { it.id == seed.id }?.let {
+                        ProStore.deleteNamed(context, it)
+                    }
+                }
+            } finally {
+                resolver.delete(uri, null, null)
+            }
+        }
     }
 
     @Test fun compactPopulatedStripReachesAndReturnsFromSubjectWithKeyboard() {
