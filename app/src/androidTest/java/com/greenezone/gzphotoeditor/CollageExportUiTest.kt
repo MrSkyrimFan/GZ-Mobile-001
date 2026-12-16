@@ -8,24 +8,32 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.os.Looper
 import android.os.SystemClock
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -55,6 +63,8 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.greenezone.gzphotoeditor.editor.CollageAspect
 import com.greenezone.gzphotoeditor.editor.CollageBackground
 import com.greenezone.gzphotoeditor.editor.CollageCellMode
@@ -88,10 +98,17 @@ import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -373,22 +390,39 @@ class CollageExportUiTest {
 
     @Test fun sevenActualLayoutsAndFrameControlsReachAnOrientedTransparentPng() {
         val folder = Files.createTempDirectory(context.cacheDir.toPath(), "collage-inline-margin-reset-").toFile()
-        val storage = object : ContextWrapper(context) {
-            private val files = File(folder, "files").apply { check(mkdir()) }
-            override fun getFilesDir() = files
-            override fun getCacheDir() = folder
-        }
-        val exportJournal = PendingExportJournal(storage.filesDir)
         val ownedMedia = mutableListOf<Uri>()
         val mounted = mutableStateOf(true)
-        var contentSet = false
+        val lifetime = Job()
+        var ownedView: ComposeView? = null
+        var ownedRecomposer: Recomposer? = null
         var settled = false
         Closeable {
-            if (contentSet) {
-                rule.runOnIdle { mounted.value = false }
-                rule.waitForIdle()
+            try {
+                check(Looper.myLooper() != Looper.getMainLooper())
+                rule.runOnUiThread {
+                    mounted.value = false
+                    try {
+                        ownedView?.let { view ->
+                            (view.parent as? ViewGroup)?.removeView(view)
+                            view.disposeComposition()
+                            check(!view.isAttachedToWindow) { "Collage fixture view is still attached." }
+                        }
+                    } finally {
+                        try { ownedRecomposer?.cancel() }
+                        finally { lifetime.cancel() }
+                    }
+                }
+                // The preview and export coroutines await their provider work inside this lifetime.
+                runBlocking {
+                    withTimeout(15_000) {
+                        ownedRecomposer?.join()
+                        lifetime.join()
+                    }
+                }
+            } catch (failure: Throwable) {
+                throw IOException("Collage fixture shutdown is unverified. Keeping $folder and $ownedMedia.", failure)
             }
-            if (settled) {
+            if (settled || ownedView == null) {
                 var cleanupFailure: Throwable? = null
                 fun clean(action: () -> Unit) {
                     try { action() }
@@ -407,13 +441,32 @@ class CollageExportUiTest {
                 Log.w("CollageMarginReset", "Preserving unsettled fixture $folder with its test-owned media $ownedMedia")
             }
         }.use {
-            fun own(uri: Uri): Uri {
-                check(temporaryMedia.remove(uri))
+            val activity = rule.runOnUiThread {
+                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<ComponentActivity>().single()
+            }
+            val storage = object : ContextWrapper(activity) {
+                private val files = File(folder, "files").apply { check(mkdir()) }
+                override fun getFilesDir() = files
+                override fun getCacheDir() = folder
+            }
+            fun allocatePng(name: String): Uri = document(name, "image/png").also { uri ->
                 ownedMedia += uri
-                return uri
+                check(temporaryMedia.remove(uri))
             }
             fun mediaBytes(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
-            val striped = own(document("gz-collage-oriented.png", "image/png"))
+            fun solidPng(name: String, color: Int): Uri {
+                val uri = allocatePng(name)
+                val image = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+                try {
+                    image.eraseColor(color)
+                    requireNotNull(resolver.openOutputStream(uri, "wt")).use {
+                        assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                } finally { image.recycle() }
+                return uri
+            }
+            val striped = allocatePng("gz-collage-oriented.png")
             val strip = Bitmap.createBitmap(48, 24, Bitmap.Config.ARGB_8888)
             try {
                 val pixels = IntArray(48 * 24) { i ->
@@ -424,7 +477,8 @@ class CollageExportUiTest {
                     check(strip.compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
             } finally { strip.recycle() }
-            val originals = listOf(striped, own(source(1, Color.BLUE)), own(source(2, Color.YELLOW)))
+            val originals = listOf(striped, solidPng("gz-collage-1.png", Color.BLUE),
+                solidPng("gz-collage-2.png", Color.YELLOW))
             val originalBytes = originals.map(::mediaBytes)
             fun assertOriginals() {
                 originals.forEachIndexed { index, uri -> assertArrayEquals(originalBytes[index], mediaBytes(uri)) }
@@ -454,18 +508,47 @@ class CollageExportUiTest {
             }
             val initial = CollageDocument(photos, CollageLayout(quality = CollageQuality.STANDARD))
             var observed = initial
-            rule.setContent {
-                if (mounted.value) {
-                    var doc by remember { mutableStateOf(initial) }
-                    CompositionLocalProvider(
-                        LocalContext provides storage,
-                        LocalActivityResultRegistryOwner provides picker
-                    ) {
-                        CollageWorkspaceScreen(doc, { doc = it; observed = it }, {})
+            val frameReady = CountDownLatch(1)
+            val ownedMainFrame = AtomicBoolean(false)
+            rule.runOnUiThread {
+                check(mounted.value && ownedView == null)
+                check(ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .any { it === activity }) { "The Collage fixture Activity is no longer resumed." }
+                val view = ComposeView(activity)
+                ownedView = view
+                val recomposer = view.createLifecycleAwareWindowRecomposer(
+                    coroutineContext = lifetime,
+                    lifecycle = activity.lifecycle
+                )
+                ownedRecomposer = recomposer
+                view.setParentCompositionContext(recomposer)
+                view.setContent {
+                    if (mounted.value) {
+                        LaunchedEffect(view) {
+                            val effect = currentCoroutineContext()[Job]
+                            val ownedEffect = lifetime.children.any { parent ->
+                                parent.children.any { it === effect }
+                            }
+                            withFrameNanos {
+                                ownedMainFrame.set(ownedEffect && view.isAttachedToWindow &&
+                                    Looper.myLooper() == Looper.getMainLooper())
+                                frameReady.countDown()
+                            }
+                        }
+                        var doc by remember { mutableStateOf(initial) }
+                        CompositionLocalProvider(
+                            LocalContext provides storage,
+                            LocalActivityResultRegistryOwner provides picker
+                        ) {
+                            CollageWorkspaceScreen(doc, { doc = it; observed = it }, {})
+                        }
                     }
                 }
+                activity.setContentView(view)
             }
-            contentSet = true
+            assertTrue("The Collage fixture did not deliver an Android frame.",
+                frameReady.await(15, TimeUnit.SECONDS))
+            assertTrue("Collage did not compose under the owned main-thread lifetime.", ownedMainFrame.get())
             fun chip(tag: String, label: String): androidx.compose.ui.test.SemanticsNodeInteraction {
                 val match = hasText(label, substring = false)
                 rule.onNodeWithTag(tag).performScrollToNode(match)
@@ -474,7 +557,7 @@ class CollageExportUiTest {
             fun choose(tag: String, label: String) { chip(tag, label).performClick() }
 
             fun exportPng(name: String, sentinel: ByteArray, chooseFormat: Boolean = false): Bitmap {
-                val destination = own(document(name, "image/png"))
+                val destination = allocatePng(name)
                 val attempt = ExportAttempt(destination, sentinel)
                 requireNotNull(resolver.openOutputStream(destination, "wt")).use { it.write(attempt.sentinel) }
                 assertArrayEquals(attempt.sentinel, mediaBytes(destination))
@@ -504,13 +587,13 @@ class CollageExportUiTest {
                 }
 
                 val journalFile = File(storage.filesDir, "pending-exports/COLLAGE.json")
-                for (suffix in listOf("", ".bak", ".new", ".save-pending", ".save-previous")) {
-                    assertTrue("Completed export left ${journalFile.name}$suffix",
-                        Files.notExists(
-                            File(journalFile.path + suffix).toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS
-                        ))
+                for (publication in listOf("", ".save-pending", ".save-previous")) {
+                    for (atomic in listOf("", ".bak", ".new")) {
+                        val path = File(journalFile.path + publication + atomic)
+                        assertTrue("Completed export left $path",
+                            Files.notExists(path.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    }
                 }
-                assertNull(exportJournal.read(ExportWorkspace.COLLAGE))
 
                 val bytes = mediaBytes(destination)
                 val signature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
