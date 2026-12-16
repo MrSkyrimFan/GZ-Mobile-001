@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageAspect
 import com.greenezone.gzphotoeditor.editor.CollageBackground
 import com.greenezone.gzphotoeditor.editor.CollageDocument
@@ -470,6 +472,7 @@ class AndroidU1CollageGifCommandTest {
                 val saves = CopyOnWriteArrayList<Triple<ProjectSaveIntent, Uri, EditDocument>>()
                 val hostTag = "compact-regular-reset-owner"
                 val resetTag = "workspace-command-reset"
+                val resetLabel = "Reset all edits…"
                 val emptyReason = "Open a photo first."
                 val busyReason = "Wait for the current operation."
                 val resetTitle = "Reset all edits?"
@@ -521,7 +524,7 @@ class AndroidU1CollageGifCommandTest {
                 }
 
                 fun assertVisibleReset(action: SemanticsNodeInteraction) {
-                    action.assert(hasText("Reset all edits…", substring = false))
+                    action.assert(hasText(resetLabel, substring = false))
                     val node = action.fetchSemanticsNode()
                     val scroll = requireNotNull(generateSequence(node.parent) { it.parent }.firstOrNull {
                         SemanticsProperties.VerticalScrollAxisRange in it.config
@@ -612,7 +615,81 @@ class AndroidU1CollageGifCommandTest {
                     assertEquals("Save must leave the mounted edit and history intact",
                         baseline, awaitRegular("Regular owner after the Save acknowledgement") { it.ownerId == baseline.ownerId })
 
-                    readyReset.performTouchInput { click(center) }
+                    val instrumentation = InstrumentationRegistry.getInstrumentation()
+                    val automation = instrumentation.uiAutomation
+                    val appPackage = instrumentation.targetContext.packageName
+                    rule.waitUntil("Android Options exposes the enabled Reset action", 5_000) {
+                        val root = automation.rootInActiveWindow ?: return@waitUntil false
+                        val nodes = mutableListOf<Pair<AccessibilityNodeInfo, AccessibilityNodeInfo?>>(root to null)
+                        try {
+                            val optionsWindowId = root.windowId
+                            val bounds = android.graphics.Rect()
+                            fun isInOptionsWindow(node: AccessibilityNodeInfo) =
+                                node.windowId == optionsWindowId && node.packageName?.toString() == appPackage
+
+                            fun isVisibleAndEnabled(node: AccessibilityNodeInfo): Boolean {
+                                node.getBoundsInScreen(bounds)
+                                return isInOptionsWindow(node) && node.isVisibleToUser &&
+                                    node.isEnabled && !bounds.isEmpty
+                            }
+
+                            fun hasResetLabel(node: AccessibilityNodeInfo) =
+                                node.text?.toString() == resetLabel || node.contentDescription?.toString() == resetLabel
+
+                            fun supportsClick(node: AccessibilityNodeInfo) =
+                                isVisibleAndEnabled(node) &&
+                                    node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+
+                            val targets = linkedMapOf<AccessibilityNodeInfo, AccessibilityNodeInfo>()
+                            var index = 0
+                            while (index < nodes.size) {
+                                val (node, clickableParent) = nodes[index++]
+                                if (!isInOptionsWindow(node)) continue
+                                // Android may expose the label on a child and the click on its row.
+                                val action = if (node != root && supportsClick(node)) node else clickableParent
+                                if (action != null && isVisibleAndEnabled(node) && hasResetLabel(node)) {
+                                    targets.getOrPut(action) { node }
+                                }
+                                for (childIndex in 0 until node.childCount) {
+                                    node.getChild(childIndex)?.let { nodes.add(it to action) }
+                                }
+                            }
+
+                            assertTrue("Multiple Android Reset action targets: ${targets.size}", targets.size <= 1)
+                            val (target, label) = targets.entries.singleOrNull() ?: return@waitUntil false
+                            assertTrue("Android Reset label became stale",
+                                label.refresh() && isVisibleAndEnabled(label) && hasResetLabel(label))
+                            assertTrue("Android Reset action target became stale or disabled",
+                                (target === label || target.refresh()) && supportsClick(target))
+                            assertTrue("Android rejected ACTION_CLICK on Reset",
+                                target.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                            true
+                        } finally {
+                            @Suppress("DEPRECATION")
+                            nodes.forEach { (node, _) -> node.recycle() }
+                        }
+                    }
+
+                    val resetPrompt = rule.onNode(hasText(resetTitle, substring = false) and hasAnyAncestor(isDialog()))
+                    resetPrompt.assertIsDisplayed()
+                    val resetDescription = "Reset edits on the current photo input. " +
+                        "The input stays available and you can undo the reset."
+                    rule.onNode(hasText(resetDescription, substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsDisplayed()
+                    assertEquals("Android Reset activation opens confirmation without editing",
+                        baseline, awaitRegular("Regular owner before canceling Reset") { it.ownerId == baseline.ownerId })
+                    tapDialog("Cancel")
+                    resetPrompt.assertDoesNotExist()
+                    assertEquals("Cancel preserves the complete acknowledged Regular state",
+                        baseline, awaitRegular("Regular owner after canceling Reset") { it.ownerId == baseline.ownerId })
+                    assertEquals("Cancel does not start another Save", 1, saves.size)
+                    assertEquals("Cancel preserves the exact named record", named,
+                        ProjectStore.loadNamed(context, named.project))
+                    assertArrayEquals("Cancel preserves the original bytes", original, media.read(source))
+
+                    val touchReset = openOption(resetTag).assertIsEnabled()
+                    assertVisibleReset(touchReset)
+                    touchReset.performTouchInput { click(center) }
                     rule.onNodeWithText(resetTitle, substring = false).assertIsDisplayed()
                     assertEquals("Opening Reset confirmation does not edit the document",
                         baseline, awaitRegular("Regular owner before confirming Reset") { it.ownerId == baseline.ownerId })

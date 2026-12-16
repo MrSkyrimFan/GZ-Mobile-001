@@ -2265,6 +2265,98 @@ class AndroidProPsdRouteTest {
         }
 
     @Test
+    fun mountedDisplayP3PsdRefusalKeepsDirtyNamedWork() =
+        withOwnedPsdDocuments("display-p3-") { seed ->
+            val profile = PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3)
+            val entries = listOf(
+                AndroidProPsdGroupFixture.Entry(11, "Reference paint", 0, left = 2, color = Color.rgb(37, 109, 173)),
+                AndroidProPsdGroupFixture.Entry(12, "Separate red", 0, left = 17, color = Color.argb(128, 255, 0, 0))
+            )
+            val psdBytes = AndroidProPsdGroupFixture.bytes(entries, resources = mapOf(ProPsdLimits.ICC_RESOURCE to profile))
+            val psd = ProPsdCodec.read(ByteArrayInputStream(psdBytes))
+            assertEquals(listOf(11, 12), psd.layers.map { it.id })
+            assertArrayEquals(profile, psd.resources.single { it.id == ProPsdLimits.ICC_RESOURCE }.dataBytes())
+            val source = seed("display-p3.psd", psdBytes)
+
+            val bitmap = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888)
+            val originalBytes = try {
+                bitmap.eraseColor(Color.BLUE)
+                ByteArrayOutputStream().apply {
+                    assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, this))
+                }.toByteArray()
+            } finally {
+                bitmap.recycle()
+            }
+            val original = seed("prior-photo.png", originalBytes)
+            val shape = ProLayer("", name = "Prior shape", kind = ProLayerKind.SHAPE, layerId = lowerId,
+                edits = EditDocument(creative = CreativeDocument(shapes = listOf(ShapeOverlay(filled = true)))))
+            val photo = ProImageGeometry.recordImport(
+                ProLayer(original.toString(), name = "Prior photo", layerId = upperId, scale = .375f),
+                ProPixelSize(16, 16)
+            )
+            val clean = ProDocument(listOf(shape, photo), background = ProBackground.TRANSPARENT, canvasSize = size)
+            val dirty = clean.copy(layers = listOf(shape, photo.copy(opacity = .75f)))
+            val later = clean.copy(layers = listOf(shape, photo.copy(opacity = .5f)))
+            val work = Work(dirty, clean)
+            val name = "PSD prior " + System.nanoTime().toString().takeLast(10)
+            var mounted = false
+            try {
+                assertTrue(ProStore.save(context, name, clean))
+                val saved = requireNotNull(ProStore.loadNamed(context, name))
+                assertEquals(clean, saved.content.document)
+                val target = ProSaveTarget(workId = 7, name = name, savedRef = saved.project)
+                val history = ProHistory(
+                    undo = listOf(ProHistoryEntry(clean, resetDocument = clean, selectedLayer = 1, saveTarget = target)),
+                    redo = listOf(ProHistoryEntry(later, resetDocument = clean, selectedLayer = 1, saveTarget = target))
+                )
+                work.session.value = work.session.value.copy(
+                    selectedLayer = 1, history = history, saveTarget = target, nextWorkId = 8,
+                    contentRevision = 4, sourceRevision = 2
+                )
+                work.importUri = source
+                mount(work)
+                mounted = true
+                rule.waitUntil(18_000) {
+                    val session = work.session.value
+                    session.checkpointBinding?.matches(dirty, session) == true
+                }
+                val priorSession = rule.runOnIdle {
+                    assertSame(dirty, work.document.value)
+                    assertEquals(upperId, work.document.value.layers[work.session.value.selectedLayer].layerId)
+                    assertEquals(history, work.session.value.history)
+                    assertEquals(target, work.session.value.saveTarget)
+                    work.session.value
+                }
+
+                option("Import PSD…")
+                waitText("Unsaved Pro changes")
+                assertEquals("The dirty-work prompt precedes the picker", 0, rule.runOnIdle { work.opens })
+                touch("Discard")
+                val refusal = "This PSD uses an embedded color profile outside the supported sRGB profiles. Current work kept."
+                waitText(refusal)
+                rule.onNodeWithText(refusal).assertIsDisplayed()
+                rule.onNodeWithText("PSD import details").assertDoesNotExist()
+                rule.onNodeWithText("Options").assertIsDisplayed().assertIsEnabled()
+                rule.runOnIdle {
+                    assertEquals("One standalone PSD picker opened", 1, work.opens)
+                    assertEquals(0, work.destinations)
+                    assertSame("The original dirty document instance must remain mounted", dirty, work.document.value)
+                    assertEquals("The mounted Pro owner, history, selection and save target were kept",
+                        priorSession, work.session.value)
+                }
+                assertEquals(saved, ProStore.loadNamed(context, name))
+                assertArrayEquals(originalBytes, bytes(original))
+                assertArrayEquals(psdBytes, bytes(source))
+            } finally {
+                if (mounted) {
+                    rule.runOnIdle { work.mounted.value = false }
+                    rule.waitForIdle()
+                }
+                ProStore.delete(context, name)
+            }
+        }
+
+    @Test
     fun mountedRecognizedSrgbPsdKeepsEditableSamplesAndTagsTheNewPsd() =
         withOwnedPsdDocuments("profile-") { seed ->
             val reference = InstrumentationRegistry.getInstrumentation().context.assets
