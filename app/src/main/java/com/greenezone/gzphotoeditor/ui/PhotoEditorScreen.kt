@@ -4636,6 +4636,7 @@ fun PhotoEditorScreen(
             (workspaceNavigation.previewBack() != null || original != null || busy || exporting)
     ) {
         if (busy || exporting) {
+            if (exporting && photoExport.copyingOrdinaryPng) chromeVisible = true
             notice = if (exporting) "Finish the export before leaving this photo."
                 else "Wait for the current photo operation to finish."
         } else {

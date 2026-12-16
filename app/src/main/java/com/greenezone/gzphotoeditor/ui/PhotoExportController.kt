@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
@@ -684,14 +685,55 @@ private data class CompletedPhotoExport(
 
 private data class RetainedPhotoExport(val record: PendingExport, val failure: String? = null)
 
+internal val LocalRegularPngFirstWrite =
+    staticCompositionLocalOf<((PendingExport, Uri, Int) -> Unit)?> { null }
+
+private class RegularPngFirstWriteStream(
+    private val destination: OutputStream,
+    onFirstWrite: (Int) -> Unit
+) : OutputStream() {
+    private var firstWrite: ((Int) -> Unit)? = onFirstWrite
+
+    override fun write(byte: Int) {
+        destination.write(byte)
+        notifyFirstWrite(1)
+    }
+
+    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+        destination.write(bytes, offset, length)
+        notifyFirstWrite(length)
+    }
+
+    override fun flush() = destination.flush()
+
+    override fun close() = destination.close()
+
+    private fun notifyFirstWrite(length: Int) {
+        if (length <= 0) return
+        val notify = firstWrite ?: return
+        firstWrite = null
+        notify(length)
+    }
+}
+
 internal class PhotoExportController(
     private val context: Context,
     private val scope: CoroutineScope,
     private val journal: PendingExportJournal,
     restorePending: Boolean,
     private val onExportStage: ((String) -> Unit)?,
+    private val onRegularPngFirstWrite: ((PendingExport, Uri, Int) -> Unit)?,
     private val report: (String) -> Unit
 ) {
+    constructor(
+        context: Context,
+        scope: CoroutineScope,
+        journal: PendingExportJournal,
+        restorePending: Boolean,
+        onExportStage: ((String) -> Unit)?,
+        report: (String) -> Unit
+    ) : this(context, scope, journal, restorePending, onExportStage, onRegularPngFirstWrite = null, report = report)
+
     constructor(
         context: Context,
         scope: CoroutineScope,
@@ -712,6 +754,9 @@ internal class PhotoExportController(
     val recoveredOwnerId: String? = initial?.let { it.nativeOwnerId ?: it.id }
     private val running = mutableStateOf(false)
     val inProgress: State<Boolean> = running
+    @Volatile
+    var copyingOrdinaryPng: Boolean = false
+        private set
     private var completed by mutableStateOf<CompletedPhotoExport?>(null)
 
     fun completedMessage(nativeOwnerId: String, source: Uri?, document: EditDocument): String? =
@@ -1420,7 +1465,7 @@ internal class PhotoExportController(
             sized = photo
             withContext(Dispatchers.IO) {
                 val openDestination = {
-                    if (protectedSource != null) {
+                    val destination = if (protectedSource != null) {
                         openProtectedPhotoDestination(
                             output, protectedSource, "Export destination cannot overwrite the original.", record,
                             sourceToRecheck = request.source,
@@ -1432,21 +1477,40 @@ internal class PhotoExportController(
                     } else {
                         openOrdinaryPhotoDestination(output, requireNotNull(ordinaryOriginal), record)
                     }
+                    if (destination != null && metadata == null && request.settings.format == ImageExportFormat.PNG) {
+                        val observe = onRegularPngFirstWrite
+                        val stream = if (observe == null) destination else try {
+                            RegularPngFirstWriteStream(destination) { length -> observe(record, output, length) }
+                        } catch (failure: Throwable) {
+                            try {
+                                destination.close()
+                            } catch (closeFailure: Throwable) {
+                                if (closeFailure !== failure) failure.addSuppressed(closeFailure)
+                            }
+                            throw failure
+                        }
+                        copyingOrdinaryPng = true
+                        stream
+                    } else destination
                 }
                 if (metadata == null) {
-                    writeStagedImage(context.cacheDir, openDestination = openDestination,
-                        checkActive = { ensureActive() }) { stream ->
-                        if (request.sharpenSdrPng) {
-                            PrecisionPng16.writeSharpenedSdr8(
-                                photo.width, photo.height, stream, photo.hasAlpha(), { ensureActive() }
-                            ) { y, row ->
-                                photo.getPixels(row, 0, photo.width, 0, y, photo.width, 1)
-                            }
-                            true
-                        } else if (request.sharpenSdrTiff != null) {
-                            ImageExportWriter.writeSharpenedSdrTiff(photo, stream) { ensureActive() }
-                            true
-                        } else ImageExportWriter.write(photo, request.settings, stream)
+                    try {
+                        writeStagedImage(context.cacheDir, openDestination = openDestination,
+                            checkActive = { ensureActive() }) { stream ->
+                            if (request.sharpenSdrPng) {
+                                PrecisionPng16.writeSharpenedSdr8(
+                                    photo.width, photo.height, stream, photo.hasAlpha(), { ensureActive() }
+                                ) { y, row ->
+                                    photo.getPixels(row, 0, photo.width, 0, y, photo.width, 1)
+                                }
+                                true
+                            } else if (request.sharpenSdrTiff != null) {
+                                ImageExportWriter.writeSharpenedSdrTiff(photo, stream) { ensureActive() }
+                                true
+                            } else ImageExportWriter.write(photo, request.settings, stream)
+                        }
+                    } finally {
+                        copyingOrdinaryPng = false
                     }
                 } else {
                     RegularJpegMetadata.writeStaged(context.cacheDir, photo, request.settings, metadata,
@@ -1482,8 +1546,11 @@ internal fun rememberPhotoExportController(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val latestReport by rememberUpdatedState(report)
+    val onRegularPngFirstWrite = LocalRegularPngFirstWrite.current
     val owner = remember(context, journal, restorePending) {
-        PhotoExportController(context, scope, journal, restorePending, onExportStage) { latestReport(it) }
+        PhotoExportController(context, scope, journal, restorePending, onExportStage, onRegularPngFirstWrite) {
+            latestReport(it)
+        }
     }
     RecoverableExportPicker(
         pending = owner.pending,

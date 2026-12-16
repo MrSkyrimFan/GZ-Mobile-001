@@ -2,13 +2,19 @@ package com.greenezone.gzphotoeditor
 
 import android.app.Activity
 import android.content.ContentValues
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
+import android.view.KeyEvent
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -20,6 +26,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -30,6 +47,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performScrollToNode
 import androidx.core.app.ActivityOptionsCompat
@@ -38,9 +56,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.inspectExportDocument
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.ui.LocalRegularPngFirstWrite
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import org.junit.Assert.assertArrayEquals
@@ -68,6 +88,18 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -121,16 +153,104 @@ class AndroidExportRecoveryTest {
     }
 
     @Test fun delayedDestinationWritesTheMirroredPhotoAfterActivityRecreationOnlyOnce() {
-        val taskId = rule.activity.taskId
-        withDelayedExport { registry, _, destination, duplicateDestination ->
-            assertEquals(taskId, rule.activity.taskId)
-            rule.runOnIdle {
-                registry.deliver(Activity.RESULT_OK, destination)
-                registry.deliver(Activity.RESULT_OK, duplicateDestination)
+        val originalActivity = rule.activity
+        val taskId = originalActivity.taskId
+        val write = HeldRegularPngWrite()
+        val owned = RegularBackFixture { registry ->
+            CompositionLocalProvider(LocalRegularPngFirstWrite provides write::observe) { Workspace(registry) }
+        }
+        withDelayedExport(owned) { registry, source, destination, duplicateDestination ->
+            val recreated = rule.activity
+            assertNotSame(originalActivity, recreated)
+            assertEquals(taskId, recreated.taskId)
+            val original = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
+            val canvasDescription = "Photo editing canvas. Tap to hide or show tools."
+            val canvas = rule.onNodeWithContentDescription(canvasDescription, substring = false)
+            val busy = "Exporting locally…"
+            val backNotice = "Finish the export before leaving this photo."
+            val success = "Saved 256 × 128 • Original unchanged"
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            rule.onNodeWithText(success, substring = false).assertDoesNotExist()
+
+            try {
+                rule.runOnIdle {
+                    registry.deliver(Activity.RESULT_OK, destination)
+                    registry.deliver(Activity.RESULT_OK, duplicateDestination)
+                }
+                val firstWrite = write.awaitFirst()
+                assertTrue("The first observer event must be a positive provider write on IO",
+                    firstWrite.bytes > 0 && !firstWrite.onMain)
+                assertEquals(destination, firstWrite.destination)
+                val copying = owned.assertCopying(firstWrite.record, source, destination)
+                val deadline = SystemClock.elapsedRealtime() + 30_000L
+
+                fun whileCopyIsHeld(label: String, condition: () -> Boolean) {
+                    val remaining = deadline - SystemClock.elapsedRealtime()
+                    check(remaining > 0L) { "Timed out observing the held Regular copy: $label" }
+                    owned.awaitMounted(label, remaining) {
+                        assertTrue("The same provider writer must still be held", write.isHeld.get())
+                        condition()
+                    }
+                }
+
+                fun visibleCanvasState(state: String): Boolean =
+                    rule.onAllNodesWithContentDescription(canvasDescription, substring = false)
+                        .fetchSemanticsNodes().singleOrNull()
+                        ?.config?.getOrNull(SemanticsProperties.StateDescription) == state
+
+                whileCopyIsHeld("The recreated editing canvas is ready during the copy") {
+                    rule.activity === recreated &&
+                        rule.runOnUiThread { recreated.window.decorView.hasWindowFocus() } &&
+                        rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() &&
+                        rule.onAllNodesWithText(busy, substring = false).fetchSemanticsNodes().size == 1 &&
+                        visibleCanvasState("Editing controls shown")
+                }
+                val windowToken = rule.runOnUiThread { requireNotNull(recreated.window.decorView.windowToken) }
+                canvas.assertIsDisplayed().performTouchInput {
+                    click(Offset(center.x * .46f, center.y * .60f))
+                }
+                whileCopyIsHeld("The actual tap hides Regular controls during the same provider copy") {
+                    visibleCanvasState("Editing controls hidden") &&
+                        rule.onAllNodesWithTag("workspace-options").fetchSemanticsNodes().isEmpty() &&
+                        rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isEmpty()
+                }
+                rule.onNodeWithText(backNotice, substring = false).assertDoesNotExist()
+                rule.onNodeWithText(success, substring = false).assertDoesNotExist()
+                assertArrayEquals(copying, owned.assertCopying(firstWrite.record, source, destination))
+
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                whileCopyIsHeld("Native Back reveals the exact wait explanation on the held copy") {
+                    visibleCanvasState("Editing controls shown") &&
+                        rule.onAllNodesWithText(backNotice, substring = false).fetchSemanticsNodes().size == 1 &&
+                        rule.onAllNodesWithText(busy, substring = false).fetchSemanticsNodes().size == 1
+                }
+                rule.onNodeWithText(backNotice, substring = false).assertIsDisplayed()
+                rule.onNodeWithTag("workspace-options").assertIsDisplayed()
+                rule.onNodeWithText("Unsaved changes", substring = false).assertDoesNotExist()
+                rule.onNodeWithText("Choose Options → New Photo to begin.", substring = false).assertDoesNotExist()
+                canvas.assertIsDisplayed()
+                assertEquals(taskId, rule.activity.taskId)
+                assertTrue(rule.activity === recreated)
+                assertEquals(windowToken, rule.runOnUiThread { recreated.window.decorView.windowToken })
+                assertEquals(0, registry.launches)
+                assertEquals(1, write.count.get())
+                assertArrayEquals(copying, owned.assertCopying(firstWrite.record, source, destination))
+                assertArrayEquals(original, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+                assertArrayEquals(SENTINEL, requireNotNull(resolver.openInputStream(duplicateDestination)).use {
+                    it.readBytes()
+                })
+            } finally {
+                write.release()
             }
-            rule.waitUntil(15_000) {
-                rule.onAllNodesWithText("Saved 256 × 128", substring = true).fetchSemanticsNodes().isNotEmpty()
+
+            owned.awaitMounted("The held Regular copy completes on the recreated Activity") {
+                rule.activity === recreated &&
+                    rule.onAllNodesWithText(success, substring = false).fetchSemanticsNodes().size == 1 &&
+                    rule.onAllNodesWithText(busy, substring = false).fetchSemanticsNodes().isEmpty()
             }
+            assertEquals(1, write.count.get())
+            assertEquals(0, registry.launches)
+            assertArrayEquals(original, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
             val actual = resolver.openInputStream(destination)!!.use {
                 requireNotNull(BitmapFactory.decodeStream(it))
             }
@@ -141,7 +261,7 @@ class AndroidExportRecoveryTest {
                 assertEquals(Color.RED, actual.getPixel(226, 62))
             } finally { actual.recycle() }
             assertArrayEquals(SENTINEL, resolver.openInputStream(duplicateDestination)!!.use { it.readBytes() })
-            assertNull(journal.read(ExportWorkspace.PHOTO))
+            owned.assertJournalRetired()
 
             rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
             rule.onNodeWithText("Unsaved changes").assertIsDisplayed()
@@ -471,8 +591,11 @@ class AndroidExportRecoveryTest {
         }
     }
 
-    private fun withDelayedExport(test: (DelayedPicker, Uri, Uri, Uri) -> Unit) {
-        journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
+    private fun withDelayedExport(
+        owned: RegularBackFixture? = null,
+        test: (DelayedPicker, Uri, Uri, Uri) -> Unit
+    ) {
+        if (owned == null) journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
         // These Regular PNG documents need stable resolver reads after Activity recreation.
         val providerRoot = File(context.filesDir, "regular-hdr-v1")
         check(providerRoot.mkdirs() || providerRoot.isDirectory)
@@ -481,7 +604,10 @@ class AndroidExportRecoveryTest {
             val file = File(directory, name).apply { check(createNewFile()) }
             return FileProvider.getUriForFile(context, "${context.packageName}.hdrmerge", file)
         }
+        var failure: Throwable? = null
+        var completed = false
         try {
+            owned?.prepare(directory)
             val source = document("recovery-source.png")
             fun readSource(): ByteArray = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
             val destination = document("recovery-export.png")
@@ -495,7 +621,12 @@ class AndroidExportRecoveryTest {
                 resolver.openOutputStream(uri)!!.use { it.write(SENTINEL) }
             }
             val registry = DelayedPicker(source)
-            rule.setContent { Workspace(registry) }
+            if (owned == null) rule.setContent { Workspace(registry) }
+            else {
+                val activity = rule.activity
+                rule.runOnUiThread { owned.mountOnMain(activity, registry) }
+                owned.awaitFrame()
+            }
             rule.onNodeWithText("Options").performClick()
             rule.onNodeWithText("New Photo").performClick()
             rule.waitUntil(15_000) {
@@ -511,38 +642,265 @@ class AndroidExportRecoveryTest {
             rule.onNodeWithText("PNG · Lossless").performClick()
             rule.onNodeWithText("Save PNG").performClick()
             rule.runOnIdle { assertEquals(1, registry.launches) }
-            val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
-            assertEquals(PendingExportPhase.PICKING, pending.phase)
-
+            val pending = if (owned == null) requireNotNull(journal.read(ExportWorkspace.PHOTO)) else null
+            if (pending != null) assertEquals(PendingExportPhase.PICKING, pending.phase)
+            owned?.pinPickingRequest()
             assertArrayEquals(originalBytes, readSource())
-            val restoredPicker = recreateWithPendingPicker(registry, source)
+            val restoredPicker = recreateWithPendingPicker(registry, source, owned)
             assertArrayEquals(originalBytes, readSource())
-            assertEquals(pending.id, journal.read(ExportWorkspace.PHOTO)?.id)
+            if (pending != null) assertEquals(pending.id, journal.read(ExportWorkspace.PHOTO)?.id)
+            owned?.assertPickingUnchanged()
             test(restoredPicker, source, destination, duplicate)
             assertArrayEquals(originalBytes, readSource())
+            owned?.assertJournalRetired()
+            completed = true
+        } catch (problem: Throwable) {
+            failure = problem
+            throw problem
         } finally {
-            journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
-            check(directory.deleteRecursively())
+            if (owned == null) {
+                journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
+                check(directory.deleteRecursively())
+            } else {
+                try {
+                    owned.drain()
+                    if (completed) check(directory.deleteRecursively())
+                    else Log.w("GzRegularExportBack", "Retaining unsettled test custody at $directory")
+                } catch (cleanup: Throwable) {
+                    Log.w("GzRegularExportBack", "Fixture cleanup did not finish at $directory")
+                    val first = failure
+                    if (first == null) throw cleanup
+                    if (first !== cleanup) first.addSuppressed(cleanup)
+                }
+            }
         }
     }
 
-    private fun recreateWithPendingPicker(registry: DelayedPicker, source: Uri): DelayedPicker {
+    private fun recreateWithPendingPicker(
+        registry: DelayedPicker, source: Uri, owned: RegularBackFixture? = null
+    ): DelayedPicker {
         val oldActivity = rule.activity
         val registryState = Bundle()
         val externalRequestCode = rule.runOnIdle {
             registry.activityResultRegistry.onSaveInstanceState(registryState)
             requireNotNull(registry.exportRequestCode)
         }
+        owned?.drain()
         rule.activityRule.scenario.recreate()
         val restoredPicker = DelayedPicker(source, externalRequestCode)
         rule.activityRule.scenario.onActivity { activity ->
             assertNotSame(oldActivity, activity)
             restoredPicker.activityResultRegistry.onRestoreInstanceState(registryState)
-            activity.setContent { Workspace(restoredPicker) }
+            if (owned == null) activity.setContent { Workspace(restoredPicker) }
+            else owned.mountOnMain(activity, restoredPicker)
         }
-        rule.waitForIdle()
+        if (owned == null) rule.waitForIdle() else owned.awaitFrame()
         rule.runOnIdle { assertEquals(0, restoredPicker.launches) }
         return restoredPicker
+    }
+
+    private class HeldRegularPngWrite {
+        data class Observation(val record: PendingExport, val destination: Uri, val bytes: Int, val onMain: Boolean)
+
+        val count = AtomicInteger()
+        val isHeld = AtomicBoolean()
+        private val first = AtomicReference<Observation?>()
+        private val entered = CountDownLatch(1)
+        private val released = CountDownLatch(1)
+
+        fun observe(record: PendingExport, destination: Uri, bytes: Int) {
+            count.incrementAndGet()
+            val observation = Observation(record, destination, bytes, Looper.myLooper() == Looper.getMainLooper())
+            if (!first.compareAndSet(null, observation)) return
+            if (observation.onMain) {
+                entered.countDown()
+                return
+            }
+            isHeld.set(true)
+            try {
+                entered.countDown()
+                check(released.await(50, TimeUnit.SECONDS)) { "The test did not release the observed PNG write" }
+            } finally {
+                isHeld.set(false)
+            }
+        }
+
+        fun awaitFirst(): Observation {
+            assertTrue("The real provider never reported its first positive PNG write",
+                entered.await(20, TimeUnit.SECONDS))
+            return requireNotNull(first.get())
+        }
+
+        fun release() = released.countDown()
+    }
+
+    private inner class RegularBackFixture(
+        private val content: @Composable (DelayedPicker) -> Unit
+    ) {
+        private lateinit var files: File
+        private lateinit var cache: File
+        private lateinit var picking: ByteArray
+        private var owner: Job? = null
+        private var view: ComposeView? = null
+        private var recomposer: Recomposer? = null
+        private var frame: CountDownLatch? = null
+        private var ownedFrame: AtomicBoolean? = null
+
+        fun prepare(directory: File) {
+            files = File(directory, "test-files").apply { check(mkdir()) }
+            cache = File(directory, "test-cache").apply { check(mkdir()) }
+            assertJournalRetired()
+        }
+
+        fun mountOnMain(activity: ComponentActivity, picker: DelayedPicker) {
+            check(Looper.myLooper() == Looper.getMainLooper() && owner == null)
+            val job = Job()
+            val ready = CountDownLatch(1)
+            val attachedFrame = AtomicBoolean(false)
+            owner = job
+            frame = ready
+            ownedFrame = attachedFrame
+            val ownedView = ComposeView(activity)
+            view = ownedView
+            val ownedRecomposer = ownedView.createLifecycleAwareWindowRecomposer(
+                coroutineContext = job, lifecycle = activity.lifecycle
+            )
+            recomposer = ownedRecomposer
+            ownedView.setParentCompositionContext(ownedRecomposer)
+            val storage = object : ContextWrapper(activity) {
+                override fun getFilesDir(): File = files
+                override fun getCacheDir(): File = cache
+            }
+            ownedView.setContent {
+                LaunchedEffect(ownedView) {
+                    val effect = currentCoroutineContext()[Job]
+                    val ownsEffect = job.children.any { parent -> parent.children.any { it === effect } }
+                    withFrameNanos {
+                        attachedFrame.set(ownsEffect && ownedView.isAttachedToWindow &&
+                            Looper.myLooper() == Looper.getMainLooper())
+                        ready.countDown()
+                    }
+                }
+                CompositionLocalProvider(LocalContext provides storage) { content(picker) }
+            }
+            activity.setContentView(ownedView)
+        }
+
+        fun awaitFrame() {
+            check(Looper.myLooper() != Looper.getMainLooper())
+            assertTrue("The private Regular mount must deliver a frame",
+                requireNotNull(frame).await(15, TimeUnit.SECONDS))
+            assertTrue("The frame must belong to the attached Regular composition on main",
+                requireNotNull(ownedFrame).get())
+        }
+
+        fun awaitMounted(label: String, timeout: Long = 15_000L, condition: () -> Boolean) {
+            val deadline = SystemClock.elapsedRealtime() + timeout
+            rule.waitUntil(label, timeout) {
+                check(Looper.myLooper() != Looper.getMainLooper())
+                rule.runOnUiThread {
+                    check(requireNotNull(view).isAttachedToWindow)
+                    Snapshot.sendApplyNotifications()
+                }
+                val remaining = deadline - SystemClock.elapsedRealtime()
+                check(remaining > 0) { "The Regular mount did not settle: $label" }
+                runBlocking { withTimeout(remaining) { requireNotNull(recomposer).awaitIdle() } }
+                condition()
+            }
+        }
+
+        fun drain() {
+            val job = owner ?: return
+            check(Looper.myLooper() != Looper.getMainLooper())
+            rule.runOnUiThread {
+                try {
+                    view?.let { ownedView ->
+                        (ownedView.parent as? ViewGroup)?.removeView(ownedView)
+                        ownedView.disposeComposition()
+                        check(!ownedView.isAttachedToWindow)
+                    }
+                } finally {
+                    try { recomposer?.cancel() } finally { job.cancel() }
+                }
+            }
+            runBlocking {
+                withTimeout(15_000L) {
+                    val ownedRecomposer = recomposer
+                    if (ownedRecomposer != null) {
+                        ownedRecomposer.currentState.first { it == Recomposer.State.ShutDown }
+                    }
+                    job.join()
+                }
+            }
+            view = null
+            recomposer = null
+            owner = null
+        }
+
+        private fun journalFile() = File(files, "pending-exports/PHOTO.json")
+
+        private fun assertNoJournalSidecars(file: File) {
+            val transactions = listOf("", ".save-pending", ".save-previous")
+            for (transaction in transactions) {
+                for (suffix in listOf("", ".bak", ".new")) {
+                    if (transaction.isEmpty() && suffix.isEmpty()) continue
+                    val sidecar = File(file.path + transaction + suffix).toPath()
+                    assertTrue("Unexpected Regular journal transaction path $sidecar",
+                        Files.notExists(sidecar, LinkOption.NOFOLLOW_LINKS))
+                }
+            }
+        }
+
+        private fun rawJournal(): ByteArray {
+            val file = journalFile()
+            assertNoJournalSidecars(file)
+            assertTrue(Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS))
+            return file.readBytes().also { assertNoJournalSidecars(file) }
+        }
+
+        fun pinPickingRequest() {
+            picking = rawJournal()
+            val request = JSONObject(picking.toString(Charsets.UTF_8))
+            assertEquals(ExportWorkspace.PHOTO.name, request.getString("workspace"))
+            assertEquals(PendingExportPhase.PICKING.name, request.getString("phase"))
+            assertEquals("image/png", request.getString("mime"))
+            assertTrue(request.getString("id").isNotEmpty())
+            assertTrue(request.getString("nativeOwnerId").isNotEmpty())
+        }
+
+        fun assertPickingUnchanged() {
+            assertArrayEquals("Activity recreation must keep the exact pending export", picking, rawJournal())
+        }
+
+
+        fun assertCopying(record: PendingExport, source: Uri, destination: Uri): ByteArray {
+            val initial = JSONObject(picking.toString(Charsets.UTF_8))
+            assertEquals(initial.getString("id"), record.id)
+            assertEquals(initial.getString("nativeOwnerId"), record.nativeOwnerId)
+            assertEquals(initial.getString("recipe"), record.recipe)
+            assertEquals(PendingExportPhase.PREPARING, record.phase)
+            assertEquals(destination.toString(), record.destination)
+            val recipe = requireNotNull(PhotoExportRequest.decode(record))
+            assertEquals(source, recipe.source)
+            assertEquals(ImageExportFormat.PNG, recipe.settings.format)
+            assertTrue("The frozen request must still mirror the source", recipe.edits.mirrored)
+
+            val currentBytes = rawJournal()
+            val current = JSONObject(currentBytes.toString(Charsets.UTF_8))
+            for (key in listOf("id", "nativeOwnerId", "recipe", "mime", "workspace", "filename")) {
+                assertEquals("The COPYING request must retain $key", initial.get(key), current.get(key))
+            }
+            assertEquals(PendingExportPhase.COPYING.name, current.getString("phase"))
+            assertEquals(destination.toString(), current.getString("destination"))
+            return currentBytes
+        }
+
+        fun assertJournalRetired() {
+            val file = journalFile()
+            assertNoJournalSidecars(file)
+            assertTrue("The Regular export journal must be clear after terminal success",
+                Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS))
+        }
     }
 
     private fun writeSource(uri: Uri, bitmap: Bitmap, publishMedia: Boolean = true) {
