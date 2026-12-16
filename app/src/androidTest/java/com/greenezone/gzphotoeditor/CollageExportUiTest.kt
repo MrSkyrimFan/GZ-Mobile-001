@@ -23,12 +23,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ComposeView
@@ -46,6 +48,8 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
@@ -508,6 +512,7 @@ class CollageExportUiTest {
             }
             val initial = CollageDocument(photos, CollageLayout(quality = CollageQuality.STANDARD))
             var observed = initial
+            var applied: CollageDocument? = null
             val frameReady = CountDownLatch(1)
             val ownedMainFrame = AtomicBoolean(false)
             rule.runOnUiThread {
@@ -536,11 +541,13 @@ class CollageExportUiTest {
                             }
                         }
                         var doc by remember { mutableStateOf(initial) }
+                        val renderedDocument = doc
                         CompositionLocalProvider(
                             LocalContext provides storage,
                             LocalActivityResultRegistryOwner provides picker
                         ) {
-                            CollageWorkspaceScreen(doc, { doc = it; observed = it }, {})
+                            CollageWorkspaceScreen(renderedDocument, { doc = it; observed = it }, {})
+                            SideEffect { applied = renderedDocument }
                         }
                     }
                 }
@@ -549,42 +556,128 @@ class CollageExportUiTest {
             assertTrue("The Collage fixture did not deliver an Android frame.",
                 frameReady.await(15, TimeUnit.SECONDS))
             assertTrue("Collage did not compose under the owned main-thread lifetime.", ownedMainFrame.get())
-            fun chip(tag: String, label: String): androidx.compose.ui.test.SemanticsNodeInteraction {
-                val match = hasText(label, substring = false)
-                rule.onNodeWithTag(tag).performScrollToNode(match)
-                return rule.onNode(match and hasAnyAncestor(hasTestTag(tag)))
+            val mountView = checkNotNull(ownedView)
+            val mountRecomposer = checkNotNull(ownedRecomposer)
+            val mountWindow = rule.runOnUiThread { checkNotNull(mountView.windowToken) }
+
+            fun assertSameMount() {
+                check(mounted.value && lifetime.isActive && ownedView === mountView &&
+                    ownedRecomposer === mountRecomposer && mountView.isAttachedToWindow &&
+                    mountView.windowToken == mountWindow && mountView.rootView === activity.window.decorView) {
+                    "The original Collage fixture mount is unavailable."
+                }
             }
-            fun choose(tag: String, label: String) { chip(tag, label).performClick() }
+
+            fun remaining(deadline: Long): Long = (deadline - SystemClock.elapsedRealtime()).also {
+                check(it > 0) { "The Collage fixture deadline expired." }
+            }
+
+            fun awaitOwnedComposition(deadline: Long) {
+                check(Looper.myLooper() != Looper.getMainLooper())
+                rule.runOnUiThread {
+                    assertSameMount()
+                    Snapshot.sendApplyNotifications()
+                }
+                runBlocking { withTimeout(remaining(deadline)) { mountRecomposer.awaitIdle() } }
+                rule.runOnUiThread { assertSameMount() }
+                remaining(deadline)
+            }
+
+            fun waitMounted(label: String, condition: () -> Boolean) {
+                val deadline = SystemClock.elapsedRealtime() + 15_000L
+                rule.waitUntil(label, remaining(deadline)) {
+                    if (condition()) true
+                    else {
+                        awaitOwnedComposition(deadline)
+                        condition()
+                    }
+                }
+            }
+
+            fun matchesApplied(matches: (CollageDocument) -> Boolean): Boolean =
+                rule.runOnUiThread { applied?.let(matches) == true }
+
+            fun hasOne(matcher: androidx.compose.ui.test.SemanticsMatcher): Boolean =
+                rule.onAllNodes(matcher).fetchSemanticsNodes().size == 1
+
+            fun chipMatcher(tag: String, label: String) =
+                hasText(label, substring = false) and hasAnyAncestor(hasTestTag(tag))
+
+            fun selectedChip(tag: String, label: String) =
+                hasOne(chipMatcher(tag, label) and isSelected() and isEnabled())
+
+            fun chip(tag: String, label: String): androidx.compose.ui.test.SemanticsNodeInteraction {
+                waitMounted("$tag is mounted") { hasOne(hasTestTag(tag)) }
+                rule.onNodeWithTag(tag).performScrollToNode(hasText(label, substring = false))
+                val match = chipMatcher(tag, label) and isEnabled()
+                waitMounted("$label is enabled in $tag") { hasOne(match) }
+                return rule.onNode(match).assertIsDisplayed().assertIsEnabled()
+            }
+
+            fun choose(tag: String, label: String, matches: (CollageDocument) -> Boolean = { true }) {
+                chip(tag, label).performClick()
+                val sectionRow = if (tag == "collage-sections") when (label) {
+                    "Aspect" -> "collage-aspects"
+                    "Spacing" -> "collage-frame-controls"
+                    "Style" -> "collage-backgrounds"
+                    "Photos" -> "collage-photos"
+                    else -> error("Unexpected Collage fixture section $label")
+                } else null
+                waitMounted("$label is selected and applied") {
+                    selectedChip(tag, label) && (sectionRow == null || hasOne(hasTestTag(sectionRow))) &&
+                        matchesApplied(matches)
+                }
+            }
+
+            fun button(label: String): androidx.compose.ui.test.SemanticsNodeInteraction {
+                val match = hasText(label, substring = false) and isEnabled()
+                waitMounted("$label is enabled") { hasOne(match) }
+                return rule.onNode(match)
+            }
 
             fun exportPng(name: String, sentinel: ByteArray, chooseFormat: Boolean = false): Bitmap {
                 val destination = allocatePng(name)
                 val attempt = ExportAttempt(destination, sentinel)
                 requireNotNull(resolver.openOutputStream(destination, "wt")).use { it.write(attempt.sentinel) }
                 assertArrayEquals(attempt.sentinel, mediaBytes(destination))
-                rule.onNodeWithText("Options").performClick()
-                rule.onNodeWithText("Export image…").performClick()
+                button("Options").performClick()
+                button("Export image…").performClick()
                 if (chooseFormat) {
-                    rule.onNodeWithText("JPEG · JPG  ▾").performClick()
-                    rule.onNodeWithText("PNG · Lossless").performClick()
+                    button("JPEG · JPG  ▾").performClick()
+                    button("PNG · Lossless").performClick()
                 }
-                rule.runOnIdle {
+                val save = button("Save PNG").assertIsDisplayed()
+                rule.runOnUiThread {
+                    assertSameMount()
                     check(activeAttempt == null)
                     activeAttempt = attempt
                 }
-                rule.onNodeWithText("Save PNG", substring = false).assertIsDisplayed().assertIsEnabled().performClick()
-                rule.waitUntil(30_000) {
-                    rule.runOnIdle { attempt.launches == 1 } &&
-                        requireNotNull(resolver.openFileDescriptor(destination, "r")).use { it.statSize } >
-                        attempt.sentinel.size &&
-                        rule.onAllNodesWithText("Collage saved • 900 × 1600 • No watermark", substring = false)
-                            .fetchSemanticsNodes().size == 1
+                val deadline = SystemClock.elapsedRealtime() + 30_000L
+                save.performClick()
+                val success = hasText("Collage saved • 900 × 1600 • No watermark", substring = false)
+                val enabledUndo = androidx.compose.ui.test.hasContentDescription("Undo", substring = false) and isEnabled()
+                rule.waitUntil("This PNG export completes within its dispatch deadline", remaining(deadline)) {
+                    val launched = rule.runOnUiThread {
+                        assertSameMount()
+                        assertSame(attempt, activeAttempt)
+                        attempt.launches == 1
+                    }
+                    if (!launched || requireNotNull(resolver.openFileDescriptor(destination, "r"))
+                            .use { it.statSize } <= attempt.sentinel.size) {
+                        false
+                    } else {
+                        // The writer updates the current busy notice before this destination can grow.
+                        awaitOwnedComposition(deadline)
+                        hasOne(success) && hasOne(enabledUndo)
+                    }
                 }
-                rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
-                rule.runOnIdle {
+                rule.runOnUiThread {
+                    assertSameMount()
                     assertSame(attempt, activeAttempt)
                     assertEquals(1, attempt.launches)
                     activeAttempt = null
                 }
+                remaining(deadline)
 
                 val journalFile = File(storage.filesDir, "pending-exports/COLLAGE.json")
                 for (publication in listOf("", ".save-pending", ".save-previous")) {
@@ -614,45 +707,72 @@ class CollageExportUiTest {
                 }
             }
 
+            fun waitTemplate(template: CollageTemplate) {
+                chip("collage-layouts", template.label)
+                waitMounted("${template.label} is selected and applied") {
+                    selectedChip("collage-layouts", template.label) && matchesApplied {
+                        it.layout.template == template && it.photos == photos
+                    }
+                }
+            }
             CollageTemplate.entries.forEach { layout ->
-                choose("collage-layouts", layout.label)
+                choose("collage-layouts", layout.label) { it.layout.template == layout && it.photos == photos }
                 val chosen = rule.runOnIdle { observed }
                 assertEquals(layout, chosen.layout.template)
                 assertEquals(photos, chosen.photos)
             }
             rule.onNodeWithContentDescription("Undo").performClick()
+            waitTemplate(CollageTemplate.MAGAZINE)
             assertEquals(CollageTemplate.MAGAZINE, rule.runOnIdle { observed.layout.template })
             rule.onNodeWithContentDescription("Redo").performClick()
+            waitTemplate(CollageTemplate.MOSAIC)
             assertEquals(CollageTemplate.MOSAIC, rule.runOnIdle { observed.layout.template })
-            choose("collage-layouts", CollageTemplate.STACKED.label)
+            choose("collage-layouts", CollageTemplate.STACKED.label) {
+                it.layout.template == CollageTemplate.STACKED && it.photos == photos
+            }
             choose("collage-sections", "Aspect")
-            choose("collage-aspects", CollageAspect.STORY.label)
+            choose("collage-aspects", CollageAspect.STORY.label) { it.layout.aspect == CollageAspect.STORY }
             choose("collage-sections", "Spacing")
-            fun adjust(label: String) {
+            fun progress(label: String): Float? {
+                val match = androidx.compose.ui.test.hasContentDescription("Adjust $label", substring = false) and
+                    hasAnyAncestor(hasTestTag("collage-controls-dock")) and isEnabled()
+                return rule.onAllNodes(match).fetchSemanticsNodes().singleOrNull()
+                    ?.config?.get(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)?.current
+            }
+            fun adjust(label: String, range: ClosedFloatingPointRange<Float>, value: (CollageLayout) -> Float) {
                 choose("collage-frame-controls", label)
+                waitMounted("The $label slider is enabled") { progress(label) != null }
                 rule.onNodeWithContentDescription("Adjust " + label).performTouchInput {
                     swipe(Offset(width * .3f, height * .5f), Offset(width * .75f, height * .5f))
                 }
+                waitMounted("The $label adjustment is rendered and applied") {
+                    val displayed = progress(label)
+                    displayed != null && displayed in range && matchesApplied { value(it.layout) == displayed }
+                }
             }
-            adjust("Spacing")
-            adjust("Outside margin")
-            adjust("Corner roundness")
-            adjust("Border width")
+            adjust("Spacing", 0.045f..0.08f) { it.gap }
+            adjust("Outside margin", 0.055f..0.10f) { it.margin }
+            adjust("Corner roundness", 0.055f..0.10f) { it.cornerRadius }
+            adjust("Border width", 0.014f..0.025f) { it.border }
             val geometry = rule.runOnIdle { observed.layout }
             assertTrue(geometry.gap in 0.045f..0.08f)
             assertTrue(geometry.margin in 0.055f..0.10f)
             assertTrue(geometry.cornerRadius in 0.055f..0.10f)
             assertTrue(geometry.border in 0.014f..0.025f)
             choose("collage-sections", "Style")
-            choose("collage-backgrounds", CollageBackground.TRANSPARENT.label)
-            rule.onNodeWithText(CollageCellMode.FIT.label, substring = false).performClick()
+            choose("collage-backgrounds", CollageBackground.TRANSPARENT.label) {
+                it.layout.background == CollageBackground.TRANSPARENT
+            }
+            val dockTag = "collage-controls-dock"
+            choose(dockTag, CollageCellMode.FIT.label) { it.layout.cellMode == CollageCellMode.FIT }
             assertEquals(CollageCellMode.FIT, rule.runOnIdle { observed.layout.cellMode })
-            rule.onNodeWithText(CollageCellMode.FILL.label, substring = false).performClick()
+            choose(dockTag, CollageCellMode.FILL.label) { it.layout.cellMode == CollageCellMode.FILL }
             assertEquals(CollageCellMode.FILL, rule.runOnIdle { observed.layout.cellMode })
-            rule.onNodeWithText(CollageCellMode.FIT.label, substring = false).performClick()
+            choose(dockTag, CollageCellMode.FIT.label) { it.layout.cellMode == CollageCellMode.FIT }
             val final = rule.runOnIdle { observed }
             assertEquals(geometry.copy(background = CollageBackground.TRANSPARENT, cellMode = CollageCellMode.FIT), final.layout)
             assertEquals(photos, final.photos)
+            waitMounted("The complete baseline is applied") { matchesApplied { it == final } }
             val png = exportPng("gz-collage-layout-proof.png", byteArrayOf(11, 21, 31), chooseFormat = true)
             try {
                 assertEquals(900, png.width)
@@ -684,14 +804,28 @@ class CollageExportUiTest {
 
                 choose("collage-sections", "Photos")
                 val photoTwo = chip("collage-photos", "Photo 2").assertIsDisplayed().assertIsEnabled()
-                photoTwo.performTouchInput { click(center) }.assertIsSelected()
+                photoTwo.performTouchInput { click(center) }
+                val selectedId = final.photos[1].id
+                waitMounted("The baseline and selected Photo 2 are applied") {
+                    selectedChip("collage-photos", "Photo 2") &&
+                        matchesApplied { it == final && it.photos[1].id == selectedId }
+                }
+                photoTwo.assertIsSelected()
                 val baseline = rule.runOnIdle { observed }
                 assertEquals(final, baseline)
-                val selectedId = baseline.photos[1].id
+                assertEquals(selectedId, baseline.photos[1].id)
 
                 fun assertParentAndSelection(expected: CollageDocument) {
+                    waitMounted("The exact parent document is applied") {
+                        matchesApplied { it == expected && it.photos[1].id == selectedId }
+                    }
                     choose("collage-sections", "Photos")
-                    chip("collage-photos", "Photo 2").assertIsSelected()
+                    val selectedPhoto = chip("collage-photos", "Photo 2")
+                    waitMounted("The same Photo 2 remains selected") {
+                        selectedChip("collage-photos", "Photo 2") &&
+                            matchesApplied { it == expected && it.photos[1].id == selectedId }
+                    }
+                    selectedPhoto.assertIsSelected()
                     rule.runOnIdle {
                         assertEquals(expected, observed)
                         assertEquals(selectedId, observed.photos[1].id)
@@ -699,8 +833,11 @@ class CollageExportUiTest {
                 }
 
                 choose("collage-sections", "Spacing")
-                chip("collage-frame-controls", "Outside margin").performClick().assertIsSelected()
-                val dockTag = "collage-controls-dock"
+                choose("collage-frame-controls", "Outside margin") { it == baseline }
+                waitMounted("The selected Outside margin slider shows the baseline value") {
+                    selectedChip("collage-frame-controls", "Outside margin") &&
+                        progress("Outside margin") == baseline.layout.margin && baseline.layout.margin > 0f
+                }
                 val marginLabel = "Adjust Outside margin"
                 rule.onNodeWithTag(dockTag).performScrollToNode(
                     androidx.compose.ui.test.hasContentDescription(marginLabel, substring = false)
