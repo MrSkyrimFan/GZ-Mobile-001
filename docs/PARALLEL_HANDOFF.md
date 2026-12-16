@@ -8,7 +8,7 @@ At intake, read [Standard staffing](#standard-staffing), [live #463](https://git
 
 | Role | Responsibility |
 | --- | --- |
-| Lance | Sole human owner. Makes final decisions on scope, halt and resume, workspace locks, acceptance and publication. Relays owner directions to the designated Pro browser chat as needed. |
+| Lance | Sole human owner. Makes final decisions on scope, halt and resume, workspace locks, acceptance and publication. |
 | Astra | Owner-facing Codex AI oversight chat. Directs both engineering teams, resolves ownership conflicts, verifies handoffs, applies holds and routes decisions to Lance. Works directly and uses at most one bounded helper. Assigns an independent hourly auditor. Challenges the plan when evidence warrants it and records operational decisions, checks and evidence in #463. [Blueprint authority](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7663148720). |
 | Main Sol Ultra | Owns difficult engineering, Regular, Collage, P11, shared paths, canonical records, Standard CI, PR submission and exact merges. Only Main Sol can release a shared path to a named writer. The sole Standard integration slot stays here. |
 | Sol 2 Ultra | Owns independent implementation, regression checks and source review, including GIF and released Pro editor work. Records reviewed changes, signed evidence and risks in #463 and sends verified READY directly to Main Sol. |

@@ -62,7 +62,7 @@ The [0.12.13 phone report](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md) 
 - [ ] B2 numeric/matched-sample and F03 quantitative phone-workload closure; no new measurements supplied by the latest generic pass.
 - [ ] RV5 stage/retry recovery and the full remaining R1–R11/device/owner/release gates.
 
-[WORKSPACE_UX_BLUEPRINT](WORKSPACE_UX_BLUEPRINT.md#u1-acceptance--finite-observable-and-cumulative) defines U1's complete observable matrix. Its minimum R1.2/S06 prerequisite does not close all durable drafts or full repeated-revision/bundle scope. The owner must be able to edit native Pro layers after switching and saving at the end; an in-memory old stack or flattened-only saved derivative fails.
+The [original U1 matrix](WORKSPACE_UX_BLUEPRINT.md#u1-acceptance--historical-qualification-contract) records the historical qualification contract. Its minimum R1.2/S06 prerequisite does not close all durable drafts or full repeated-revision/bundle scope. The owner must be able to edit native Pro layers after switching and saving at the end; an in-memory old stack or flattened-only saved derivative fails. See the [current engineering qualification](WORK_LEDGER.md#current-engineering-qualification).
 
 ## Retained B1/B2 coverage and remaining evidence
 
