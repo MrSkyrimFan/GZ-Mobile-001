@@ -7,8 +7,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -17,13 +20,23 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.findViewTreeViewModelStoreOwner
+import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
@@ -31,6 +44,11 @@ import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.isCheckpointReadyFor
 import com.greenezone.gzphotoeditor.ui.nativeOwnerKey
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -41,8 +59,14 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
 
 @RunWith(AndroidJUnit4::class)
@@ -75,15 +99,25 @@ class AndroidProEmbeddedProjectTest {
             reopenInNewProcess()
             return
         }
-        var keepForReopen = false
+        if (phase == "seed") {
+            for (file in listOf(processReceipt(), processProof())) {
+                assertNoPublication(file)
+                check(Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS))
+            }
+        }
         val journal = PendingExportJournal(context.filesDir)
+        assertRawExportClear()
         assertNull(journal.read(ExportWorkspace.PRO))
         val transfer = ProOraExportTransfer(context)
         val name = "Portable Pro " + System.nanoTime().toString().takeLast(10).padStart(10, '0')
         val owned = mutableListOf<Uri>()
-        var managedBatch: String? = null
-        var localArtwork: File? = null
-        var mounted: Work? = null
+        var firstBatch: String? = null
+        var finalBatch: String? = null
+        var receiverRef: NamedProjectRef? = null
+        var finalRef: NamedProjectRef? = null
+        var finalCustody: JSONObject? = null
+        var host: PackageMount? = null
+        var failure: Throwable? = null
         try {
             val red = png { _, _ -> Color.RED }
             val blue = png { _, _ -> Color.BLUE }
@@ -97,7 +131,6 @@ class AndroidProEmbeddedProjectTest {
                 val original = File(context.filesDir, "regular-custom-stickers-v1/" + prepared.choice.sha256 + ".art")
                 assertFalse(original.exists())
                 stickers.retain(prepared) {}
-                localArtwork = original
                 prepared.choice
             }
             val sticker = StickerOverlay(UUID.randomUUID(), choice.ref, choice.sha256, x = .125f, y = .125f,
@@ -125,17 +158,19 @@ class AndroidProEmbeddedProjectTest {
             val occupied = media(owned, "occupied.gzpropack", "application/octet-stream", byteArrayOf(3, 4, 5))
             val output = media(owned, "final.png", "image/png", byteArrayOf(7, 8))
             val work = Work(current, reset)
-            mounted = work
             work.destination = source
-            mount(work)
+            var active = PackageMount()
+            host = active
+            mount(work, active)
+            active.awaitCheckpoint(work)
 
-            option("Export Pro package…")
-            waitText("Export Pro project package")
+            active.option("Export Pro package…")
+            active.waitText("Export Pro project package")
             rule.onNodeWithTag("pro-project-package-review").assertIsDisplayed()
             assertEquals(current, rule.runOnIdle { work.document.value })
-            touch("Choose destination…")
-            waitText("Resume export")
-            waitText("Export cannot overwrite an original image.", substring = true)
+            active.touch("Choose destination…")
+            active.waitText("Resume export")
+            active.waitText("Export cannot overwrite an original image.", substring = true)
             val originalRetry = requireNotNull(journal.read(ExportWorkspace.PRO))
             assertEquals(PendingExportPhase.RETRY, originalRetry.phase)
             val prepared = requireNotNull(ProOraPreparedExport.decode(originalRetry))
@@ -146,8 +181,8 @@ class AndroidProEmbeddedProjectTest {
             assertEquals(current, PendingProExportRecipe.recoverProject(originalRetry)?.document)
 
             rule.runOnIdle { work.destination = occupied }
-            touch("Retry export")
-            waitText("Choose a new, empty document", substring = true)
+            active.touch("Retry export")
+            active.waitText("Choose a new, empty document", substring = true)
             assertArrayEquals(byteArrayOf(3, 4, 5), read(occupied))
             val stillPending = requireNotNull(journal.read(ExportWorkspace.PRO))
             val stillPrepared = requireNotNull(ProOraPreparedExport.decode(stillPending))
@@ -155,141 +190,266 @@ class AndroidProEmbeddedProjectTest {
             assertArrayEquals(exactStage, transfer.verify(stillPrepared.stage).readBytes())
 
             rule.runOnIdle { work.destination = destination }
-            touch("Retry export")
-            waitText("Pro project package exported.", substring = true)
+            active.touch("Retry export")
+            active.waitText("Pro project package exported.", substring = true)
             assertArrayEquals(exactStage, read(destination))
             assertNull(journal.read(ExportWorkspace.PRO))
             assertTrue(runCatching { transfer.verify(prepared.stage) }.isFailure)
             assertEquals(3, rule.runOnIdle { work.packages })
             assertEquals(current, rule.runOnIdle { work.document.value })
 
-            val malformed = media(owned, "broken.gzpropack", "application/octet-stream", exactStage.copyOf().apply {
+            val receiverArchiveBytes = ByteArrayOutputStream().also {
+                EmbeddedProProjectFile.write(context, ProStore.SavedProject(current, reset), lowerId, it) {}
+            }.toByteArray()
+            assertFalse(exactStage.contentEquals(receiverArchiveBytes))
+            val receiverArchive = media(owned, "receiver.gzpropack", "application/octet-stream", receiverArchiveBytes)
+            val malformedBytes = exactStage.copyOf().apply {
                 this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte()
-            })
-            val dirty = current.copy(layers = listOf(lower.copy(x = .3f), upper))
-            rule.runOnIdle {
-                work.document.value = dirty
-                work.session.value = ProWorkspaceSession(documentEstablished = true, entryDocument = current,
-                    resetDocument = reset, selectedLayer = 1)
-                work.generation.intValue++
-                work.import = malformed
             }
-            option("Open Pro package…")
-            waitText("Unsaved Pro changes")
-            touch("Cancel")
-            rule.runOnIdle {
-                assertEquals(0, work.opens)
-                assertEquals(dirty, work.document.value)
-                assertTrue(work.session.value.history.undo.isEmpty())
+            val malformed = media(owned, "broken.gzpropack", "application/octet-stream", malformedBytes)
+            rule.runOnUiThread { work.import = receiverArchive }
+            active.option("Open Pro package…")
+            active.waitText("Pro project package opened.")
+            val (receiver, receiverSession) = active.awaitCheckpoint(work) { _, it ->
+                it.selectedLayer == 0 && it.saveTarget.savedRef == null && work.opens == 1
             }
-            option("Open Pro package…")
-            waitText("Unsaved Pro changes")
-            touch("Discard")
-            waitText("Current work kept.", substring = true)
-            rule.runOnIdle {
-                assertEquals(1, work.opens)
-                assertEquals(dirty, work.document.value)
-                assertEquals(reset, work.session.value.resetDocument)
-                assertTrue(work.session.value.history.undo.isEmpty())
-                work.import = destination
+            val receiverReset = requireNotNull(receiverSession.resetDocument)
+            assertEquals(current.copy(layers = current.layers.map {
+                it.copy(uri = receiver.layers.first().uri)
+            }), receiver)
+            assertEquals(reset.copy(layers = reset.layers.map {
+                it.copy(uri = receiverReset.layers.single().uri)
+            }), receiverReset)
+            val earlier = rawPackage(receiver, receiverReset, fingerprint.sha256,
+                NativeWorkFiles.digest(blue), choice.sha256)
+            firstBatch = earlier
+            val receiverName = name.replace("Portable", "Receiver")
+            active.option("Save project")
+            val receiverField = rule.onNode(hasSetTextAction())
+            active.await("receiver project name") { receiverField.isDisplayed() }
+            receiverField.performTextReplacement(receiverName)
+            receiverField.assertTextContains(receiverName, substring = false)
+            active.touch("Save")
+            val (savedReceiver, acknowledged) = active.awaitCheckpoint(work) { _, it ->
+                it.saveTarget.savedRef?.name == receiverName
             }
-            option("Open Pro package…")
-            waitText("Unsaved Pro changes")
-            touch("Discard")
-            waitText("Pro project package opened.")
-            val opened = rule.runOnIdle {
-                assertEquals(2, work.opens)
-                assertEquals(1, work.session.value.selectedLayer)
-                assertNull(work.session.value.saveTarget.savedRef)
-                assertEquals(current, work.session.value.history.undo.single().document)
-                ProStore.SavedProject(work.document.value, requireNotNull(work.session.value.resetDocument))
+            assertSame(receiver, savedReceiver)
+            val receiverSaved = requireNotNull(acknowledged.saveTarget.savedRef)
+            receiverRef = receiverSaved
+            val receiverPayload = rawNamed(receiverSaved.name, receiverSaved.id, receiverSaved.version)
+            assertArrayEquals(ProStore.encodeProject(receiver, receiverReset), receiverPayload)
+
+            rule.onNodeWithTag("workspace-tools").assertIsEnabled().performTouchInput { click(center) }
+            active.touch("Layers", scroll = true)
+            val upperLayer = rule.onNodeWithTag("pro-layer-1")
+            upperLayer.performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+            active.awaitCheckpoint(work) { _, it -> it.selectedLayer == 1 }
+            val visibility = rule.onNodeWithTag("pro-layer-visibility-1")
+            visibility.performScrollTo().assertIsEnabled().performTouchInput { click(center) }
+            val (dirty, dirtySession) = active.awaitCheckpoint(work) { document, session ->
+                !document.layers[1].visible && session.history.undo.size == acknowledged.history.undo.size + 1
             }
+            assertEquals(receiver.copy(layers = listOf(receiver.layers[0], receiver.layers[1].copy(visible = false))), dirty)
+            assertEquals(receiverSaved, dirtySession.saveTarget.savedRef)
+            assertEquals(1, dirtySession.selectedLayer)
+            assertEquals(receiver, dirtySession.history.undo.last().document)
+            assertEquals(receiverReset, dirtySession.resetDocument)
+            val currentLease = dirty.layers.first().uri
+            val resetLease = receiverReset.layers.single().uri
+            val localArtwork = File(context.filesDir, "regular-custom-stickers-v1/" + choice.sha256 + ".art")
+            val existingBatches = packageBatches()
+            val tryCount = rule.runOnUiThread { work.opens }
+            fun assertReceiver() {
+                val (mountedDocument, mountedSession) = active.awaitCheckpoint(work)
+                assertSame(dirty, mountedDocument)
+                assertEquals(dirtySession.selectedLayer, mountedSession.selectedLayer)
+                assertEquals(dirtySession.ownerId, mountedSession.ownerId)
+                assertEquals(dirtySession.contentRevision, mountedSession.contentRevision)
+                assertEquals(dirtySession.sourceRevision, mountedSession.sourceRevision)
+                assertEquals(dirtySession.checkpointBinding, mountedSession.checkpointBinding)
+                assertEquals(dirtySession.history, mountedSession.history)
+                assertEquals(dirtySession.saveTarget, mountedSession.saveTarget)
+                assertEquals(dirtySession.entryDocument, mountedSession.entryDocument)
+                assertEquals(dirtySession.baselines, mountedSession.baselines)
+                assertEquals(dirtySession.resetDocument, mountedSession.resetDocument)
+                assertArrayEquals(receiverPayload, rawNamed(receiverSaved.name, receiverSaved.id, receiverSaved.version))
+                assertEquals(earlier, rawPackage(receiver, receiverReset, fingerprint.sha256,
+                    NativeWorkFiles.digest(blue), choice.sha256))
+                assertArrayEquals(red, read(Uri.parse(currentLease)))
+                assertArrayEquals(blue, read(Uri.parse(resetLease)))
+                assertEquals(existingBatches, packageBatches())
+                assertArrayEquals(red, read(source))
+                assertArrayEquals(blue, read(retired))
+                assertArrayEquals(artBytes, read(artUri))
+                assertArrayEquals(artBytes, localArtwork.readBytes())
+                assertArrayEquals(receiverArchiveBytes, read(receiverArchive))
+                assertArrayEquals(exactStage, read(destination))
+                assertArrayEquals(malformedBytes, read(malformed))
+            }
+            rule.runOnUiThread { work.import = malformed }
+            active.option("Open Pro package…")
+            active.waitText("Unsaved Pro changes")
+            active.touch("Cancel")
+            active.await("Cancel retains the receiver") {
+                rule.onAllNodesWithText("Unsaved Pro changes").fetchSemanticsNodes().isEmpty()
+            }
+            assertEquals(tryCount, rule.runOnUiThread { work.opens })
+            assertReceiver()
+
+            active.option("Open Pro package…")
+            active.waitText("Unsaved Pro changes")
+            active.touch("Discard")
+            active.waitText("A Pro package asset failed its checksum. Current work kept.")
+            assertEquals(tryCount + 1, rule.runOnUiThread { work.opens })
+            assertReceiver()
+            rule.runOnUiThread { work.import = destination }
+            active.option("Open Pro package…")
+            active.waitText("Unsaved Pro changes")
+            active.touch("Discard")
+            active.waitText("Pro project package opened.")
+            val (installed, installedSession) = active.awaitCheckpoint(work) { _, it ->
+                it.saveTarget.workId != dirtySession.saveTarget.workId && it.selectedLayer == 1
+            }
+            assertEquals(tryCount + 2, rule.runOnUiThread { work.opens })
+            assertNull(installedSession.saveTarget.savedRef)
+            val previous = installedSession.history.undo.single()
+            assertEquals(receiver, previous.document)
+            assertEquals(receiverReset, previous.resetDocument)
+            assertEquals(receiverSaved, previous.saveTarget.savedRef)
+            val opened = ProStore.SavedProject(installed, requireNotNull(installedSession.resetDocument))
             val copied = Uri.parse(opened.document.layers.first().uri)
             val copiedReset = Uri.parse(opened.resetDocument.layers.single().uri)
-            managedBatch = copied.pathSegments[1]
-            assertEquals(managedBatch, copiedReset.pathSegments[1])
+            val batch = rawPackage(opened.document, opened.resetDocument, fingerprint.sha256,
+                NativeWorkFiles.digest(blue), choice.sha256)
+            assertNotEquals(earlier, batch)
+            finalBatch = batch
             assertEquals(1, opened.document.layers.map { it.uri }.distinct().size)
             assertNotEquals(copied, copiedReset)
             assertNull(NativeWorkFiles(context).derivativeSha(copied))
             assertEquals(fingerprint, EmbeddedProSources.proof(context, copied))
             assertArrayEquals(red, read(copied))
             assertArrayEquals(blue, read(copiedReset))
-            val approved = File(context.filesDir, "pro-package-sources-v1/" + managedBatch + "/accepted-v1")
-            assertTrue(NativeWorkFiles.regular(approved))
+            assertArrayEquals(artBytes, File(batchFolder(batch), "${choice.sha256}.sticker").readBytes())
             assertEquals(current.copy(layers = current.layers.map { it.copy(uri = copied.toString()) }), opened.document)
             assertEquals(reset.copy(layers = reset.layers.map { it.copy(uri = copiedReset.toString()) }), opened.resetDocument)
+            assertArrayEquals(receiverPayload, rawNamed(receiverSaved.name, receiverSaved.id, receiverSaved.version))
+            assertEquals(earlier, rawPackage(receiver, receiverReset, fingerprint.sha256,
+                NativeWorkFiles.digest(blue), choice.sha256))
 
+            val sender = setOf(source.toString(), retired.toString())
+            assertTrue(reachablePackageDocuments(installed, installedSession).none { project ->
+                project.layers.any { it.uri in sender }
+            })
+            val firstActivity = rule.runOnUiThread { checkNotNull(active.attachedActivity) }
+            active.drain()
+            assertEquals(batch, rawPackage(opened.document, opened.resetDocument, fingerprint.sha256,
+                NativeWorkFiles.digest(blue), choice.sha256))
+            assertSame(installed, work.document.value)
+            assertEquals(installedSession, work.session.value)
             for (uri in listOf(source, retired, artUri)) {
                 assertEquals(1, resolver.delete(uri, null, null))
                 owned.remove(uri)
             }
-            assertTrue(requireNotNull(localArtwork).delete())
-            localArtwork = null
+            assertTrue(localArtwork.delete())
             assertArrayEquals(artBytes, stickers.portable(choice.sha256) {}.source().use { it.readBytes() })
             assertFalse(stickers.list().any { it.sha256 == choice.sha256 })
+
+            active = PackageMount(requiredActivity = firstActivity)
+            host = active
+            val callbacks = rule.runOnUiThread { active.sessionCallbacks }
+            mount(work, active)
+            val (remounted, remountedSession) = active.awaitCheckpoint(work) { doc, session ->
+                active.sessionCallbacks > callbacks && doc === installed && session == installedSession
+            }
+            assertSame(installed, remounted)
+            assertEquals(installedSession, remountedSession)
             assertKnownOutput(opened.document)
 
-            option("Save project")
+            active.option("Save project")
             val field = rule.onNode(hasSetTextAction())
+            active.await("final project name") { field.isDisplayed() }
             field.performTextReplacement(name)
             field.assertTextContains(name, substring = false)
-            touch("Save")
-            rule.waitUntil(20_000) { work.session.value.saveTarget.savedRef?.name == name }
+            active.touch("Save")
+            val (_, namedSession) = active.awaitCheckpoint(work) { _, it -> it.saveTarget.savedRef?.name == name }
+            val savedRef = requireNotNull(namedSession.saveTarget.savedRef)
+            finalRef = savedRef
+            val savedRaw = rawNamed(savedRef.name, savedRef.id, savedRef.version)
+            assertArrayEquals(ProStore.encodeProject(opened.document, opened.resetDocument), savedRaw)
             val saved = requireNotNull(ProStore.loadNamed(context, name))
+            assertEquals(savedRef, saved.project)
             assertEquals(opened, saved.content)
-            rule.runOnIdle {
+            rule.runOnUiThread {
                 work.document.value = ProDocument()
                 work.session.value = ProWorkspaceSession()
                 work.generation.intValue++
                 work.destination = output
             }
-            waitText("Open a photo or create a canvas from Options.")
-            option("Open project…")
-            waitText(name)
-            touch(name, scroll = true)
-            rule.waitUntil(20_000) {
-                work.document.value == opened.document && work.session.value.saveTarget.savedRef == saved.project
+            active.waitText("Open a photo or create a canvas from Options.")
+            active.option("Open project…")
+            active.waitText(name)
+            active.touch(name, scroll = true)
+            val (reopened, reopenedSession) = active.awaitCheckpoint(work) { doc, it ->
+                doc == opened.document && it.saveTarget.savedRef == savedRef
             }
-            option("Export image…")
-            touch("JPEG · JPG  ▾")
-            touch("PNG · Lossless")
-            touch("Save PNG")
-            waitText("Exported 64 × 64.", substring = true)
+            assertEquals(opened.resetDocument, reopenedSession.resetDocument)
+            assertTrue((reopenedSession.history.undo + reopenedSession.history.redo).none {
+                it.saveTarget.savedRef == receiverSaved
+            })
+            val earlierSources = setOf(currentLease, resetLease)
+            assertTrue(reachablePackageDocuments(reopened, reopenedSession).none { project ->
+                project.layers.any { it.uri in earlierSources }
+            })
+            active.option("Export image…")
+            active.touch("JPEG · JPG  ▾")
+            active.touch("PNG · Lossless")
+            active.touch("Save PNG")
+            active.waitText("Exported 64 × 64.", substring = true)
             val image = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
             try { assertPixels(image) } finally { image.recycle() }
             assertArrayEquals(exactStage, read(destination))
-            if (phase == "seed") {
-                val row = JSONObject().put("pid", Process.myPid()).put("name", name)
-                    .put("assets", requireNotNull(managedBatch))
-                    .put("native", NativeWorkFiles.digest(
-                        ProStore.encodeProject(opened.document, opened.resetDocument)))
-                    .put("photo", copied.toString()).put("photoSha", NativeWorkFiles.digest(red))
-                    .put("resetPhoto", copiedReset.toString()).put("resetSha", NativeWorkFiles.digest(blue))
-                    .put("art", choice.sha256)
-                val file = processReceipt()
-                check(!file.exists())
-                FileOutputStream(file).use { output ->
-                    output.write(row.toString().toByteArray(Charsets.UTF_8))
-                    output.fd.sync()
-                }
-                NativeWorkFiles.syncDirectory(context.filesDir)
-                keepForReopen = true
-            }
+            assertEquals(batch, rawPackage(opened.document, opened.resetDocument, fingerprint.sha256,
+                NativeWorkFiles.digest(blue), choice.sha256))
+            assertArrayEquals(savedRaw, rawNamed(savedRef.name, savedRef.id, savedRef.version))
+            assertArrayEquals(receiverPayload, rawNamed(receiverSaved.name, receiverSaved.id, receiverSaved.version))
+            finalCustody = JSONObject().put("pid", Process.myPid()).put("name", name)
+                .put("assets", batch).put("native", savedRef.version)
+                .put("photo", copied.toString()).put("photoSha", NativeWorkFiles.digest(red))
+                .put("resetPhoto", copiedReset.toString()).put("resetSha", NativeWorkFiles.digest(blue))
+                .put("art", choice.sha256)
+        } catch (problem: Throwable) {
+            failure = problem
         } finally {
-            mounted?.let { work ->
-                rule.runOnIdle { work.mounted.value = false }
-                rule.waitForIdle()
+            try {
+                host?.drain()
+            } catch (drain: Throwable) {
+                val primary = failure
+                if (primary == null) failure = drain else primary.addSuppressed(drain)
             }
-            journal.read(ExportWorkspace.PRO)?.takeIf { it.mime == EmbeddedProProjectFile.MIME }?.let {
-                ProOraPreparedExport.decode(it)?.stage?.let(transfer::discard)
-                journal.discard(it)
-            }
-            if (!keepForReopen) {
-                ProStore.delete(context, name)
-                managedBatch?.let(::deleteBatch)
-            }
-            localArtwork?.delete()
-            owned.forEach { resolver.delete(it, null, null) }
+        }
+        failure?.let { throw it }
+        assertRawExportClear()
+        val receiverSaved = requireNotNull(receiverRef)
+        rawNamed(receiverSaved.name, receiverSaved.id, receiverSaved.version)
+        val saved = requireNotNull(finalRef)
+        val payload = rawNamed(saved.name, saved.id, saved.version)
+        val row = requireNotNull(finalCustody)
+        val finalProject = requireNotNull(ProStore.decodeProject(payload.toString(Charsets.UTF_8)))
+        val later = verifyFinalPackage(row, finalProject)
+        assertEquals(finalBatch, later)
+        assertTrue(ProStore.deleteNamed(context, receiverSaved))
+        val earlier = requireNotNull(firstBatch)
+        deleteBatch(earlier)
+        assertTrue(Files.notExists(batchFolder(earlier).toPath(), LinkOption.NOFOLLOW_LINKS))
+        for (uri in owned) assertEquals(1, resolver.delete(uri, null, null))
+        if (phase == "seed") {
+            assertArrayEquals(payload, rawNamed(saved.name, saved.id, saved.version))
+            assertEquals(later, verifyFinalPackage(row, finalProject))
+            writeProcessReceipt(row, saved, payload)
+        } else {
+            assertTrue(ProStore.deleteNamed(context, saved))
+            deleteBatch(later)
+            assertTrue(Files.notExists(batchFolder(later).toPath(), LinkOption.NOFOLLOW_LINKS))
         }
     }
 
@@ -529,51 +689,216 @@ class AndroidProEmbeddedProjectTest {
 
     private fun reopenInNewProcess() {
         val receipt = processReceipt()
-        check(NativeWorkFiles.regular(receipt) && receipt.length() in 1..4096L)
-        val record = JSONObject(receipt.readText())
+        val proof = processProof()
+        assertNoPublication(receipt)
+        assertNoPublication(proof)
+        val receiptBytes = rawBytes(receipt, 4096)
+        val proofBytes = rawBytes(proof, 4096)
+        val record = JSONObject(receiptBytes.toString(Charsets.UTF_8))
+        val custody = JSONObject(proofBytes.toString(Charsets.UTF_8))
         val name = record.getString("name")
         check(name.matches(Regex("Portable Pro [0-9]{10}")))
-        val group = record.getString("assets")
-        check(UUID.fromString(group).toString() == group)
+        check(record.keys().asSequence().toSet() ==
+            setOf("pid", "name", "assets", "native", "photo", "photoSha", "resetPhoto", "resetSha", "art"))
+        check(custody.keys().asSequence().toSet() == setOf("receiptSha", "id", "version", "payloadSha"))
+        val seedPid = record.get("pid") as? Int ?: error("Invalid package seed PID")
+        check(seedPid > 0 && seedPid != Process.myPid())
+        check(custody.getString("receiptSha") == NativeWorkFiles.digest(receiptBytes))
+        val version = record.getString("native")
+        check(custody.getString("version") == version && custody.getString("payloadSha") == version)
+        val expected = NamedProjectRef(ProjectKind.PRO, custody.getString("id"), name, version)
+        val namedBytes = rawNamed(name, expected.id, version)
+        val project = requireNotNull(ProStore.decodeProject(namedBytes.toString(Charsets.UTF_8)))
+        assertRawExportClear()
+        val batch = verifyFinalPackage(record, project)
         val work = Work(ProDocument(), ProDocument())
         work.session.value = ProWorkspaceSession()
-        var attached = false
+        val host = PackageMount()
+        var failure: Throwable? = null
         try {
-            assertNotEquals(record.getInt("pid"), Process.myPid())
-            mount(work)
-            attached = true
-            waitText("Open a photo or create a canvas from Options.")
-            option("Open project…")
-            waitText(name)
-            touch(name, scroll = true)
-            rule.waitUntil(20_000) { work.session.value.saveTarget.savedRef?.name == name }
-            val project = rule.runOnIdle {
-                ProStore.SavedProject(work.document.value, requireNotNull(work.session.value.resetDocument))
-            }
-            assertEquals(record.getString("native"),
-                NativeWorkFiles.digest(ProStore.encodeProject(project.document, project.resetDocument)))
-            val source = Uri.parse(record.getString("photo"))
-            val reset = Uri.parse(record.getString("resetPhoto"))
-            assertTrue(project.document.layers.all { Uri.parse(it.uri) == source })
-            assertEquals(reset, Uri.parse(project.resetDocument.layers.single().uri))
-            assertEquals(record.getString("photoSha"), NativeWorkFiles.digest(read(source)))
-            assertEquals(record.getString("resetSha"), NativeWorkFiles.digest(read(reset)))
-            val art = record.getString("art")
-            val original = RegularCustomStickerStore(context).portable(art) {}
-            assertEquals(art, original.source().use { NativeWorkFiles.digest(it.readBytes()) })
-            assertKnownOutput(project.document)
+            mount(work, host)
+            host.waitText("Open a photo or create a canvas from Options.")
+            host.option("Open project…")
+            host.waitText(name)
+            host.touch(name, scroll = true)
+            val (opened, session) = host.awaitCheckpoint(work) { _, it -> it.saveTarget.savedRef == expected }
+            assertEquals(project.document, opened)
+            assertEquals(project.resetDocument, session.resetDocument)
+            assertArrayEquals(namedBytes, rawNamed(name, expected.id, version))
+            assertEquals(batch, verifyFinalPackage(record, project))
+            assertKnownOutput(opened)
+        } catch (problem: Throwable) {
+            failure = problem
         } finally {
-            if (attached) {
-                rule.runOnIdle { work.mounted.value = false }
-                rule.waitForIdle()
+            try {
+                host.drain()
+            } catch (drain: Throwable) {
+                val primary = failure
+                if (primary == null) failure = drain else primary.addSuppressed(drain)
             }
-            ProStore.delete(context, name)
-            deleteBatch(group)
-            receipt.delete()
         }
+        failure?.let { throw it }
+        assertNoPublication(receipt)
+        assertNoPublication(proof)
+        assertArrayEquals(receiptBytes, rawBytes(receipt, 4096))
+        assertArrayEquals(proofBytes, rawBytes(proof, 4096))
+        assertRawExportClear()
+        assertArrayEquals(namedBytes, rawNamed(name, expected.id, version))
+        assertEquals(batch, verifyFinalPackage(record, project))
+        assertTrue(ProStore.deleteNamed(context, expected))
+        deleteBatch(batch)
+        assertTrue(Files.notExists(batchFolder(batch).toPath(), LinkOption.NOFOLLOW_LINKS))
+        Files.delete(receipt.toPath())
+        Files.delete(proof.toPath())
     }
 
     private fun processReceipt(): File = File(context.filesDir, "pro-embedded-process-fixture.json")
+
+    private fun processProof(): File = File(context.filesDir, "pro-embedded-process-custody.json")
+
+    private fun rawBytes(file: File, max: Long): ByteArray {
+        check(NativeWorkFiles.regular(file) && file.length() in 1..max)
+        return file.readBytes()
+    }
+
+    private fun assertNoPublication(base: File) {
+        val transaction = listOf("", ".save-pending", ".save-previous").flatMap { phase ->
+            listOf("", ".bak", ".new").map { phase + it }
+        }
+        for (suffix in transaction.drop(1)) {
+            check(Files.notExists(File(base.path + suffix).toPath(), LinkOption.NOFOLLOW_LINKS))
+        }
+    }
+
+    private fun assertRawExportClear() {
+        val journal = File(context.filesDir, "pending-exports/PRO.json")
+        assertNoPublication(journal)
+        check(Files.notExists(journal.toPath(), LinkOption.NOFOLLOW_LINKS))
+    }
+
+    private fun reachablePackageDocuments(
+        document: ProDocument, session: ProWorkspaceSession
+    ): List<ProDocument> {
+        val checkpoints = session.history.undo + session.history.redo
+        val liveWork = checkpoints.map { it.saveTarget.workId }.toSet() + session.saveTarget.workId
+        val baselines = session.baselines.filterKeys { it in liveWork }.values
+        return listOfNotNull(document, session.entryDocument, session.resetDocument) +
+            checkpoints.flatMap { listOfNotNull(it.document, it.resetDocument) } +
+            baselines.flatMap { listOf(it.entryDocument, it.cleanDocument) }
+    }
+
+    private fun rawNamed(name: String, id: String, version: String): ByteArray = synchronized(ProStore) {
+        check(UUID.fromString(id).toString() == id)
+        val stem = Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray(Charsets.UTF_8))
+        val path = File(context.filesDir, "gz_pro_projects/$stem.gzpro")
+        check(Files.isDirectory(path.parentFile!!.toPath(), LinkOption.NOFOLLOW_LINKS))
+        check(Files.isDirectory(File(context.filesDir, "named-project-identities/pro").toPath(),
+            LinkOption.NOFOLLOW_LINKS))
+        assertNoPublication(path)
+        val bytes = rawBytes(path, 6_000_512)
+        assertEquals(version, NativeWorkFiles.digest(bytes))
+        assertEquals(NamedProjectRef(ProjectKind.PRO, id, name, version),
+            NamedProjectIdentity.existingReference(context, ProjectKind.PRO, name, version))
+        bytes
+    }
+
+    private fun batchFolder(batch: String): File {
+        check(UUID.fromString(batch).toString() == batch)
+        return File(context.filesDir, "pro-package-sources-v1/$batch")
+    }
+
+    private fun packageBatches(): Set<String> {
+        val root = File(context.filesDir, "pro-package-sources-v1")
+        if (Files.notExists(root.toPath(), LinkOption.NOFOLLOW_LINKS)) return emptySet()
+        check(Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS))
+        return checkNotNull(root.list()).toSet()
+    }
+
+    private fun rawPackage(
+        current: ProDocument, reset: ProDocument, photoSha: String, resetSha: String, artSha: String
+    ): String {
+        check(listOf(photoSha, resetSha, artSha).all(NativeWorkFiles::validSha))
+        check(current.layers.size == 2 && reset.layers.size == 1)
+        check((current.layers + reset.layers).all { it.kind == ProLayerKind.IMAGE })
+        val photo = Uri.parse(current.layers.map { it.uri }.distinct().single())
+        val originalReset = Uri.parse(reset.layers.single().uri)
+        assertNotEquals(photo, originalReset)
+        val photoProof = requireNotNull(EmbeddedProSources.proof(context, photo))
+        val resetProof = requireNotNull(EmbeddedProSources.proof(context, originalReset))
+        val batch = photo.pathSegments[1]
+        assertEquals(batch, originalReset.pathSegments[1])
+        assertEquals(photoSha, photoProof.sha256)
+        assertEquals(resetSha, resetProof.sha256)
+        assertEquals(size, photoProof.size)
+        assertEquals(size, resetProof.size)
+        for (uri in listOf(photo, originalReset)) assertTrue(EmbeddedProSources.isAcceptedSource(context, uri))
+        val folder = batchFolder(batch)
+        val marker = File(folder, "accepted-v1")
+        check(NativeWorkFiles.regular(marker) && marker.length() == 0L)
+        val artwork = (current.layers + reset.layers).flatMap { it.edits.creative.stickers }.single()
+        assertEquals(artSha, artwork.artworkSha256)
+        assertEquals(RegularCustomStickerStore.PACK_ID, artwork.artwork.pack)
+        assertEquals(artSha, artwork.artwork.artwork)
+        assertEquals(setOf(photo.lastPathSegment, originalReset.lastPathSegment, "accepted-v1", "$artSha.sticker"),
+            checkNotNull(folder.list()).toSet())
+        val photoBytes = rawBytes(File(folder, requireNotNull(photo.lastPathSegment)), photoProof.bytes)
+        val resetBytes = rawBytes(File(folder, requireNotNull(originalReset.lastPathSegment)), resetProof.bytes)
+        assertEquals(photoSha, NativeWorkFiles.digest(photoBytes))
+        assertEquals(resetSha, NativeWorkFiles.digest(resetBytes))
+        assertArrayEquals(photoBytes, read(photo))
+        assertArrayEquals(resetBytes, read(originalReset))
+        assertEquals(artSha, NativeWorkFiles.digest(rawBytes(File(folder, "$artSha.sticker"),
+            RegularCustomStickerStore.MAX_ENCODED)))
+        return batch
+    }
+
+    private fun verifyFinalPackage(record: JSONObject, project: ProStore.SavedProject): String {
+        val batch = rawPackage(project.document, project.resetDocument, record.getString("photoSha"),
+            record.getString("resetSha"), record.getString("art"))
+        assertEquals(batch, record.getString("assets"))
+        assertEquals(setOf(record.getString("photo")), project.document.layers.map { it.uri }.toSet())
+        assertEquals(setOf(record.getString("resetPhoto")), project.resetDocument.layers.map { it.uri }.toSet())
+        return batch
+    }
+
+    private fun writeProcessReceipt(row: JSONObject, ref: NamedProjectRef, payload: ByteArray) {
+        val receipt = processReceipt()
+        val proof = processProof()
+        val receiptBytes = row.toString().toByteArray(Charsets.UTF_8)
+        for (file in listOf(receipt, proof)) {
+            assertNoPublication(file)
+            check(Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS))
+        }
+        val version = NativeWorkFiles.digest(payload)
+        check(row.getString("native") == version && ref.version == version && row.getString("name") == ref.name)
+        val sibling = JSONObject().put("receiptSha", NativeWorkFiles.digest(receiptBytes))
+            .put("id", ref.id).put("version", ref.version).put("payloadSha", version)
+            .toString().toByteArray(Charsets.UTF_8)
+        fun publish(file: File, bytes: ByteArray) {
+            val pending = File(file.path + ".new")
+            check(Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS) && pending.createNewFile())
+            FileOutputStream(pending).use {
+                it.write(bytes)
+                it.fd.sync()
+            }
+            Files.move(pending.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            NativeWorkFiles.syncDirectory(context.filesDir)
+        }
+        publish(proof, sibling)
+        try {
+            publish(receipt, receiptBytes)
+        } catch (failure: Throwable) {
+            try {
+                if (NativeWorkFiles.regular(receipt) && receipt.readBytes().contentEquals(receiptBytes)) {
+                    Files.delete(receipt.toPath())
+                    NativeWorkFiles.syncDirectory(context.filesDir)
+                }
+            } catch (cleanup: Throwable) {
+                failure.addSuppressed(cleanup)
+            }
+            throw failure
+        }
+    }
 
     @Test fun nativeArchiveRejectsHeaderBodyAndTailCorruptionAndAcceptsImageFreeCanvas() {
         val document = ProDocument(background = ProBackground.TRANSPARENT, canvasSize = size)
@@ -635,12 +960,13 @@ class AndroidProEmbeddedProjectTest {
         assertEquals(128f, Color.blue(blended).toFloat(), 1f)
     }
 
-    private fun mount(work: Work) {
+    private fun mount(work: Work, owned: PackageMount? = null) {
         val picker = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
                 override fun <I, O> onLaunch(
                     requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
                 ) {
+                    if (owned != null) check(owned.acceptsDelivery) { "The package mount has retired." }
                     val intent = contract.createIntent(context, input)
                     val result = when (contract) {
                         is ActivityResultContracts.OpenDocument -> {
@@ -665,15 +991,172 @@ class AndroidProEmbeddedProjectTest {
                 }
             }
         }
-        rule.setContent {
+        val content: @Composable () -> Unit = {
             if (work.mounted.value) key(work.generation.intValue) {
                 CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
                     MaterialTheme(colorScheme = darkColorScheme()) {
                         ProWorkspaceScreenContent(work.document.value, { work.document.value = it }, {}, {},
-                            work.session.value, { work.session.value = it })
+                            work.session.value, {
+                                work.session.value = it
+                                if (owned != null) owned.sessionCallbacks++
+                            })
                     }
                 }
             }
+        }
+        if (owned == null) rule.setContent(content) else owned.setContent(content)
+    }
+
+    private inner class PackageMount(private val requiredActivity: ComponentActivity? = null) {
+        private val ownerJob = Job()
+        private val allowContent = mutableStateOf(true)
+        private var view: ComposeView? = null
+        private var recomposer: Recomposer? = null
+        private var token: android.os.IBinder? = null
+        var attachedActivity: ComponentActivity? = null
+            private set
+        var sessionCallbacks = 0
+        private var drained = false
+        val acceptsDelivery get() = allowContent.value && view?.isAttachedToWindow == true
+
+        fun setContent(content: @Composable () -> Unit) {
+            val ready = CountDownLatch(1)
+            val attachedFrame = AtomicBoolean(false)
+            rule.activityRule.scenario.onActivity { activity ->
+                check(requiredActivity == null || activity === requiredActivity) {
+                    "The package remount requires the original Activity instance."
+                }
+                check(view == null && allowContent.value)
+                val composeView = ComposeView(activity)
+                view = composeView
+                val owned = composeView.createLifecycleAwareWindowRecomposer(
+                    coroutineContext = ownerJob, lifecycle = activity.lifecycle
+                )
+                recomposer = owned
+                composeView.setParentCompositionContext(owned)
+                composeView.setContent {
+                    if (allowContent.value) {
+                        LaunchedEffect(composeView) {
+                            val effectJob = currentCoroutineContext()[Job]
+                            val ownedEffect = ownerJob.children.any { parent ->
+                                parent.children.any { it === effectJob }
+                            }
+                            withFrameNanos {
+                                attachedFrame.set(ownedEffect && composeView.isAttachedToWindow &&
+                                    Looper.myLooper() == Looper.getMainLooper())
+                                ready.countDown()
+                            }
+                        }
+                        content()
+                    }
+                }
+                activity.addContentView(
+                    composeView,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+                token = composeView.windowToken
+                attachedActivity = activity
+                checkAttached()
+            }
+            check(ready.await(15, TimeUnit.SECONDS) && attachedFrame.get()) {
+                "The package mount did not render an attached frame on its owned recomposer."
+            }
+            rule.runOnUiThread { checkAttached() }
+        }
+
+        private fun checkAttached() {
+            val composeView = checkNotNull(view)
+            val activity = checkNotNull(attachedActivity)
+            check(acceptsDelivery && token != null && composeView.windowToken == token &&
+                activity.window.decorView.windowToken == token)
+            check(composeView.findViewTreeLifecycleOwner() === activity &&
+                composeView.findViewTreeViewModelStoreOwner() === activity &&
+                composeView.findViewTreeSavedStateRegistryOwner() === activity) {
+                "The private package view must resolve the attached Activity's ViewTree owners."
+            }
+        }
+
+        fun await(label: String, condition: () -> Boolean) {
+            check(Looper.myLooper() != Looper.getMainLooper())
+            val deadline = SystemClock.elapsedRealtime() + 20_000L
+            rule.waitUntil(label, 20_000) {
+                rule.runOnUiThread {
+                    checkAttached()
+                    Snapshot.sendApplyNotifications()
+                }
+                val remaining = deadline - SystemClock.elapsedRealtime()
+                check(remaining > 0) { "Timed out waiting for $label." }
+                val owned = checkNotNull(recomposer)
+                runBlocking { withTimeout(remaining) { owned.awaitIdle() } }
+                condition()
+            }
+            rule.runOnUiThread { checkAttached() }
+        }
+
+        fun awaitCheckpoint(
+            work: Work,
+            condition: (ProDocument, ProWorkspaceSession) -> Boolean = { _, _ -> true }
+        ): Pair<ProDocument, ProWorkspaceSession> {
+            var checkpoint: Pair<ProDocument, ProWorkspaceSession>? = null
+            await("the applied Pro checkpoint") {
+                rule.runOnUiThread {
+                    val document = work.document.value
+                    val session = work.session.value
+                    if (!session.isCheckpointReadyFor(document) || !condition(document, session)) false
+                    else {
+                        checkpoint = document to session
+                        true
+                    }
+                }
+            }
+            return checkNotNull(checkpoint)
+        }
+
+        fun option(label: String) {
+            touch("Options")
+            touch(label, scroll = true)
+        }
+
+        fun waitText(value: String, substring: Boolean = false) {
+            await(value) {
+                rule.onAllNodesWithText(value, substring = substring).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+
+        fun touch(label: String, scroll: Boolean = false) {
+            await("enabled $label") {
+                rule.onAllNodes(hasText(label, substring = false) and isEnabled())
+                    .fetchSemanticsNodes().size == 1
+            }
+            this@AndroidProEmbeddedProjectTest.touch(label, scroll)
+        }
+
+        fun drain() {
+            if (drained) return
+            check(Looper.myLooper() != Looper.getMainLooper())
+            rule.runOnUiThread {
+                allowContent.value = false
+                try {
+                    view?.let { composeView ->
+                        (composeView.parent as? ViewGroup)?.removeView(composeView)
+                        composeView.disposeComposition()
+                        check(!composeView.isAttachedToWindow)
+                    }
+                } finally {
+                    try { recomposer?.cancel() } finally { ownerJob.cancel() }
+                }
+            }
+            runBlocking {
+                withTimeout(15_000L) {
+                    val owned = recomposer
+                    if (owned != null) owned.currentState.first { it == Recomposer.State.ShutDown }
+                    ownerJob.join()
+                }
+            }
+            drained = true
         }
     }
 
