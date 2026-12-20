@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import com.greenezone.gzphotoeditor.editor.CropAdjustment
+import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTileRecoveryStore
 import com.greenezone.gzphotoeditor.editor.ColorBand
 import com.greenezone.gzphotoeditor.editor.CurveChannel
@@ -29,6 +30,8 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
@@ -72,6 +75,10 @@ internal object CollageChildRecoveryStore {
     private const val MAGIC = 0x475a4331
     private const val HISTORY_LIMIT = 40
     private val sha256 = Regex("[0-9a-f]{64}")
+    private val rootSidecars = listOf(
+        ".bak", ".new", ".save-pending", ".save-pending.bak", ".save-pending.new",
+        ".save-previous", ".save-previous.bak", ".save-previous.new"
+    )
 
     data class Anchor(
         val parentVersion: String,
@@ -151,6 +158,18 @@ internal object CollageChildRecoveryStore {
 
     @Synchronized fun read(context: Context): Snapshot = read(file(context))
 
+    private fun readSettledRoot(context: Context, slot: CollageRootRecoveryStore.Slot):
+        CollageRootRecoveryStore.Snapshot = synchronized(CollageRootRecoveryStore) {
+        val file = File(context.filesDir, slot.fileName)
+        val path = file.toPath()
+        check(Files.notExists(path, NOFOLLOW_LINKS) || Files.isRegularFile(path, NOFOLLOW_LINKS))
+        // Leave transaction files alone when this recovery copy is not settled.
+        check(rootSidecars.all { Files.notExists(File(file.path + it).toPath(), NOFOLLOW_LINKS) }) {
+            "A collage recovery copy is not settled."
+        }
+        CollageRootRecoveryStore.read(context, slot)
+    }
+
     private fun superseded(anchor: Anchor, completed: CollageTileRecoveryStore.Snapshot): Boolean {
         val later = completed.draft ?: return false
         return completed.version != anchor.completedTileVersion && later.ownerId == anchor.parentId &&
@@ -169,6 +188,129 @@ internal object CollageChildRecoveryStore {
         val retirement = runCatching { retire(context, saved.anchor, current.version) }.getOrNull()
             ?: return current
         return Snapshot(null, retirement.version)
+    }
+
+    fun hasSameSavedBinding(draft: Draft, current: CollageRootRecoveryStore.Draft): Boolean =
+        sameSavedBinding(draft.parent.session, current.session)
+
+    private fun sameSavedBinding(before: CollageWorkspaceSession, after: CollageWorkspaceSession): Boolean =
+        before.savedProject == after.savedProject && before.savedDocument == after.savedDocument &&
+            before.savedHistory == after.savedHistory && before.savedOriginalDocument == after.savedOriginalDocument
+
+    private fun sameWorkingParent(
+        before: CollageRootRecoveryStore.Draft, after: CollageRootRecoveryStore.Draft
+    ): Boolean = before.document == after.document && before.session == after.session.copy(
+        savedProject = before.session.savedProject, savedDocument = before.session.savedDocument,
+        savedHistory = before.session.savedHistory, savedOriginalDocument = before.session.savedOriginalDocument,
+        selectedPhoto = before.session.selectedPhoto, section = before.session.section, control = before.session.control,
+        toolsVisible = before.session.toolsVisible, toolsExpanded = before.session.toolsExpanded
+    )
+
+    fun canResumeAfterSaveAs(draft: Draft, current: CollageRootRecoveryStore.Draft): Boolean {
+        val before = draft.parent.session.savedProject ?: return false
+        val after = current.session
+        val reference = after.savedProject ?: return false
+        return draft.parentRelink == null && after.documentId == draft.anchor.parentId &&
+            reference.kind == ProjectKind.COLLAGE && reference.id != before.id && reference.name != before.name &&
+            after.savedDocument == current.document && after.savedHistory == after.history &&
+            after.savedOriginalDocument == null &&
+            current.document.photos.count { it.id == draft.anchor.tileId } == 1 &&
+            (after.tileRevisions[draft.anchor.tileId] ?: 0L) == draft.anchor.tileRevision &&
+            sameWorkingParent(draft.parent, current)
+    }
+
+    fun mayCheckpointSavedParent(
+        acknowledged: CollageRootRecoveryStore.Snapshot?, draft: CollageRootRecoveryStore.Draft
+    ): Boolean {
+        if (acknowledged?.version == null) return false
+        val previous = acknowledged.draft ?: return false
+        return previous != draft && previous.session.savedProject != null &&
+            draft.session.savedProject != null && sameWorkingParent(previous, draft)
+    }
+
+    @Synchronized fun checkpointSavedParent(
+        context: Context, expected: CollageRootRecoveryStore.Snapshot, draft: CollageRootRecoveryStore.Draft,
+        slot: CollageRootRecoveryStore.Slot, checkActive: () -> Unit
+    ): CollageRootRecoveryStore.Snapshot? {
+        val parentVersion = expected.version ?: return null
+        return synchronized(CollageRootRecoveryStore) {
+            val current = readSettledRoot(context, slot)
+            val previous = current.draft ?: return@synchronized null
+            if (current.version != parentVersion || !mayCheckpointSavedParent(current, draft))
+                return@synchronized null
+            val otherSlot = CollageRootRecoveryStore.Slot.entries.single { it != slot }
+            if (readSettledRoot(context, otherSlot).draft?.session?.documentId == draft.session.documentId)
+                return@synchronized null
+            val pending = read(context).draft ?: return@synchronized null
+            if (!canResumeAfterSaveAs(pending, draft)) return@synchronized null
+
+            val previousReference = checkNotNull(previous.session.savedProject)
+            val reference = checkNotNull(draft.session.savedProject)
+            val repeatedSaveAs = !hasSameSavedBinding(pending, previous) &&
+                !sameSavedBinding(previous.session, draft.session)
+            // A repeated Save As must advance from an acknowledged copy of the
+            // same still-pending parent to a distinct named project.
+            if (repeatedSaveAs && (!canResumeAfterSaveAs(pending, previous) ||
+                    reference.id == previousReference.id || reference.name == previousReference.name))
+                return@synchronized null
+
+            synchronized(CollageTileRecoveryStore) tile@ {
+                if (CollageTileRecoveryStore.read(context).version != pending.anchor.completedTileVersion)
+                    return@tile null
+                synchronized(CollageStore) named@ {
+                    if (repeatedSaveAs) {
+                        checkActive()
+                        val predecessor = CollageStore.loadNamed(context, previousReference.name)
+                        if (predecessor == null || predecessor.project != previousReference ||
+                            predecessor.content != previous.document) return@named null
+                    }
+                    val named = CollageStore.loadNamed(context, reference.name)
+                    if (named == null || named.project != reference || named.content != draft.document) return@named null
+                    checkActive()
+                    CollageRootRecoveryStore.publish(context, current, draft, slot,
+                        preserveOtherOwner = true, checkActive = checkActive)
+                }
+            }
+        }
+    }
+
+    fun rebindSavedParent(
+        context: Context, snapshot: Snapshot, slot: CollageRootRecoveryStore.Slot,
+        parent: CollageRootRecoveryStore.Snapshot, checkActive: () -> Unit
+    ): Snapshot? {
+        val saved = checkNotNull(snapshot.draft)
+        val expectedChildVersion = checkNotNull(snapshot.version)
+        val root = parent.draft ?: return null
+        if (!canResumeAfterSaveAs(saved, root)) return null
+        val parentVersion = checkNotNull(parent.version)
+        val reference = checkNotNull(root.session.savedProject)
+        val otherSlot = CollageRootRecoveryStore.Slot.entries.single { it != slot }
+        val otherRoot = readSettledRoot(context, otherSlot)
+        if (otherRoot.draft?.session?.documentId == saved.anchor.parentId) return null
+        check(readSettledRoot(context, slot) == parent && read(context) == snapshot &&
+            CollageTileRecoveryStore.read(context).version == saved.anchor.completedTileVersion)
+
+        val rebound = saved.copy(anchor = saved.anchor.copy(parentVersion = parentVersion), parent = root)
+        val verified = verify(context, rebound, requireSettledRoots = true, checkActive = checkActive)
+        check(verified.slot == slot && verified.restored == parent && verified.writeFrom == parentVersion)
+
+        return synchronized(this) {
+            synchronized(CollageRootRecoveryStore) {
+                synchronized(CollageTileRecoveryStore) {
+                    synchronized(CollageStore) {
+                        check(readSettledRoot(context, slot) == parent &&
+                            readSettledRoot(context, otherSlot) == otherRoot && read(context) == snapshot &&
+                            CollageTileRecoveryStore.read(context).version == saved.anchor.completedTileVersion)
+                        val named = CollageStore.loadNamed(context, reference.name)
+                        check(named != null && named.project == reference && named.content == root.document) {
+                            "The saved collage changed."
+                        }
+                        checkActive()
+                        publish(context, expectedChildVersion, rebound, checkActive)
+                    }
+                }
+            }
+        }
     }
 
     fun canResumeOnReorderedParent(draft: Draft, current: CollageRootRecoveryStore.Draft): Boolean {
@@ -229,13 +371,21 @@ internal object CollageChildRecoveryStore {
         }
     }
 
-    fun verify(context: Context, draft: Draft, checkActive: () -> Unit): VerifiedParent {
+    fun verify(context: Context, draft: Draft, checkActive: () -> Unit): VerifiedParent =
+        verify(context, draft, requireSettledRoots = false, checkActive = checkActive)
+
+    private fun verify(
+        context: Context, draft: Draft, requireSettledRoots: Boolean, checkActive: () -> Unit
+    ): VerifiedParent {
+        fun readRoot(slot: CollageRootRecoveryStore.Slot) =
+            if (requireSettledRoots) readSettledRoot(context, slot) else CollageRootRecoveryStore.read(context, slot)
+
         val anchor = draft.anchor
         val root = draft.parent
         val primarySlot = CollageRootRecoveryStore.Slot.PRIMARY
         val resumedSlot = CollageRootRecoveryStore.Slot.RESUMED_TILE
-        val primary = CollageRootRecoveryStore.read(context, primarySlot)
-        val resumed = CollageRootRecoveryStore.read(context, resumedSlot)
+        val primary = readRoot(primarySlot)
+        val resumed = readRoot(resumedSlot)
         val primaryOwner = primary.draft?.session?.documentId
         val resumedOwner = resumed.draft?.session?.documentId
         val relink = draft.parentRelink
@@ -256,6 +406,7 @@ internal object CollageChildRecoveryStore {
         } else liveParent.draft?.let { live ->
             check(live.session.contentRevision == root.session.contentRevision &&
                 live.document == root.document) { "The parent collage has newer acknowledged work." }
+            check(hasSameSavedBinding(draft, live)) { "The parent collage saved binding changed." }
         }
         val completed = CollageTileRecoveryStore.read(context)
         check(!superseded(anchor, completed) && (relink == null || completed.version == anchor.completedTileVersion)) {
@@ -276,8 +427,8 @@ internal object CollageChildRecoveryStore {
                 saved.content.image.toString() == (child.savedOriginalUri ?: child.uri) &&
                 saved.content.document == child.clean) { "The saved child photo project changed." }
         }
-        check(CollageRootRecoveryStore.read(context, primarySlot).version == primary.version &&
-            CollageRootRecoveryStore.read(context, resumedSlot).version == resumed.version &&
+        check(readRoot(primarySlot).version == primary.version &&
+            readRoot(resumedSlot).version == resumed.version &&
             CollageTileRecoveryStore.read(context).version == completed.version)
         return VerifiedParent(CollageRootRecoveryStore.Snapshot(root, anchor.parentVersion), slot, liveParent.version)
     }
