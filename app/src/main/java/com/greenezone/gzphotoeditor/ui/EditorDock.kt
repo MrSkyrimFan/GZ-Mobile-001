@@ -544,8 +544,10 @@ private fun GlobalDeck(
     fun adjusted(value: Float): EditDocument =
         if (control != null) document.copy(grade = control.write(document.grade, value))
         else document.copy(edgeLightening = if (value == 0f) 0f else value)
+    val isDetail = tab == EditTab.DETAIL
+    val minimumHeight = Modifier.heightIn(min = 48.dp)
     LazyRow(
-        modifier = Modifier.fillMaxWidth().height(44.dp),
+        modifier = Modifier.fillMaxWidth().then(if (isDetail) minimumHeight else Modifier.height(44.dp)),
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -554,6 +556,8 @@ private fun GlobalDeck(
                 title = name,
                 selected = index == i,
                 enabled = enabled,
+                bindAccessibilityAction = false,
+                modifier = if (isDetail) minimumHeight else Modifier,
                 onClick = {
                     if (i != index && ownsControl() && onControlTargetChange?.invoke() != false) {
                         if (controlMount != null) controlGeneration += 1

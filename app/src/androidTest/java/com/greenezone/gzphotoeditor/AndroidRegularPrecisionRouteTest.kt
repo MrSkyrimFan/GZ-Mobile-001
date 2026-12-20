@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -62,6 +63,7 @@ import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
+import com.greenezone.gzphotoeditor.editor.NativeRegularDevelopTarget
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeRegularViewport
 import com.greenezone.gzphotoeditor.editor.NativeWorkCatalog
@@ -320,6 +322,25 @@ class AndroidRegularPrecisionRouteTest {
                     assertEquals(exposed.history.undo + exposed.document, resetState.history.undo)
                     assertTrue(resetState.history.redo.isEmpty())
 
+                    if (!native) {
+                        val header = hasTestTag("workspace-header")
+                        val headerBounds = compose.onNode(header).fetchSemanticsNode().boundsInRoot.intersect(compact)
+                        val exactUndo = compose.onNode(hasContentDescription("Undo", substring = false) and
+                            hasAnyAncestor(header)).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                        val undoNode = exactUndo.fetchSemanticsNode()
+                        assertEquals(undoNode.id, undo.fetchSemanticsNode().id)
+                        val undoHit = undoNode.touchBoundsInRoot.intersect(headerBounds)
+                        val tap = undoNode.boundsInRoot.center
+                        assertTrue("Ordinary Undo needs a reachable 48dp target in $headerBounds; hit=$undoHit",
+                            undoHit.width + 1f >= minTouch && undoHit.height + 1f >= minTouch && undoHit.contains(tap))
+                        val redo = compose.onNode(hasContentDescription("Redo", substring = false) and
+                            hasAnyAncestor(header))
+                        if (redo.isDisplayed()) {
+                            val redoHit = redo.fetchSemanticsNode().touchBoundsInRoot.intersect(headerBounds)
+                            assertFalse("Ordinary Undo must stay clear of visible Redo $redoHit", undoHit.overlaps(redoHit))
+                        }
+                    }
+
                     undo.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                     val restored = revision(resetState, exposedDocument)
                     assertEquals(exposed.history.undo, restored.history.undo)
@@ -361,6 +382,231 @@ class AndroidRegularPrecisionRouteTest {
                     assertEquals(afterEdgeUndo.history.undo + afterEdgeUndo.document, toned.history.undo)
                     assertTrue(toned.history.redo.isEmpty())
                     assertPrecisionSourceBytes(source, bytes)
+                    if (!native) {
+                        val toolsStrip = hasTestTag("photo-tools")
+                        val detailTab = compose.onNode(hasText("Detail", substring = false) and hasClickAction() and
+                            hasAnyAncestor(toolsStrip))
+                        compose.onNode(toolsStrip).performScrollTo().performScrollToIndex(EditTab.DETAIL.ordinal)
+                        detailTab.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        detailTab.assertIsSelected()
+
+                        val defaultChoice = "Clarity"
+                        val adjacent = "Sharpen threshold"
+                        val label = "Noise reduction"
+                        val horizontalScroll = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
+                        fun textInChip(value: String) = hasText(value, substring = false)
+                        val detailRail = horizontalScroll and hasAnyAncestor(controls) and hasAnyDescendant(
+                            textInChip(defaultChoice) or textInChip(adjacent) or textInChip(label)
+                        )
+                        fun chipWith(value: String) = hasClickAction() and hasAnyDescendant(textInChip(value)) and
+                            hasAnyAncestor(detailRail)
+
+                        compose.waitUntil(15_000) {
+                            val selected = compose.onAllNodes(chipWith(defaultChoice) and isSelected(), useUnmergedTree = true)
+                            selected.fetchSemanticsNodes().size == 1
+                        }
+                        val detail = awaitRegular(fixture.store) { state ->
+                            state.ownerId == toned.ownerId && state.viewport?.let {
+                                it.tool == EditTab.DETAIL.name && it.developTarget == null
+                            } == true
+                        }
+                        assertEquals(toned, detail.copy(viewport = toned.viewport))
+                        val rail = compose.onNode(detailRail, useUnmergedTree = true)
+                        val chip = compose.onNode(chipWith(label), useUnmergedTree = true)
+                        val sibling = compose.onNode(chipWith(adjacent), useUnmergedTree = true)
+                        rail.performScrollTo().performScrollToNode(chipWith(label))
+                        chip.assertIsDisplayed().assertIsEnabled().assert(!isSelected())
+                        sibling.assertIsDisplayed().assert(!isSelected())
+                        val chipNode = chip.fetchSemanticsNode()
+                        val siblingNode = sibling.fetchSemanticsNode()
+                        val dockBounds = compose.onNodeWithTag(controlsTag).fetchSemanticsNode().boundsInRoot
+                        val rowBounds = rail.fetchSemanticsNode().boundsInRoot
+
+                        fun scrollClip(node: SemanticsNode, area: Rect): Rect =
+                            generateSequence(node.parent) { it.parent }.fold(area) { visible, parent ->
+                                val clip = parent.boundsInRoot
+                                val horizontal = SemanticsProperties.HorizontalScrollAxisRange in parent.config
+                                val vertical = SemanticsProperties.VerticalScrollAxisRange in parent.config
+                                visible.intersect(Rect(
+                                    if (horizontal) clip.left else visible.left,
+                                    if (vertical) clip.top else visible.top,
+                                    if (horizontal) clip.right else visible.right,
+                                    if (vertical) clip.bottom else visible.bottom
+                                ))
+                            }
+
+                        val viewport = compact.intersect(dockBounds)
+                        val hit = scrollClip(chipNode, chipNode.touchBoundsInRoot.intersect(viewport))
+                        val siblingHit = scrollClip(siblingNode, siblingNode.touchBoundsInRoot.intersect(viewport))
+                        assertFalse("Ordinary $adjacent must have a visible effective touch area", siblingHit.isEmpty)
+                        assertTrue("Ordinary $label needs a reachable 48dp target; hit=$hit row=$rowBounds",
+                            hit.width + 1f >= minTouch && hit.height + 1f >= minTouch)
+                        assertFalse("Ordinary $label and $adjacent effective hit bounds overlap: $hit and $siblingHit",
+                            hit.overlaps(siblingHit))
+                        val root = compose.onRoot()
+                        val rootBounds = root.fetchSemanticsNode().boundsInRoot
+                        val painted = chipNode.boundsInRoot.intersect(viewport).intersect(rowBounds)
+                        assertFalse("Ordinary $label has no visible painted bounds", painted.isEmpty)
+                        val above = (minOf(hit.bottom, painted.top) - hit.top).coerceAtLeast(0f)
+                        val below = (hit.bottom - maxOf(hit.top, painted.bottom)).coerceAtLeast(0f)
+                        val usesExtension = maxOf(above, below) > 0f
+                        val paintedHit = hit.intersect(painted)
+                        val y = if (usesExtension) {
+                            if (above >= below) hit.top + above / 2f else hit.bottom - below / 2f
+                        } else {
+                            assertTrue("Ordinary $label below 48dp painted height needs usable vertical touch extension",
+                                painted.height >= minTouch && !paintedHit.isEmpty)
+                            paintedHit.top + minOf(4f * density, paintedHit.height / 2f)
+                        }
+                        val point = Offset(hit.center.x, y)
+                        fun strictlyInside(bounds: Rect): Boolean = point.x > bounds.left && point.x < bounds.right &&
+                            point.y > bounds.top && point.y < bounds.bottom
+                        assertTrue("Ordinary $label edge tap $point must stay strictly inside the target and viewport",
+                            strictlyInside(hit) && strictlyInside(compact) && strictlyInside(rootBounds) &&
+                                !siblingHit.contains(point) && point.x > painted.left && point.x < painted.right)
+                        assertTrue("Ordinary $label edge tap $point does not prove the required vertical touch edge",
+                            if (usesExtension) !painted.contains(point) else strictlyInside(paintedHit))
+
+                        val labelText = compose.onNode(textInChip(label) and hasAnyAncestor(chipWith(label)) and
+                            SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+                            .assertIsDisplayed()
+                        val labelNode = labelText.fetchSemanticsNode()
+                        val origin = labelNode.positionInRoot
+                        val visible = scrollClip(labelNode,
+                            labelNode.boundsInRoot.intersect(chipNode.boundsInRoot).intersect(rowBounds).intersect(viewport))
+                        assertFalse("Ordinary $label must have a visible label clip", visible.isEmpty)
+                        val layouts = mutableListOf<TextLayoutResult>()
+                        labelText.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                            assertTrue("Ordinary $label must expose its mounted text layout", it(layouts))
+                        }
+                        val mounted = layouts.single()
+                        val input = mounted.layoutInput
+                        assertEquals(label, input.text.text)
+                        assertEquals(1, mounted.lineCount)
+                        assertEquals(label.length, mounted.getLineEnd(0))
+                        assertEquals(label.length, mounted.getLineEnd(0, visibleEnd = true))
+                        val style = resolveDefaults(input.style, input.layoutDirection)
+                        val foreground = style.color
+                        assertTrue(foreground != ComposeColor.Unspecified && foreground.alpha == 1f)
+                        val placedWidth = labelNode.size.width
+                        assertTrue("Ordinary $label must have a placed text width", placedWidth > 0)
+                        // Rebuild at the placed width and leave the vertical constraint unbounded for the ink oracle.
+                        val intrinsics = ParagraphIntrinsics(label, style, density = input.density,
+                            fontFamilyResolver = input.fontFamilyResolver)
+                        val reference = Paragraph(intrinsics, Constraints(maxWidth = placedWidth),
+                            maxLines = 1, overflow = TextOverflow.Clip)
+                        assertEquals(1, reference.lineCount)
+                        assertFalse(reference.isLineEllipsized(0))
+                        assertEquals(label.length, reference.getLineEnd(0))
+                        assertEquals(label.length, reference.getLineEnd(0, visibleEnd = true))
+
+                        val hostNode = compose.onNodeWithTag(hostTag)
+                        val captureBounds = hostNode.fetchSemanticsNode().boundsInRoot
+                        val captured = hostNode.captureToImage().toPixelMap()
+                        val captureOrigin = IntOffset(captureBounds.left.roundToInt(), captureBounds.top.roundToInt())
+                        val pad = 4
+                        val anchor = IntOffset(floor(origin.x).toInt(), floor(origin.y).toInt())
+                        val referenceOrigin = Offset(pad + origin.x - anchor.x, pad + origin.y - anchor.y)
+                        val referenceImage = ImageBitmap(ceil(reference.width).toInt() + pad * 2 + 1,
+                            ceil(reference.height).toInt() + pad * 2 + 1)
+                        val canvas = Canvas(referenceImage)
+                        canvas.translate(referenceOrigin.x, referenceOrigin.y)
+                        reference.paint(canvas, color = ComposeColor.White, shadow = null, textDecoration = null,
+                            drawStyle = null)
+                        val ink = referenceImage.toPixelMap()
+
+                        fun seesInk(point: IntOffset): Boolean {
+                            for (dy in -1..1) for (dx in -1..1) {
+                                val x = point.x + dx
+                                val y = point.y + dy
+                                val captureX = x - captureOrigin.x
+                                val captureY = y - captureOrigin.y
+                                if (!visible.contains(Offset(x + .5f, y + .5f)) ||
+                                    captureX !in 0 until captured.width || captureY !in 0 until captured.height) continue
+                                val actual = captured[captureX, captureY]
+                                if (abs(actual.red - foreground.red) <= .20f &&
+                                    abs(actual.green - foreground.green) <= .20f &&
+                                    abs(actual.blue - foreground.blue) <= .20f) return true
+                            }
+                            return false
+                        }
+
+                        fun inkFailure(
+                            index: Int,
+                            referencePoint: IntOffset,
+                            rootPoint: IntOffset,
+                            reason: String
+                        ): AssertionError {
+                            val capturedPoint = rootPoint - captureOrigin
+                            val capturedCenter = if (visible.contains(Offset(rootPoint.x + .5f, rootPoint.y + .5f)) &&
+                                capturedPoint.x in 0 until captured.width &&
+                                capturedPoint.y in 0 until captured.height
+                            ) {
+                                captured[capturedPoint.x, capturedPoint.y].toString()
+                            } else "absent"
+                            val constraints = mounted.layoutInput.constraints
+                            return AssertionError(
+                                "Ordinary $label character $index: $reason. Reference pixel=$referencePoint, " +
+                                    "root pixel=$rootPoint, visible clip=$visible, capture origin=$captureOrigin, " +
+                                    "captured pixel=$capturedPoint, bitmap bounds=[0, 0, " +
+                                    "${captured.width}, ${captured.height}), captured center=$capturedCenter, " +
+                                    "foreground=$foreground, mounted height=${mounted.size.height}, " +
+                                    "mounted min/max height=${constraints.minHeight}/${constraints.maxHeight}, " +
+                                    "didOverflowHeight=${mounted.didOverflowHeight}"
+                            )
+                        }
+
+                        for (index in label.indices.filterNot { label[it].isWhitespace() }) {
+                            val glyph = reference.getBoundingBox(index)
+                            var sawReferenceInk = false
+                            for (x in 0 until ink.width) {
+                                val center = x + .5f - referenceOrigin.x
+                                if ((index > 0 && center < glyph.left) ||
+                                    (index < label.lastIndex && center >= glyph.right)) continue
+                                for (y in 0 until ink.height) {
+                                    if (ink[x, y].alpha < .80f) continue
+                                    sawReferenceInk = true
+                                    val expected = IntOffset(anchor.x + x - pad, anchor.y + y - pad)
+                                    if (!visible.contains(Offset(expected.x + .5f, expected.y + .5f))) {
+                                        throw inkFailure(index, IntOffset(x, y), expected,
+                                            "reference center is outside the visible clip")
+                                    }
+                                    if (!seesInk(expected)) {
+                                        throw inkFailure(index, IntOffset(x, y), expected,
+                                            "in-clip reference has no captured foreground match")
+                                    }
+                                }
+                            }
+                            assertTrue("Ordinary $label character $index needs reference ink", sawReferenceInk)
+                        }
+
+                        root.performTouchInput { click(point - rootBounds.topLeft) }
+                        compose.waitUntil(15_000) {
+                            compose.onAllNodes(chipWith(label) and isSelected(), useUnmergedTree = true)
+                                .fetchSemanticsNodes().size == 1
+                        }
+                        chip.assertIsDisplayed().assertIsSelected()
+                        sibling.assertIsDisplayed().assert(!isSelected())
+                        val selectedSummary = summary and hasAnyAncestor(controls)
+                        compose.onAllNodes(selectedSummary).assertCountEquals(1)
+                        readable(label, selectedSummary)
+                        readable("+0.00", selectedSummary)
+                        val noiseSlider = compose.onNode(hasContentDescription("Adjust Noise reduction", substring = false)
+                            and hasAnyAncestor(controls)).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                        compose.onAllNodes(hasContentDescription("Adjust Sharpen threshold", substring = false) and
+                            hasAnyAncestor(controls)).assertCountEquals(0)
+                        val range = noiseSlider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+                        assertEquals(0f, range.current, 0f)
+                        assertEquals(0f, range.range.start, 0f)
+                        assertEquals(1f, range.range.endInclusive, 0f)
+                        val afterViewport = requireNotNull(detail.viewport)
+                            .copy(developTarget = NativeRegularDevelopTarget.Slider(label))
+                        val selected = awaitRegular(fixture.store) {
+                            it.ownerId == detail.ownerId && it.viewport == afterViewport
+                        }
+                        assertEquals(detail.copy(viewport = afterViewport), selected)
+                        assertPrecisionSourceBytes(source, bytes)
+                    }
                 }
             }
         }
