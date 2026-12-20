@@ -8,8 +8,10 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.FilterInputStream
+import java.nio.channels.Channels
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.StandardOpenOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Base64
@@ -164,60 +166,110 @@ internal object NamedProjectIdentity {
 
     data class ReadPayload<T>(val content: T, val version: String)
 
-    fun <T> readPayload(base: File, maxBytes: Long, parse: (InputStream, Long) -> T?): ReadPayload<T>? {
-        recoverPublication(base, maxBytes)
-        return readRawPayload(base, maxBytes, parse)
+    /** Opt-in validation of complete bounded bytes before permitting AtomicFile recovery. */
+    class PayloadValidation(val maxBytes: Long, val isValid: (ByteArray) -> Boolean) {
+        init {
+            require(maxBytes in 1L..Int.MAX_VALUE.toLong())
+        }
     }
 
-    private fun <T> readRawPayload(base: File, maxBytes: Long,
+    fun <T> readPayload(base: File, maxBytes: Long, parse: (InputStream, Long) -> T?): ReadPayload<T>? {
+        recoverPublication(base, maxBytes)
+        return readRawPayload(base, maxBytes, parse = parse)
+    }
+
+    fun <T> readPayload(base: File, validation: PayloadValidation,
+        parse: (InputStream, Long) -> T?): ReadPayload<T>? {
+        val selected = recoverValidatedPublication(base, validation) ?: return null
+        return readSelection(base, selected.version, validation.maxBytes, parse)
+    }
+
+    private fun <T> readRawPayload(base: File, maxBytes: Long, recoverAtomic: Boolean = true,
         parse: (InputStream, Long) -> T?): ReadPayload<T>? {
         val backup = File(base.path + ".bak")
         val staging = File(base.path + ".new")
+        if (!recoverAtomic) {
+            val backupExists = existsRaw(backup)
+            val authoritative = if (backupExists) backup else base
+            val noFollow = LinkOption.NOFOLLOW_LINKS
+            if ((existsRaw(base) && !Files.isRegularFile(base.toPath(), noFollow)) ||
+                !Files.isRegularFile(authoritative.toPath(), noFollow) || Files.isSymbolicLink(staging.toPath()) ||
+                (backupExists && existsRaw(staging) && !Files.isRegularFile(staging.toPath(), noFollow))
+            ) return null
+            return Files.newByteChannel(authoritative.toPath(), StandardOpenOption.READ, noFollow).use { channel ->
+                readPayloadStream(Channels.newInputStream(channel), channel::size, maxBytes, parse)
+            }
+        }
         if ((base.exists() && !base.isFile) || (backup.exists() && !backup.isFile)) return null
         val authoritative = if (backup.exists()) backup else base
         if (!authoritative.isFile || authoritative.length() !in 1L..maxBytes) return null
-        val source = if (staging.exists() && !staging.isFile) {
-            // AtomicFile.openRead may delete an empty staging directory. Keep an
-            // intact published base readable without mutating that obstruction;
-            // an accompanying backup is ambiguous and must remain untouched.
-            if (backup.exists()) return null
-            base.inputStream()
-        } else AtomicFile(base).openRead()
-        return source.use { input ->
-            val length = input.channel.size()
-            if (length !in 1L..maxBytes) return null
-            val digest = MessageDigest.getInstance("SHA-256")
-            val hashed = DigestInputStream(input, digest)
-            val bounded = object : FilterInputStream(hashed) {
-                private var remaining = length
-                override fun read(): Int {
-                    val next = hashed.read()
-                    if (remaining == 0L) {
-                        if (next != -1) throw IOException("Project grew while reading")
-                        return -1
-                    }
-                    if (next == -1) throw IOException("Truncated project")
-                    remaining--
-                    return next
+        // Keep an intact base readable in the presence of a non-file staging
+        // path without letting AtomicFile remove it. A backup makes that state ambiguous.
+        val obstructedStage = staging.exists() && !staging.isFile
+        if (obstructedStage && backup.exists()) return null
+        val source = if (obstructedStage) base.inputStream() else AtomicFile(base).openRead()
+        return source.use { input -> readPayloadStream(input, input.channel::size, maxBytes, parse) }
+    }
+
+    private fun <T> readPayloadStream(input: InputStream, size: () -> Long, maxBytes: Long,
+        parse: (InputStream, Long) -> T?): ReadPayload<T>? {
+        val length = size()
+        if (length !in 1L..maxBytes) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        val hashed = DigestInputStream(input, digest)
+        val bounded = object : FilterInputStream(hashed) {
+            private var remaining = length
+            override fun read(): Int {
+                val next = hashed.read()
+                if (remaining == 0L) {
+                    if (next != -1) throw IOException("Project grew while reading")
+                    return -1
                 }
-                override fun read(buffer: ByteArray, offset: Int, count: Int): Int {
-                    if (count == 0) return 0
-                    if (remaining == 0L) return read()
-                    val amount = hashed.read(buffer, offset, minOf(count.toLong(), remaining).toInt())
-                    if (amount <= 0) throw IOException("Truncated project")
-                    remaining -= amount
-                    return amount
-                }
-                // The outer use owns the stream, even when a parser closes its reader.
-                override fun close() = Unit
+                if (next == -1) throw IOException("Truncated project")
+                remaining--
+                return next
             }
-            val content = parse(bounded, length) ?: return null
-            // A parser may stop early. Complete the bounded digest without retaining bytes.
-            val buffer = ByteArray(8192)
-            while (bounded.read(buffer) >= 0) { }
-            if (input.channel.size() != length) throw IOException("Project changed while reading")
-            ReadPayload(content, hex(digest.digest()))
+            override fun read(buffer: ByteArray, offset: Int, count: Int): Int {
+                if (count == 0) return 0
+                if (remaining == 0L) return read()
+                val amount = hashed.read(buffer, offset, minOf(count.toLong(), remaining).toInt())
+                if (amount <= 0) throw IOException("Truncated project")
+                remaining -= amount
+                return amount
+            }
+            // The outer use owns the stream, even when a parser closes its reader.
+            override fun close() = Unit
         }
+        val content = parse(bounded, length) ?: return null
+        // A parser may stop early. Complete the bounded digest without retaining bytes.
+        val buffer = ByteArray(8192)
+        while (bounded.read(buffer) >= 0) { }
+        if (size() != length) throw IOException("Project changed while reading")
+        return ReadPayload(content, hex(digest.digest()))
+    }
+
+    private fun probePayload(base: File, validation: PayloadValidation,
+        expectedVersion: String? = null): ReadPayload<ByteArray>? {
+        val selected = readRawPayload(base, validation.maxBytes, recoverAtomic = false) { input, length ->
+            ByteArray(length.toInt()).also { DataInputStream(input).readFully(it) }
+        } ?: return null
+        if (expectedVersion != null && selected.version != expectedVersion) return null
+        return selected.takeIf { validation.isValid(it.content) }
+    }
+
+    private fun requireRawSelection(base: File, version: String, maxBytes: Long) {
+        if (rawFileVersion(base, maxBytes, recoverAtomic = false) != version) {
+            throw IOException("The selected project bytes changed")
+        }
+    }
+
+    private fun <T> readSelection(base: File, version: String, maxBytes: Long,
+        parse: (InputStream, Long) -> T?): ReadPayload<T> {
+        requireRawSelection(base, version, maxBytes)
+        val opened = readRawPayload(base, maxBytes, parse = parse)
+            ?: throw IOException("The selected project could not be opened")
+        if (opened.version != version) throw IOException("The selected project bytes changed")
+        return opened
     }
 
     fun fileVersion(base: File, maxBytes: Long): String? {
@@ -225,8 +277,8 @@ internal object NamedProjectIdentity {
         return rawFileVersion(base, maxBytes)
     }
 
-    private fun rawFileVersion(base: File, maxBytes: Long): String? =
-        readRawPayload(base, maxBytes) { input, length ->
+    private fun rawFileVersion(base: File, maxBytes: Long, recoverAtomic: Boolean = true): String? =
+        readRawPayload(base, maxBytes, recoverAtomic) { input, length ->
             val buffer = ByteArray(8192)
             var remaining = length
             while (remaining > 0) {
@@ -240,6 +292,11 @@ internal object NamedProjectIdentity {
 
     fun verify(base: File, bytes: ByteArray, maxBytes: Long) {
         if (rawFileVersion(base, maxBytes) != version(bytes))
+            throw IOException("Project publication could not be verified")
+    }
+
+    fun verify(base: File, bytes: ByteArray, validation: PayloadValidation) {
+        if (probePayload(base, validation, version(bytes)) == null)
             throw IOException("Project publication could not be verified")
     }
 
@@ -280,9 +337,9 @@ internal object NamedProjectIdentity {
         verify(marker, bytes, 1024)
     }
 
-    private fun readMarker(base: File): Publication {
+    private fun readMarker(base: File, recoverAtomic: Boolean = true): Publication {
         val marker = File(base.path + PENDING_SUFFIX)
-        val loaded = readRawPayload(marker, 1024) { input, _ ->
+        val loaded = readRawPayload(marker, 1024, recoverAtomic) { input, _ ->
             JSONObject(input.bufferedReader(Charsets.UTF_8).readText())
         }?.content ?: throw IOException("Project transaction marker is unavailable")
         if (loaded.optInt("version", -1) != 1) throw IOException("Unknown project transaction")
@@ -343,6 +400,54 @@ internal object NamedProjectIdentity {
         try { removeAtomic(previous) } catch (_: Exception) { }
     }
 
+    private fun writeVerifiedCopy(destination: File, selected: ReadPayload<ByteArray>, maxBytes: Long) {
+        writeAtomic(destination, selected.content)
+        requireRawSelection(destination, selected.version, maxBytes)
+    }
+
+    private fun existsRaw(file: File): Boolean = !Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+
+    private fun hasPayload(base: File): Boolean = existsRaw(base) || existsRaw(File(base.path + ".bak"))
+
+    private fun recoverValidatedPublication(base: File, validation: PayloadValidation): ReadPayload<ByteArray>? {
+        val marker = File(base.path + PENDING_SUFFIX)
+        if (hasPayload(marker)) {
+            return rollbackValidatedPublication(base, readMarker(base, recoverAtomic = false), validation)
+        }
+        val selected = probePayload(base, validation)
+        if (hasPayload(marker)) throw IOException("The project transaction changed while reading")
+        if (selected != null || !hasPayload(base)) cleanAbandonedPublication(base)
+        return selected
+    }
+
+    private fun rollbackValidatedPublication(base: File, publication: Publication,
+        validation: PayloadValidation, restoreMarkerIfMissing: Boolean = false): ReadPayload<ByteArray>? {
+        val previous = File(base.path + PREVIOUS_SUFFIX)
+        val marker = File(base.path + PENDING_SUFFIX)
+        // The marker's previous digest selects authority before the codec runs.
+        val retained = publication.previous?.let { expected -> probePayload(base, validation, expected) }
+        val selected = publication.previous?.let { expected ->
+            retained ?: probePayload(previous, validation, expected)
+                ?: throw IOException("The previous healthy project is not available for recovery")
+        }
+        if (hasPayload(marker)) {
+            if (readMarker(base, recoverAtomic = false) != publication)
+                throw IOException("The project rollback marker changed")
+        } else if (restoreMarkerIfMissing) {
+            writeMarker(base, publication)
+        } else {
+            throw IOException("The project rollback marker is unavailable")
+        }
+        when {
+            selected == null -> removeAtomic(base)
+            retained == null -> writeVerifiedCopy(base, selected, validation.maxBytes)
+            else -> readSelection(base, selected.version, validation.maxBytes) { _, _ -> true }
+        }
+        removeAtomic(marker)
+        try { removeAtomic(previous) } catch (_: Exception) { }
+        return selected
+    }
+
     /**
      * The existing native format stays at base. The bounded previous-byte copy
      * remains recoverable until the new bytes have passed validation AND the
@@ -352,33 +457,61 @@ internal object NamedProjectIdentity {
      * verifyPublished is injectable only for a bounded publication-failure test.
      */
     fun publish(base: File, bytes: ByteArray, maxBytes: Long,
-        verifyPublished: (File, ByteArray, Long) -> Unit = ::verify): String {
+        verifyPublished: (File, ByteArray, Long) -> Unit = ::verify): String =
+        publish(base, bytes, maxBytes, validation = null) { verifyPublished(base, bytes, maxBytes) }
+
+    fun publish(base: File, bytes: ByteArray, validation: PayloadValidation,
+        verifyPublished: (File, ByteArray, PayloadValidation) -> Unit = ::verify): String =
+        publish(base, bytes, validation.maxBytes, validation) { verifyPublished(base, bytes, validation) }
+
+    private fun publish(base: File, bytes: ByteArray, maxBytes: Long, validation: PayloadValidation?,
+        verifyPublished: () -> Unit): String {
         if (bytes.isEmpty() || bytes.size.toLong() > maxBytes)
             throw IOException("Project exceeds its publication bound")
+        if (validation != null && !validation.isValid(bytes))
+            throw IOException("The project bytes could not be verified before publication")
         // Validate before recovery or hash/copy reads: AtomicFile can otherwise
         // remove an empty non-file staging path while merely opening the base.
         for (path in listOf(base, File(base.path + ".bak"), File(base.path + ".new"))) {
-            if (path.exists() && !path.isFile)
-                throw IOException("Project publication path is not a regular file")
+            val invalid = if (validation == null) path.exists() && !path.isFile
+                else existsRaw(path) && !Files.isRegularFile(path.toPath(), LinkOption.NOFOLLOW_LINKS)
+            if (invalid) throw IOException("Project publication path is not a regular file")
         }
-        recoverPublication(base, maxBytes)
         val previous = File(base.path + PREVIOUS_SUFFIX)
-        val exists = base.exists() || File(base.path + ".bak").exists()
-        val previousVersion = if (exists) copyVerified(base, previous, maxBytes) else {
-            try { removeAtomic(previous) } catch (_: Exception) { }
+        val selected = if (validation == null) {
+            recoverPublication(base, maxBytes)
             null
+        } else recoverValidatedPublication(base, validation)
+        val previousVersion = when {
+            selected != null -> {
+                requireRawSelection(base, selected.version, maxBytes)
+                writeVerifiedCopy(previous, selected, maxBytes)
+                selected.version
+            }
+            validation != null && hasPayload(base) ->
+                throw IOException("The previous healthy project is not available for publication")
+            validation == null && (base.exists() || File(base.path + ".bak").exists()) ->
+                copyVerified(base, previous, maxBytes)
+            else -> {
+                try { removeAtomic(previous) } catch (_: Exception) { }
+                null
+            }
         }
         val publication = Publication(previousVersion, version(bytes))
         try {
             writeMarker(base, publication)
             writeAtomic(base, bytes)
-            verifyPublished(base, bytes, maxBytes)
+            verifyPublished()
             // This is the success commit point. No fallible payload/identity
             // reads are performed after it to create an acknowledgement.
             removeAtomic(File(base.path + PENDING_SUFFIX))
         } catch (failure: Throwable) {
             try {
-                rollbackPublication(base, publication, maxBytes)
+                if (validation == null) {
+                    rollbackPublication(base, publication, maxBytes)
+                } else {
+                    rollbackValidatedPublication(base, publication, validation, restoreMarkerIfMissing = true)
+                }
             } catch (rollbackFailure: Throwable) {
                 failure.addSuppressed(rollbackFailure)
                 // Keep both the marker and verified previous copy for recovery.
@@ -392,11 +525,13 @@ internal object NamedProjectIdentity {
     fun recoverPublication(base: File, maxBytes: Long) {
         if (hasPendingPublication(base)) {
             rollbackPublication(base, readMarker(base), maxBytes)
-        } else {
-            // A crash before marker publication never touched the native file.
-            try { removeAtomic(File(base.path + PREVIOUS_SUFFIX)) } catch (_: Exception) { }
-            try { removeAtomic(File(base.path + PENDING_SUFFIX)) } catch (_: Exception) { }
-        }
+        } else cleanAbandonedPublication(base)
+    }
+
+    private fun cleanAbandonedPublication(base: File) {
+        // A crash before marker publication never touched the native file.
+        try { removeAtomic(File(base.path + PREVIOUS_SUFFIX)) } catch (_: Exception) { }
+        try { removeAtomic(File(base.path + PENDING_SUFFIX)) } catch (_: Exception) { }
     }
 
     /** Listing remains metadata-only; an unresolved record stays counted/listed. */

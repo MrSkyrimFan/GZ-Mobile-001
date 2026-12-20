@@ -88,9 +88,11 @@ internal object RegularDevelopLooks {
     private const val WHITE_BALANCE_VERSION = 3
     private const val EXPLICIT_SCOPES_VERSION = 4
     private const val RAW_LOOK_VERSION = 5
+    private const val EXPANDED_RECIPE_VERSION = 6
     private const val INCLUDE_DETAIL = 1
     private const val INCLUDE_WHITE_BALANCE = 2
     private const val RAW_LOOK = 4
+    private const val HEADER_BYTES = 8
     private const val DIGEST_BYTES = 32
     private const val MAX_RECORDS = 20
     private const val LEGACY_MAX_RECIPE_BYTES = 2304
@@ -98,8 +100,31 @@ internal object RegularDevelopLooks {
     private const val DETAIL_MAX_RECIPE_BYTES = 2362
     // A canonical White Balance field and version can add up to 48 ASCII bytes.
     private const val WHITE_BALANCE_MAX_RECIPE_BYTES = DETAIL_MAX_RECIPE_BYTES + 48
-    private const val MAX_FILE_BYTES = 49 * 1024
+    // The fixed recipe and Exposure value take at most 1,695 + 16 bytes.
+    // Tone, Master curve, RGB curves, Saturation, Mixer, Detail and White Balance
+    // add at most 195 + 55 + 125 + 33 + 214 + 62 + 47 bytes including their field names.
+    private const val EXPANDED_MAX_RECIPE_BYTES = 2_442
+    private const val LEGACY_MAX_FILE_BYTES = 49 * 1024
+    // Modified UTF-8 uses at most three bytes per UTF-16 unit of the normalized name,
+    // including each half of a surrogate pair. Count both UTF lengths, profiles and flags.
+    private const val MAX_RECORD_OVERHEAD_BYTES =
+        2 + 3 * RegularLookFile.MAX_NAME_LENGTH + 3 + 1 + 2
+    private const val MAX_FILE_BYTES =
+        HEADER_BYTES + DIGEST_BYTES + MAX_RECORDS * (EXPANDED_MAX_RECIPE_BYTES + MAX_RECORD_OVERHEAD_BYTES)
     private val lock = Mutex()
+
+    internal val recoveryValidation = NamedProjectIdentity.PayloadValidation(MAX_FILE_BYTES.toLong()) { bytes ->
+        try {
+            validateRecoveryPayload(bytes)
+            true
+        } catch (_: IOException) {
+            false
+        } catch (_: IllegalArgumentException) {
+            false
+        } catch (_: JSONException) {
+            false
+        }
+    }
 
     sealed interface Result {
         data class Ready(val looks: List<RegularDevelopLook>) : Result
@@ -167,8 +192,8 @@ internal object RegularDevelopLooks {
                 throw IOException("Develop look storage is not a regular file.")
             }
         }
-        val published = NamedProjectIdentity.readPayload(file, MAX_FILE_BYTES.toLong()) { stream, size ->
-            require(size >= 8 + DIGEST_BYTES)
+        val published = NamedProjectIdentity.readPayload(file, recoveryValidation) { stream, size ->
+            require(size >= HEADER_BYTES + DIGEST_BYTES)
             val bytes = ByteArray(size.toInt())
             val input = DataInputStream(stream)
             input.readFully(bytes)
@@ -191,8 +216,8 @@ internal object RegularDevelopLooks {
         if (!stillOwned()) return Result.Refused("The current photo changed. Open Develop looks again.")
         return withContext(NonCancellable) {
             worker.ensureActive()
-            NamedProjectIdentity.publish(file, bytes, MAX_FILE_BYTES.toLong()) { target, expected, bound ->
-                NamedProjectIdentity.verify(target, expected, bound)
+            NamedProjectIdentity.publish(file, bytes, recoveryValidation) { target, expected, validation ->
+                NamedProjectIdentity.verify(target, expected, validation)
                 NativeWorkFiles.syncDirectory(parent)
             }
             Result.Ready(canonical)
@@ -202,22 +227,26 @@ internal object RegularDevelopLooks {
     internal fun encode(looks: List<RegularDevelopLook>): ByteArray {
         require(looks.size <= MAX_RECORDS)
         require(looks.map { RegularLookFile.nameKey(it.name) }.distinct().size == looks.size)
-        val version = when {
+        val legacyVersion = when {
             looks.any { it.raw } -> RAW_LOOK_VERSION
             looks.any { it.hasExplicitNeutralScopes } -> EXPLICIT_SCOPES_VERSION
             looks.any { Scope.WHITE_BALANCE in it.scopes } -> WHITE_BALANCE_VERSION
             looks.any { Scope.DETAIL in it.scopes } -> DETAIL_VERSION
             else -> LEGACY_VERSION
         }
+        val recipes = looks.map(RegularDevelopLook::recipe)
+        val legacyRecipeLimit = recipeLimit(legacyVersion)
+        // Even 20 records at the largest old recipe limit fit: 8 + 32 + 20 * (2,410 + 92).
+        val version = if (recipes.any { it.length > legacyRecipeLimit }) EXPANDED_RECIPE_VERSION else legacyVersion
         val recipeLimit = recipeLimit(version)
         val payload = ByteArrayOutputStream()
         DataOutputStream(payload).use { out ->
             out.writeInt(MAGIC)
             out.writeShort(version)
             out.writeShort(looks.size)
-            for (look in looks) {
+            for ((index, look) in looks.withIndex()) {
                 require(RegularLookFile.normalizedName(look.name) == look.name)
-                val recipe = look.recipe()
+                val recipe = recipes[index]
                 require(recipe.length in 1..recipeLimit)
                 out.writeUTF(look.name)
                 out.writeByte(profileCode(look.inputProfile))
@@ -233,17 +262,23 @@ internal object RegularDevelopLooks {
             }
         }
         val body = payload.toByteArray()
-        require(body.size + DIGEST_BYTES <= MAX_FILE_BYTES)
+        require(body.size + DIGEST_BYTES <= fileLimit(version))
         return body + RegularLookFile.digest(body)
     }
 
+    internal fun validateRecoveryPayload(bytes: ByteArray) {
+        decode(bytes)
+    }
+
     internal fun decode(bytes: ByteArray): List<RegularDevelopLook> {
+        require(bytes.size in (HEADER_BYTES + DIGEST_BYTES)..MAX_FILE_BYTES)
         val body = bytes.copyOf(bytes.size - DIGEST_BYTES)
         require(MessageDigest.isEqual(RegularLookFile.digest(body), bytes.copyOfRange(body.size, bytes.size)))
         val looks = DataInputStream(ByteArrayInputStream(body)).use { input ->
             require(input.readInt() == MAGIC)
             val version = input.readUnsignedShort()
             val recipeLimit = recipeLimit(version)
+            require(bytes.size <= fileLimit(version))
             val count = input.readUnsignedShort()
             require(count <= MAX_RECORDS)
             List(count) {
@@ -255,7 +290,7 @@ internal object RegularDevelopLooks {
                 val raw = flags != null && flags and RAW_LOOK != 0
                 val extraScopes = flags?.let { wireFlags ->
                     val supported = INCLUDE_DETAIL or INCLUDE_WHITE_BALANCE or
-                        (if (version == RAW_LOOK_VERSION) RAW_LOOK else 0)
+                        (if (version >= RAW_LOOK_VERSION) RAW_LOOK else 0)
                     require(wireFlags and supported == wireFlags)
                     buildSet<Scope> {
                         if (wireFlags and INCLUDE_DETAIL != 0) add(Scope.DETAIL)
@@ -278,8 +313,12 @@ internal object RegularDevelopLooks {
         LEGACY_VERSION -> LEGACY_MAX_RECIPE_BYTES
         DETAIL_VERSION -> DETAIL_MAX_RECIPE_BYTES
         WHITE_BALANCE_VERSION, EXPLICIT_SCOPES_VERSION, RAW_LOOK_VERSION -> WHITE_BALANCE_MAX_RECIPE_BYTES
+        EXPANDED_RECIPE_VERSION -> EXPANDED_MAX_RECIPE_BYTES
         else -> throw IOException("Unsupported Develop look version.")
     }
+
+    private fun fileLimit(version: Int): Int =
+        if (version == EXPANDED_RECIPE_VERSION) MAX_FILE_BYTES else LEGACY_MAX_FILE_BYTES
 
     private fun profileCode(profile: RegularWorkingProfile?): Int = when (profile) {
         null -> 0
