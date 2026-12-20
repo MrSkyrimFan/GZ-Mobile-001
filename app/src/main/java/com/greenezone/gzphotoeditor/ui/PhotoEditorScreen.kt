@@ -351,6 +351,12 @@ private suspend fun catalogPhotoName(resolver: ContentResolver, uri: Uri): Strin
 
 internal val RegularCanvasViewportKey = SemanticsPropertyKey<NativeRegularViewport>("RegularCanvasViewport")
 
+/** A process test can suspend a prepared Regular checkpoint before it enters the catalog writer. */
+internal object StandaloneRegularCheckpointProbe {
+    @Volatile
+    var beforePublish: (suspend (NativeWorkRef, NativeWorkState) -> Unit)? = null
+}
+
 private data class RegularViewportCheckpoint(val viewport: NativeRegularViewport, val ordinalRevision: Long?)
 
 private const val CATALOG_SOURCE_PREFIX = "regular-catalog:"
@@ -4355,6 +4361,14 @@ fun PhotoEditorScreen(
         }
         try {
             if (firstProCanvas || mode == NativeWorkMode.REGULAR && standaloneRegularRoot()?.ref?.id == current.id) {
+                if (!firstProCanvas) {
+                    StandaloneRegularCheckpointProbe.beforePublish?.let { beforePublish ->
+                        currentCoroutineContext().ensureActive()
+                        if (!stillOwnsEdit()) return NativeWorkFailure.STALE
+                        beforePublish(requireNotNull(nativeActive).ref, prepared.state)
+                        currentCoroutineContext().ensureActive()
+                    }
+                }
                 val failed = commitStandaloneRoot(expectedRootId, ::stillOwnsEdit,
                     write = { catalog ->
                         if (firstProCanvas && catalog.drafts.any { it.ref.id == current.id }) {
