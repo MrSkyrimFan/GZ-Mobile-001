@@ -1,14 +1,22 @@
 package com.greenezone.gzphotoeditor
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ContentValues
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
+import android.view.Display
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -20,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,6 +38,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CurveChannel
@@ -46,6 +56,7 @@ import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
 import java.util.UUID
+import kotlin.math.roundToInt
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -283,6 +294,7 @@ class AndroidProInlineDockTest {
         }
     }
 
+    @Suppress("DEPRECATION")
     @Test fun compactPopulatedStripReachesSubjectBetweenEffectsAndCanvas() {
         rule.runOnIdle { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
         rule.waitUntil(5_000) {
@@ -408,6 +420,304 @@ class AndroidProInlineDockTest {
             rule.onNodeWithTag("pro-subject-status").assertDoesNotExist()
             rule.onNodeWithTag("pro-ordered-effects-open").performScrollTo().assertIsDisplayed().assertIsEnabled()
             rule.onNodeWithTag("pro-canvas").assertIsDisplayed()
+            assertArrayEquals(original, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+
+            val activity = rule.activity
+            val window = rule.runOnUiThread { activity.window }
+            val decor = rule.runOnUiThread { window.decorView }
+            val (windowToken, focusId) = rule.runOnUiThread {
+                requireNotNull(decor.windowToken) to requireNotNull(decor.windowId)
+            }
+            fun hasAttachedFocus(): Boolean =
+                activity.window === window && window.decorView === decor && !activity.isDestroyed &&
+                    activity.lifecycle.currentState == Lifecycle.State.RESUMED && activity.hasWindowFocus() &&
+                    decor.isAttachedToWindow && decor.isShown && decor.windowToken === windowToken &&
+                    decor.windowId == focusId && focusId.isFocused && decor.display?.displayId == Display.DEFAULT_DISPLAY
+
+            fun requireSameFocusedWindow() {
+                assertTrue("The original Pro Activity must still own the fixture", rule.activity === activity)
+                rule.runOnUiThread {
+                    check(hasAttachedFocus()) {
+                            "The original Pro Activity must have its focused window on the default display"
+                        }
+                    assertEquals(beforeSession.ownerId, session.value.ownerId)
+                    assertEquals(beforeSession.selectedLayer, session.value.selectedLayer)
+                    assertEquals(beforeDocument, document.value)
+                    assertEquals(beforeSession.contentRevision, session.value.contentRevision)
+                    assertEquals(beforeSession.sourceRevision, session.value.sourceRevision)
+                    assertEquals(beforeSession.saveTarget, session.value.saveTarget)
+                    assertEquals(beforeSession.history, session.value.history)
+                }
+            }
+            requireSameFocusedWindow()
+            scrollUntil("a fully reachable Subject for Android accessibility", toEnd = true) {
+                reachable("Subject")
+            }
+            val subject = rule.onNode(tabs and hasTestTag("pro-tool-subject") and
+                hasText("Subject", substring = false)).assertIsDisplayed().assertIsEnabled().assertIsNotSelected()
+            val subjectNode = subject.fetchSemanticsNode()
+            val viewport = strip.fetchSemanticsNode().boundsInRoot
+            val subjectTarget = subjectNode.touchBoundsInRoot.intersect(viewport)
+            val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            requireSameFocusedWindow()
+
+            fun composeHosts(view: View): List<View> = when {
+                view is ViewRootForTest && view.view === view -> listOf(view)
+                view is ViewGroup -> (0 until view.childCount).flatMap { composeHosts(view.getChildAt(it)) }
+                else -> emptyList()
+            }
+            fun focusedDecorAccessibilityId(): Int? = rule.runOnUiThread {
+                if (!hasAttachedFocus()) return@runOnUiThread null
+                val info = decor.createAccessibilityNodeInfo()
+                try {
+                    info.windowId.takeIf { it >= 0 }
+                } finally {
+                    info.recycle()
+                }
+            }
+
+            fun focusedAppWindowId(): Int? {
+                val windows = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    automation.windowsOnAllDisplays[Display.DEFAULT_DISPLAY].orEmpty()
+                } else {
+                    // On Android 10 this is the public window list for the default display.
+                    automation.windows
+                }
+                try {
+                    val focused = windows.filter { it.isFocused }.singleOrNull() ?: return null
+                    return focused.id.takeIf {
+                        focused.isActive && focused.type == AccessibilityWindowInfo.TYPE_APPLICATION && it >= 0
+                    }
+                } finally {
+                    windows.forEach(AccessibilityWindowInfo::recycle)
+                }
+            }
+
+            fun AccessibilityNodeInfo.sameAppWindow(id: Int): Boolean =
+                windowId == id && packageName?.toString() == activity.packageName
+
+            fun AccessibilityNodeInfo.isSubjectLabel(): Boolean =
+                text?.toString() == "Subject" || contentDescription?.toString() == "Subject"
+
+            fun AccessibilityNodeInfo.clickReady(): Boolean =
+                isVisibleToUser && isEnabled && !isSelected &&
+                    actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+
+            fun AccessibilityNodeInfo.fitsLabel(id: Int, bounds: Rect): Boolean {
+                val labelBounds = Rect().also(this::getBoundsInScreen)
+                return sameAppWindow(id) && isVisibleToUser && isSubjectLabel() &&
+                    !labelBounds.isEmpty && bounds.contains(labelBounds)
+            }
+
+            data class NativeEntry(val node: AccessibilityNodeInfo, val parent: Int)
+            data class SubjectTarget(
+                val providerNode: AccessibilityNodeInfo,
+                val bounds: Rect,
+                val entries: List<NativeEntry>,
+                val target: Int,
+                val label: Int
+            ) {
+                fun recycle() {
+                    entries.forEach { it.node.recycle() }
+                    providerNode.recycle()
+                }
+            }
+
+            var setupStage = "not yet observing the accessibility service"
+            fun requireJoinTime(deadline: Long) {
+                if (SystemClock.elapsedRealtime() >= deadline) {
+                    throw AssertionError("Subject accessibility deadline expired before ACTION_CLICK at: $setupStage")
+                }
+            }
+
+            fun findSubjectTarget(deadline: Long): SubjectTarget? {
+                requireJoinTime(deadline)
+                setupStage = "no unique active focused app window on the default display"
+                val id = focusedAppWindowId() ?: return null
+                requireJoinTime(deadline)
+                setupStage = "attached focused decor has no matching accessibility window ID"
+                val decorId = focusedDecorAccessibilityId()
+                requireJoinTime(deadline)
+                if (decorId != id) return null
+                setupStage = "service root does not resolve to the focused app window"
+                val root = automation.rootInActiveWindow ?: return null
+                val entries = mutableListOf(NativeEntry(root, parent = -1))
+                var providerNode: AccessibilityNodeInfo? = null
+                var accepted = false
+                try {
+                    requireJoinTime(deadline)
+                    val freshRoot = root.refresh()
+                    requireJoinTime(deadline)
+                    if (!freshRoot || !root.sameAppWindow(id)) return null
+                    setupStage = "local Subject provider is unresolved or has a different window ID"
+                    val local = rule.runOnUiThread {
+                        if (!hasAttachedFocus()) return@runOnUiThread null
+                        val host = composeHosts(decor).singleOrNull() ?: return@runOnUiThread null
+                        if (!host.isAttachedToWindow || host.rootView !== decor || host.windowToken !== windowToken ||
+                            !host.matrix.isIdentity) return@runOnUiThread null
+                        val screen = IntArray(2).also(host::getLocationOnScreen)
+                        val bounds = Rect(subjectTarget.left.roundToInt() + screen[0],
+                            subjectTarget.top.roundToInt() + screen[1], subjectTarget.right.roundToInt() + screen[0],
+                            subjectTarget.bottom.roundToInt() + screen[1])
+                        host.accessibilityNodeProvider?.createAccessibilityNodeInfo(subjectNode.id)?.let { it to bounds }
+                    } ?: return null
+                    val (expected, bounds) = local
+                    providerNode = expected
+                    requireJoinTime(deadline)
+                    if (!expected.sameAppWindow(id)) return null
+                    setupStage = "local Subject bounds do not match the fully reachable measured target"
+                    if (bounds.isEmpty || bounds.width() + 1 < minimum || bounds.height() + 1 < minimum ||
+                        Rect().also(expected::getBoundsInScreen) != bounds) return null
+
+                    setupStage = "active app accessibility tree is incomplete or contains duplicate identities"
+                    var index = 0
+                    while (index < entries.size) {
+                        requireJoinTime(deadline)
+                        val parent = entries[index].node
+                        for (childIndex in 0 until parent.childCount) {
+                            requireJoinTime(deadline)
+                            val child = parent.getChild(childIndex) ?: return null
+                            if (entries.any { it.node == child }) {
+                                child.recycle()
+                                return null
+                            }
+                            entries += NativeEntry(child, parent = index)
+                            requireJoinTime(deadline)
+                        }
+                        index++
+                    }
+                    setupStage = "no unique measured actionable native node matching the local Subject identity"
+                    val candidate = entries.indices.filter { i ->
+                        val node = entries[i].node
+                        node.sameAppWindow(id) && node.clickReady() && Rect().also(node::getBoundsInScreen) == bounds
+                    }.singleOrNull() ?: return null
+                    if (entries[candidate].node != expected) return null
+
+                    setupStage = "no unique visible Subject label owned by the measured native action"
+                    val label = entries.indices.filter {
+                        entries[it].node.isVisibleToUser && entries[it].node.isSubjectLabel()
+                    }.singleOrNull() ?: return null
+                    if (!entries[label].node.fitsLabel(id, bounds)) return null
+                    var ancestor = label
+                    while (ancestor >= 0 && ancestor != candidate) ancestor = entries[ancestor].parent
+                    if (ancestor != candidate) return null
+                    requireJoinTime(deadline)
+                    val found = SubjectTarget(expected, bounds, entries, candidate, label)
+                    accepted = true
+                    return found
+                } finally {
+                    if (!accepted) {
+                        entries.forEach { it.node.recycle() }
+                        providerNode?.recycle()
+                    }
+                }
+            }
+
+            val joinMillis = 5_000L
+            val joinDeadline = SystemClock.elapsedRealtime() + joinMillis
+            val serviceInfo = automation.serviceInfo
+            requireJoinTime(joinDeadline)
+            val service = requireNotNull(serviceInfo) { "Android accessibility service is unavailable" }
+            val originalFlags = service.flags
+            val interactiveFlags = originalFlags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            var found: SubjectTarget? = null
+            var primary: Throwable? = null
+            try {
+                service.flags = interactiveFlags
+                automation.serviceInfo = service
+                requireJoinTime(joinDeadline)
+                rule.waitUntil("joined default-display Pro window and measured Android Subject target", joinMillis) {
+                    found = findSubjectTarget(joinDeadline)
+                    requireJoinTime(joinDeadline)
+                    found != null
+                }
+                requireJoinTime(joinDeadline)
+                val joined = requireNotNull(found)
+                val expected = joined.providerNode
+                val id = expected.windowId
+                val target = joined.entries[joined.target].node
+                val label = joined.entries[joined.label].node
+                setupStage = "mounted Subject measurement or Effects custody changed before refresh"
+                val currentSubject = subject.fetchSemanticsNode()
+                requireJoinTime(joinDeadline)
+                val currentViewport = strip.fetchSemanticsNode().boundsInRoot
+                requireJoinTime(joinDeadline)
+                check(currentSubject.id == subjectNode.id &&
+                    currentSubject.touchBoundsInRoot.intersect(currentViewport) == subjectTarget) {
+                        "The mounted Subject target moved before Android activation"
+                    }
+                checkSelection("Effects")
+                requireJoinTime(joinDeadline)
+                requireSameFocusedWindow()
+                requireJoinTime(joinDeadline)
+                setupStage = "fresh Android Subject action node or measured bounds changed"
+                val freshTarget = target.refresh()
+                requireJoinTime(joinDeadline)
+                check(freshTarget && target == expected && target.sameAppWindow(id) && target.clickReady() &&
+                    Rect().also(target::getBoundsInScreen) == joined.bounds)
+                setupStage = "fresh Subject label is unresolved or no longer owned by the action node"
+                if (label != target) {
+                    val freshLabel = label.refresh()
+                    requireJoinTime(joinDeadline)
+                    check(freshLabel)
+                }
+                check(label.fitsLabel(id, joined.bounds))
+                var member = joined.label
+                while (member != joined.target) {
+                    requireJoinTime(joinDeadline)
+                    val parentIndex = joined.entries[member].parent
+                    check(parentIndex >= 0)
+                    val actualParent = joined.entries[member].node.parent
+                    try {
+                        requireJoinTime(joinDeadline)
+                        check(actualParent != null && actualParent == joined.entries[parentIndex].node &&
+                            actualParent.sameAppWindow(id))
+                    } finally {
+                        actualParent?.recycle()
+                    }
+                    member = parentIndex
+                }
+
+                setupStage = "joined Pro window or owner changed before native dispatch"
+                val focusedId = focusedAppWindowId()
+                requireJoinTime(joinDeadline)
+                val currentDecorId = focusedDecorAccessibilityId()
+                requireJoinTime(joinDeadline)
+                check(focusedId == id && currentDecorId == id)
+                val activeRoot = automation.rootInActiveWindow
+                try {
+                    requireJoinTime(joinDeadline)
+                    check(activeRoot != null && activeRoot.sameAppWindow(id))
+                } finally {
+                    activeRoot?.recycle()
+                }
+                requireSameFocusedWindow()
+                setupStage = "Android rejected the one Subject ACTION_CLICK"
+                requireJoinTime(joinDeadline)
+                assertTrue("One Android ACTION_CLICK activated Subject",
+                    target.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            } catch (failure: Throwable) {
+                primary = failure
+                failure.addSuppressed(AssertionError("Subject accessibility stage: $setupStage"))
+                throw failure
+            } finally {
+                found?.recycle()
+                if (interactiveFlags != originalFlags) {
+                    try {
+                        service.flags = originalFlags
+                        automation.serviceInfo = service
+                    } catch (cleanup: Throwable) {
+                        val first = primary ?: throw cleanup
+                        if (cleanup !== first) first.addSuppressed(cleanup)
+                    }
+                }
+            }
+
+            checkSelection("Subject")
+            requireSameFocusedWindow()
+            rule.onNodeWithTag("pro-subject-panel").assertExists()
+            rule.onNodeWithTag("pro-subject-status").performScrollTo().assertIsDisplayed()
+                .assertTextEquals("Select an image layer to cut out its subject.")
             assertArrayEquals(original, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
         } finally {
             resolver.delete(uri, null, null)
