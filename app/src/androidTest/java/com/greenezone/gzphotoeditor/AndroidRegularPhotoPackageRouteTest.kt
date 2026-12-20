@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Color
 import android.net.Uri
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasContentDescription
@@ -56,6 +57,7 @@ import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -70,12 +72,280 @@ class AndroidRegularPhotoPackageRouteTest {
     @Test fun packageRetainsExactDngAndHistoryOnAnIndependentWorkspace() {
         val original = RegularDngTestBytes.supported()
         val retained = arrayListOf<Uri>()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val workspaces = arrayListOf<RegularDngWorkspace>()
+        val openEntered = kotlinx.coroutines.CompletableDeferred<kotlinx.coroutines.Job>()
+        val releaseOpen = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val openJob = AtomicReference<kotlinx.coroutines.Job?>()
+        val armed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val holdAcceptedPackage: suspend () -> Unit = {
+            if (armed.compareAndSet(true, false)) {
+                val job = checkNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
+                openJob.set(job)
+                openEntered.complete(job)
+                kotlinx.coroutines.withTimeout(20_000L) { releaseOpen.await() }
+            }
+        }
+        var drainedMounts = 0
+        var retire = false
+        val catalogSidecars = listOf(".bak", ".new", ".save-pending", ".save-pending.bak",
+            ".save-pending.new", ".save-previous", ".save-previous.bak", ".save-previous.new")
+
+        fun rawCatalog(storage: Context): ByteArray {
+            val catalog = NativeWorkFiles(storage).catalog
+            val noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+            assertTrue("Missing raw receiver catalog", java.nio.file.Files.isRegularFile(catalog.toPath(), noFollow))
+            catalogSidecars.forEach { suffix ->
+                assertFalse("Receiver catalog transaction remains: $suffix",
+                    java.nio.file.Files.exists(File(catalog.path + suffix).toPath(), noFollow))
+            }
+            return catalog.readBytes()
+        }
+
+        fun withRetainedWorkspace(test: (RegularDngWorkspace) -> Unit) {
+            val workspace = RegularDngWorkspace(context)
+            workspaces += workspace
+            test(workspace)
+        }
+
+        data class OwnedMount(
+            val activity: androidx.activity.ComponentActivity,
+            val view: androidx.compose.ui.platform.ComposeView,
+            val recomposer: androidx.compose.runtime.Recomposer,
+            val lifetime: kotlinx.coroutines.Job
+        )
+
+        data class MountedPreview(
+            val settle: () -> Unit,
+            val fittedBounds: () -> android.graphics.RectF,
+            val screenshot: () -> Bitmap
+        )
+
+        fun withOwnedEditor(
+            workspace: RegularDngWorkspace,
+            holdPackageOpen: Boolean = false,
+            test: (RegularDngEditor, MountedPreview) -> Unit
+        ) {
+            val pickers = RegularDngPickers()
+            val attachedFrame = java.util.concurrent.CountDownLatch(1)
+            val ownedFrame = java.util.concurrent.atomic.AtomicBoolean(false)
+            val privateData = File(requireNotNull(workspace.storage.filesDir.parentFile), "data")
+            val canvas = compose.onNode(hasContentDescription(
+                "Photo editing canvas. Tap to hide or show tools.", substring = false
+            ), useUnmergedTree = true)
+            androidx.test.core.app.ActivityScenario.launch(androidx.activity.ComponentActivity::class.java).use { scenario ->
+                var mount: OwnedMount? = null
+                var allocatedLifetime: kotlinx.coroutines.Job? = null
+                var firstFailure: Throwable? = null
+                var idler: androidx.compose.ui.test.IdlingResource? = null
+                try {
+                    scenario.onActivity { activity ->
+                        val storage = object : android.content.ContextWrapper(activity) {
+                            override fun getDataDir() = privateData
+                            override fun getFilesDir() = workspace.storage.filesDir
+                            override fun getCacheDir() = workspace.storage.cacheDir
+                            override fun getSharedPreferences(name: String, mode: Int) =
+                                workspace.storage.getSharedPreferences(name, mode)
+                        }
+                        val view = androidx.compose.ui.platform.ComposeView(activity)
+                        val lifetime = kotlinx.coroutines.Job().also { allocatedLifetime = it }
+                        val recomposer = view.createLifecycleAwareWindowRecomposer(
+                            coroutineContext = lifetime, lifecycle = activity.lifecycle
+                        )
+                        val owned = OwnedMount(activity, view, recomposer, lifetime)
+                        mount = owned
+                        view.setParentCompositionContext(recomposer)
+                        view.setContent {
+                            androidx.compose.runtime.LaunchedEffect(owned) {
+                                val effect = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
+                                val attachedToLifetime = lifetime.children.any { parent ->
+                                    parent.children.any { it === effect }
+                                }
+                                androidx.compose.runtime.withFrameNanos {
+                                    ownedFrame.set(attachedToLifetime && view.isAttachedToWindow &&
+                                        android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
+                                    attachedFrame.countDown()
+                                }
+                            }
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                androidx.compose.ui.platform.LocalContext provides storage,
+                                androidx.activity.compose.LocalActivityResultRegistryOwner provides pickers
+                            ) {
+                                androidx.compose.material3.MaterialTheme(
+                                    colorScheme = androidx.compose.material3.darkColorScheme()
+                                ) {
+                                    com.greenezone.gzphotoeditor.ui.PhotoEditorScreen(
+                                        recoverStandaloneRegular = true,
+                                        beforeNativeOpenPublication = if (holdPackageOpen) holdAcceptedPackage else ({})
+                                    )
+                                }
+                            }
+                        }
+                        activity.setContentView(view)
+                    }
+                    assertTrue("Editor did not draw an owned Android frame",
+                        attachedFrame.await(15, java.util.concurrent.TimeUnit.SECONDS) && ownedFrame.get())
+                    val owned = checkNotNull(mount)
+                    lateinit var windowToken: android.os.IBinder
+                    scenario.onActivity {
+                        check(it === owned.activity && owned.view.isAttachedToWindow)
+                        windowToken = checkNotNull(owned.view.windowToken)
+                    }
+                    fun assertAttached(activity: androidx.activity.ComponentActivity) {
+                        check(activity === owned.activity && owned.view.isAttachedToWindow &&
+                            owned.view.windowToken === windowToken)
+                    }
+                    val editorIdler = object : androidx.compose.ui.test.IdlingResource {
+                        override val isIdleNow: Boolean get() = !owned.recomposer.hasPendingWork
+                    }
+                    compose.registerIdlingResource(editorIdler)
+                    idler = editorIdler
+
+                    fun fittedBounds(): android.graphics.RectF {
+                        val bounds = canvas.fetchSemanticsNode().boundsInWindow
+                        val onScreen = IntArray(2)
+                        val inWindow = IntArray(2)
+                        scenario.onActivity {
+                            assertAttached(it)
+                            owned.view.getLocationOnScreen(onScreen)
+                            owned.view.getLocationInWindow(inWindow)
+                        }
+                        val scale = minOf(bounds.width / 3f, bounds.height / 4f)
+                        assertTrue("The fitted image has no usable interior", scale >= 12f)
+                        val left = onScreen[0] - inWindow[0] + bounds.left + (bounds.width - 3f * scale) / 2f
+                        val top = onScreen[1] - inWindow[1] + bounds.top + (bounds.height - 4f * scale) / 2f
+                        return android.graphics.RectF(left, top, left + 3f * scale, top + 4f * scale)
+                    }
+
+                    fun captureScreen(): Bitmap {
+                        val committed = java.util.concurrent.CountDownLatch(1)
+                        scenario.onActivity {
+                            assertAttached(it)
+                            assertTrue("The receiver window has no focus", owned.view.hasWindowFocus())
+                            assertTrue("The receiver must render a hardware Window frame", owned.view.isHardwareAccelerated)
+                            owned.view.viewTreeObserver.registerFrameCommitCallback { committed.countDown() }
+                            owned.view.invalidate()
+                        }
+                        assertTrue("The same receiver Window did not commit a frame",
+                            committed.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                        val captured = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                        try {
+                            scenario.onActivity {
+                                assertAttached(it)
+                                assertTrue("The receiver lost focus during capture", owned.view.hasWindowFocus())
+                            }
+                            if (captured.config != Bitmap.Config.HARDWARE) return captured
+                            return requireNotNull(captured.copy(Bitmap.Config.ARGB_8888, false)).also {
+                                captured.recycle()
+                            }
+                        } catch (failure: Throwable) {
+                            captured.recycle()
+                            throw failure
+                        }
+                    }
+
+                    test(RegularDngEditor(compose, pickers, workspace.store), MountedPreview(
+                        settle = {
+                            scenario.onActivity {
+                                assertAttached(it)
+                                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                            }
+                            runBlocking { kotlinx.coroutines.withTimeout(15_000L) { owned.recomposer.awaitIdle() } }
+                        },
+                        fittedBounds = ::fittedBounds,
+                        screenshot = ::captureScreen
+                    ))
+                } catch (failure: Throwable) {
+                    firstFailure = failure
+                    throw failure
+                } finally {
+                    if (holdPackageOpen) {
+                        armed.set(false)
+                        releaseOpen.complete(Unit)
+                    }
+                    fun preserveFailure(failure: Throwable) {
+                        val primary = firstFailure
+                        if (primary == null) firstFailure = failure
+                        else if (primary !== failure) primary.addSuppressed(failure)
+                    }
+                    try {
+                        idler?.let(compose::unregisterIdlingResource)
+                    } catch (failure: Throwable) {
+                        preserveFailure(failure)
+                    }
+                    val owned = mount
+                    try {
+                        if (owned != null) {
+                            scenario.onActivity {
+                                try {
+                                    (owned.view.parent as? android.view.ViewGroup)?.removeView(owned.view)
+                                } finally {
+                                    owned.view.disposeComposition()
+                                }
+                            }
+                        }
+                    } catch (failure: Throwable) {
+                        preserveFailure(failure)
+                    } finally {
+                        owned?.recomposer?.cancel()
+                        allocatedLifetime?.cancel()
+                    }
+                    try {
+                        runBlocking {
+                            kotlinx.coroutines.withTimeout(15_000L) {
+                                if (holdPackageOpen) openJob.get()?.let { it.join() }
+                                if (owned != null) {
+                                    owned.recomposer.currentState.first {
+                                        it == androidx.compose.runtime.Recomposer.State.ShutDown
+                                    }
+                                }
+                                allocatedLifetime?.let { it.join() }
+                            }
+                        }
+                        if (owned != null) drainedMounts++
+                    } catch (failure: Throwable) {
+                        preserveFailure(failure)
+                    }
+                    firstFailure?.let { throw it }
+                }
+            }
+        }
+
+        fun assertMagenta(pixel: Int) {
+            assertTrue("Expected opaque magenta in the old fitted preview: " + Integer.toHexString(pixel),
+                Color.alpha(pixel) == 255 && Color.red(pixel) >= 243 &&
+                    Color.green(pixel) in 0..12 && Color.blue(pixel) >= 243)
+        }
+
+        fun assertUnobscuredMagenta(before: Bitmap, held: Bitmap, fit: android.graphics.RectF) {
+            assertEquals(before.width, held.width)
+            assertEquals(before.height, held.height)
+            val x = fit.centerX().toInt()
+            val y = (fit.top + fit.height() * 3f / 8f).toInt()
+            val middle = fit.centerY().toInt()
+            val upper = kotlin.math.ceil(fit.top).toInt() + 2
+            assertTrue(x - 1 >= 0 && x + 1 < held.width && upper <= y - 1 && middle + 1 < held.height)
+            fun changed(row: Int) = (x - 1..x + 1).any { before.getPixel(it, row) != held.getPixel(it, row) }
+            assertTrue("The held capture must show the centered Processing change",
+                (middle - 1..middle + 1).any(::changed))
+            val overlayTop = requireNotNull((upper..middle + 1).firstOrNull(::changed))
+            assertTrue("The magenta sample must be above the actual centered overlay",
+                y + 1 + (fit.height() / 50f).toInt() < overlayTop)
+            for (row in y - 1..y + 1) {
+                for (column in x - 1..x + 1) {
+                    val pixel = before.getPixel(column, row)
+                    assertMagenta(pixel)
+                    assertEquals(pixel, held.getPixel(column, row))
+                }
+            }
+        }
+
         try {
-            RegularDngWorkspace(context).use { sending ->
+            withRetainedWorkspace { sending ->
                 val negative = sending.sensor("pack-dng", original)
                 val packageUri = sending.photoPackage("with-original")
                 lateinit var captured: NativeRegularState
-                sending.withEditor(compose) { editor ->
+                withOwnedEditor(sending) { editor, _ ->
                     editor.openDng(negative)
                     val opened = editor.awaitRegular { it.uri == negative }
                     assertEquals(RegularPrecisionFormat.DNG, opened.precisionFormat)
@@ -109,8 +379,12 @@ class AndroidRegularPhotoPackageRouteTest {
                     ByteBuffer.wrap(this).putLong(originalLengthAt, 56L * 1_024 * 1_024 + 1L)
                 }
                 val oversized = sending.photoPackage("over-budget-original", oversizedBytes)
+                val originalAt = originalLengthAt + Long.SIZE_BYTES + 64
+                assertEquals("The completed v1 delivery must contain the entire original", originalAt + original.size, bytes.size)
+                assertArrayEquals(original, bytes.copyOfRange(originalAt, bytes.size))
+                assertEquals("The sender must drain before its original can be retired", 1, drainedMounts)
                 sending.removeOwned(negative)
-                RegularDngWorkspace(context).use { receiving ->
+                withRetainedWorkspace { receiving ->
                     val priorBytes = RegularDngTestBytes.regularPng()
                     val prior = receiving.png("prior", priorBytes)
                     val destination = receiving.png("developed", byteArrayOf(12, 25, 36, 49))
@@ -140,7 +414,7 @@ class AndroidRegularPhotoPackageRouteTest {
                         assertArrayEquals(original, receiving.read(verified.uri))
                         assertEquals(captured.precision, verified.precision)
                     }
-                    receiving.withEditor(compose) { editor ->
+                    withOwnedEditor(receiving, holdPackageOpen = true) { editor, preview ->
                         editor.openOrdinary(prior)
                         val previous = editor.awaitRegular { it.uri == prior }
                         val catalog = runBlocking { receiving.store.recover() }
@@ -177,8 +451,34 @@ class AndroidRegularPhotoPackageRouteTest {
                         editor.openPhotoPackage(damaged)
                         editor.waitText("This photo package could not be opened", substring = true)
                         assertEquals(previous, editor.awaitRegular { it.ownerId == previous.ownerId })
-                        editor.openPhotoPackage(packageUri)
+                        val oldCatalog = rawCatalog(receiving.storage)
+                        preview.settle()
+                        val oldFit = preview.fittedBounds()
+                        val beforeOpen = preview.screenshot()
+                        try {
+                            check(armed.compareAndSet(false, true))
+                            editor.openPhotoPackage(packageUri)
+                            val heldJob = runBlocking {
+                                kotlinx.coroutines.withTimeout(15_000L) { openEntered.await() }
+                            }
+                            assertFalse("The real Open must be suspended for the receiver observation", heldJob.isCompleted)
+                            assertArrayEquals("The held Open leaves the exact receiving owner published",
+                                oldCatalog, rawCatalog(receiving.storage))
+                            val held = preview.screenshot()
+                            try {
+                                assertUnobscuredMagenta(beforeOpen, held, oldFit)
+                                assertFalse("The real Open completed during the held capture", heldJob.isCompleted)
+                            } finally {
+                                held.recycle()
+                            }
+                        } finally {
+                            armed.set(false)
+                            releaseOpen.complete(Unit)
+                            beforeOpen.recycle()
+                        }
                         awaitPackageOpened()
+                        val exactOpen = requireNotNull(openJob.get())
+                        runBlocking { kotlinx.coroutines.withTimeout(15_000L) { exactOpen.join() } }
                         mounted = editor.awaitRegular {
                             it.precisionFormat == RegularPrecisionFormat.DNG && it.document == captured.document
                         }
@@ -189,6 +489,35 @@ class AndroidRegularPhotoPackageRouteTest {
                         assertEquals(captured.history, mounted.history)
                         assertEquals(captured.reset, mounted.reset)
                         assertArrayEquals(original, receiving.read(mounted.uri))
+                        assertNotEquals(previous.ownerId, mounted.ownerId)
+                        preview.settle()
+                        val priorCanvas = hasContentDescription(
+                            "Photo editing canvas. Tap to hide or show tools.", substring = false
+                        )
+                        compose.waitUntil("Settled developed sRGB texel (1,1) in the actual fitted preview", 15_000L) {
+                            if (compose.onAllNodesWithText("Processing…", substring = false, useUnmergedTree = true)
+                                    .fetchSemanticsNodes().isNotEmpty() ||
+                                compose.onAllNodes(androidx.compose.ui.test.isDialog(), useUnmergedTree = true)
+                                    .fetchSemanticsNodes().isNotEmpty() ||
+                                !compose.onNode(priorCanvas, useUnmergedTree = true).isDisplayed()) {
+                                false
+                            } else {
+                                val fit = preview.fittedBounds()
+                                val x = fit.centerX().toInt()
+                                val y = (fit.top + fit.height() * 3f / 8f).toInt()
+                                val screen = preview.screenshot()
+                                try {
+                                    assertTrue(x in 0 until screen.width && y in 0 until screen.height)
+                                    val pixel = screen.getPixel(x, y)
+                                    // ActiveArea (1,1) demosaics to camera 256/512/768 at white 1024.
+                                    // Calibrated sRGB is 101/139/194 at −1 EV and 139/191/255 at 0 EV.
+                                    Color.alpha(pixel) == 255 && Color.red(pixel) in 89..113 &&
+                                        Color.green(pixel) in 127..151 && Color.blue(pixel) in 182..206
+                                } finally {
+                                    screen.recycle()
+                                }
+                            }
+                        }
                         editor.undo()
                         editor.exposureValue("+0.00")
                         editor.redo()
@@ -199,7 +528,7 @@ class AndroidRegularPhotoPackageRouteTest {
                                 it.document == captured.document
                         }
                     }
-                    receiving.withEditor(compose) { editor ->
+                    withOwnedEditor(receiving) { editor, _ ->
                         editor.openProject(name)
                         val reopened = editor.awaitRegular {
                             it.ownerId != saved.ownerId && it.savedRef == saved.savedRef
@@ -233,10 +562,22 @@ class AndroidRegularPhotoPackageRouteTest {
                         assertArrayEquals(original, receiving.read(mounted.uri))
                         assertArrayEquals(bytes, sending.read(packageUri))
                     }
+                    val exportJournal = File(receiving.storage.filesDir, "pending-exports/PHOTO.json")
+                    (listOf("") + catalogSidecars).forEach { suffix ->
+                        assertFalse("The finished receiver export still has a journal: $suffix",
+                            java.nio.file.Files.exists(File(exportJournal.path + suffix).toPath(),
+                                java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    }
                 }
             }
+            assertEquals("The sender and both receiver hosts must drain before fixture retirement", 3, drainedMounts)
+            assertTrue("The accepted Open must finish before fixture retirement", openJob.get()?.isCompleted == true)
+            retire = true
         } finally {
-            retained.forEach(::removeFixtureSource)
+            if (retire) {
+                workspaces.asReversed().forEach { it.close() }
+                retained.forEach(::removeFixtureSource)
+            }
         }
     }
 
