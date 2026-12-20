@@ -32,6 +32,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CropAdjustment
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.RegularCanvasViewportKey
+import com.greenezone.gzphotoeditor.ui.StandaloneRegularCheckpointProbe
 import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
@@ -42,8 +43,10 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -95,6 +98,8 @@ class AndroidU1ProcessRecoveryTest {
             "develop-reopen-curves" -> reopenStandaloneDevelop(StandaloneDevelop.CURVES, null)
             "regular-held-gesture-seed" -> seedStandaloneHeldGesture()
             "regular-held-gesture-reopen" -> reopenStandaloneHeldGesture()
+            "regular-released-contrast-seed" -> seedStandaloneReleasedContrast()
+            "regular-released-contrast-reopen" -> reopenStandaloneReleasedContrast()
             "crop-seed" -> seedStandaloneDevelop(StandaloneDevelop.CROP)
             "crop-reopen" -> reopenStandaloneDevelop(StandaloneDevelop.CROP, null)
             "precision-crop-seed" -> seedStandaloneDevelop(StandaloneDevelop.PRECISION_CROP)
@@ -2098,6 +2103,370 @@ class AndroidU1ProcessRecoveryTest {
             heldGestureReceipt.delete()
             standaloneOriginal.delete()
         }
+    }
+
+    private val releasedContrastReceipt: File
+        get() = File(target.filesDir, "regular-released-contrast-receipt.json")
+    private val releasedContrastReopenProof: File
+        get() = File(target.filesDir, "regular-released-contrast-reopen-proof.json")
+    private val releasedContrastCallbackExit: File
+        get() = File(target.filesDir, "regular-released-contrast-callback-exit.json")
+
+    private fun seedStandaloneReleasedContrast() {
+        val store = NativeWorkStore(target)
+        check(!store.hasRecoveryRecord()) { "Released Contrast needs a fresh standalone owner" }
+        check(!releasedContrastReceipt.exists() && !releasedContrastReopenProof.exists())
+        assertNoReleasedContrastCallbackExit()
+        check(StandaloneRegularCheckpointProbe.beforePublish == null)
+        val seedPid = Process.myPid()
+        val uid = Process.myUid()
+        assertTrue(seedPid > 0 && uid > 0)
+        assertEquals(target.applicationInfo.uid, uid)
+        val uri = createRegularProcessSource()
+        val sourceSha = bytesAt(uri)
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            activity.onActivity { assertEquals(seedPid, Process.myPid()) }
+            waitText("Choose Options → New Photo to begin.")
+            importStandalonePhoto(uri)
+            compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Crop", substring = false))
+            tapText("Crop")
+            tapStandaloneTransform("Flip horizontal")
+            val flipped = awaitRegularCheckpoint(store, uri, horizontalRegular,
+                undo = listOf(originalRegular), redo = emptyList(), previous = null)
+            waitStandalonePixels(horizontal = true, vertical = false)
+            assertStandaloneSource(uri, sourceSha)
+            val named = saved(ProjectStore.saveNamed(target, ProjectSaveIntent.Create("S03 Contrast prior"),
+                uri, horizontalRegular))
+
+            val mode = StandaloneDevelop.LIGHT
+            selectStandaloneDevelop(mode)
+            val selected = awaitMountedRegularCheckpoint(store) {
+                it.loaded.ref.revision > flipped.loaded.ref.revision && it.loaded.state.regular?.viewport == mode.view
+            }
+            assertEquals(flipped.loaded.ref.id, selected.loaded.ref.id)
+            assertEquals(requireNotNull(flipped.loaded.state.regular).copy(viewport = mode.view),
+                selected.loaded.state.regular)
+            val slider = compose.onNodeWithContentDescription(mode.slider, substring = false)
+            assertEquals(0f, mountedContrast(slider), 0f)
+            slider.performTouchInput {
+                down(center)
+                moveTo(Offset(width * .68f, center.y))
+                up()
+            }
+            compose.waitUntil(10_000) { mountedContrast(slider) > .15f }
+            val committedContrast = mountedContrast(slider)
+            assertTrue(committedContrast in .15f..0.60f)
+            assertContrastReadout(committedContrast)
+            val committedDocument = horizontalRegular.copy(grade = horizontalRegular.grade.copy(contrast = committedContrast))
+            val committedUndo = listOf(originalRegular, horizontalRegular)
+            val before = awaitRegularCheckpoint(store, uri, committedDocument, committedUndo, emptyList(), selected)
+            val prior = requireNotNull(before.loaded.state.regular)
+            assertEquals(mode.view, prior.viewport)
+            assertEquals(mode.view, mountedStandaloneViewport())
+            val raw = releasedContrastRaw(before.loaded.ref, named, sourceSha)
+
+            val pending = AtomicReference<Pair<NativeWorkRef, NativeWorkState>?>()
+            val callbackExiting = AtomicBoolean(false)
+            val callbackExited = CountDownLatch(1)
+            val exitReceiptFailure = AtomicReference<Throwable?>()
+            fun prematureExit(): AssertionError {
+                val failure = AssertionError("The released-Contrast callback exited before external stop of PID " + seedPid)
+                exitReceiptFailure.get()?.let(failure::addSuppressed)
+                return failure
+            }
+            fun assertOutstandingCallback() {
+                if (callbackExiting.get() || callbackExited.count == 0L) throw prematureExit()
+                assertNoReleasedContrastCallbackExit()
+            }
+            val ownerHook: suspend (NativeWorkRef, NativeWorkState) -> Unit = { expected, prepared ->
+                val contrast = prepared.regular?.document?.grade?.contrast
+                if (expected == before.loaded.ref && contrast != null && contrast >= committedContrast + .20f) {
+                    val exactDocument = committedDocument.copy(grade = committedDocument.grade.copy(contrast = contrast))
+                    val exactCandidate = before.loaded.state.copy(regular = prior.copy(
+                        document = exactDocument, contentRevision = prior.contentRevision + 1,
+                        history = EditHistory(committedUndo + committedDocument, emptyList())))
+                    if (prepared == exactCandidate && pending.compareAndSet(null, expected to prepared)) {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            callbackExiting.set(true)
+                            try {
+                                // Keep the callback in its exit path until the host can observe a part or settled witness.
+                                val exit = JSONObject().put("protocolVersion", 1).put("seedPid", seedPid)
+                                    .put("uid", uid).put("active", refJson(expected)).put("reason", "callback-exited")
+                                publishReleasedContrastReceipt(releasedContrastCallbackExit, exit)
+                            } catch (failure: Throwable) {
+                                exitReceiptFailure.set(failure)
+                            } finally {
+                                callbackExited.countDown()
+                            }
+                        }
+                    }
+                }
+            }
+            StandaloneRegularCheckpointProbe.beforePublish = ownerHook
+            try {
+                // The full physical gesture returns before the prepublication marker is written.
+                slider.performTouchInput {
+                    down(center)
+                    moveTo(Offset(width * .88f, center.y))
+                    up()
+                }
+                compose.waitUntil("released Contrast reached the prepared checkpoint", 10_000) {
+                    pending.get() != null || callbackExited.count == 0L
+                }
+                assertOutstandingCallback()
+                val releasedContrast = mountedContrast(slider)
+                assertTrue(releasedContrast >= committedContrast + .20f)
+                assertContrastReadout(releasedContrast)
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+                compose.onNodeWithContentDescription("Redo", substring = false).assertIsNotEnabled()
+                assertEquals(mode.view, mountedStandaloneViewport())
+                val (expectedActive, prepared) = requireNotNull(pending.get())
+                assertEquals(before.loaded.ref, expectedActive)
+                val released = requireNotNull(prepared.regular)
+                val releasedDocument = committedDocument.copy(
+                    grade = committedDocument.grade.copy(contrast = releasedContrast))
+                assertEquals(before.loaded.state.copy(regular = prior.copy(
+                    document = releasedDocument, contentRevision = prior.contentRevision + 1,
+                    history = EditHistory(committedUndo + committedDocument, emptyList()))), prepared)
+                assertRawReleasedContrast(raw, releasedContrastRaw(before.loaded.ref, named, sourceSha))
+                assertStandaloneSource(uri, sourceSha)
+
+                val marker = JSONObject().put("protocolVersion", 1).put("seedPid", seedPid).put("uid", uid)
+                    .put("callbackInFlight", true).put("sourceUri", uri.toString()).put("sourceSha", sourceSha)
+                    .put("catalogRevision", before.catalog.revision).put("active", refJson(before.loaded.ref))
+                    .put("named", JSONObject().put("id", named.id).put("name", named.name).put("version", named.version))
+                    .put("fingerprint", fingerprint(before.loaded.state))
+                    .put("committedContrast", committedContrast.toDouble())
+                    .put("releasedContrast", releasedContrast.toDouble())
+                    .put("committedContentRevision", prior.contentRevision)
+                    .put("releasedContentRevision", released.contentRevision)
+                    .put("raw", JSONObject(raw))
+                assertOutstandingCallback()
+                publishReleasedContrastReceipt(releasedContrastReceipt, marker)
+                assertOutstandingCallback()
+                Log.i(STANDALONE_TAG, "regular-contrast-released pid=" + seedPid +
+                    " uid=" + uid + " pointerUp=true prepared=true callbackInFlight=true catalogUnchanged=true")
+                if (callbackExited.await(120, TimeUnit.SECONDS)) throw prematureExit()
+                assertOutstandingCallback()
+                throw AssertionError("The external controller did not stop the outstanding released-Contrast seed.")
+            } finally {
+                if (StandaloneRegularCheckpointProbe.beforePublish === ownerHook) {
+                    StandaloneRegularCheckpointProbe.beforePublish = null
+                }
+            }
+        }
+    }
+
+    private fun reopenStandaloneReleasedContrast() {
+        check(StandaloneRegularCheckpointProbe.beforePublish == null)
+        check(!releasedContrastReopenProof.exists())
+        assertNoReleasedContrastCallbackExit()
+        val seedPart = File(target.filesDir, "." + releasedContrastReceipt.name + ".part")
+        assertTrue(Files.notExists(seedPart.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+        val marker = readReleasedContrastRaw(releasedContrastReceipt, 32_768)
+        val seed = JSONObject(marker.toString(Charsets.UTF_8))
+        assertEquals(1, seed.getInt("protocolVersion"))
+        assertEquals(true, seed.get("callbackInFlight"))
+        val seedPid = seed.getInt("seedPid")
+        val pid = Process.myPid()
+        val uid = Process.myUid()
+        assertTrue(seedPid > 0 && pid > 0)
+        assertNotEquals("Released Contrast recovery requires a fresh PID", seedPid, pid)
+        assertEquals(target.applicationInfo.uid, uid)
+        assertEquals(seed.getInt("uid"), uid)
+        val active = refFrom(seed.getJSONObject("active"))
+        val named = namedFrom(seed.getJSONObject("named"), ProjectKind.PHOTO)
+        assertEquals("S03 Contrast prior", named.name)
+        val uri = Uri.parse(seed.getString("sourceUri"))
+        assertEquals(FileProvider.getUriForFile(target, target.packageName + ".hdrmerge", standaloneOriginal), uri)
+        val sourceSha = seed.getString("sourceSha")
+        val committedContrast = seed.getDouble("committedContrast").toFloat()
+        val released = seed.getDouble("releasedContrast").toFloat()
+        assertTrue(committedContrast in .15f..0.60f && released >= committedContrast + .20f && released <= 1f)
+        val revision = seed.getLong("committedContentRevision")
+        assertEquals(revision + 1, seed.getLong("releasedContentRevision"))
+        val recorded = seed.getJSONObject("raw")
+        val raw = recorded.keys().asSequence().associateWith(recorded::getString)
+        assertRawReleasedContrast(raw, releasedContrastRaw(active, named, sourceSha))
+        assertStandaloneSource(uri, sourceSha)
+
+        val mode = StandaloneDevelop.LIGHT
+        val committed = horizontalRegular.copy(grade = horizontalRegular.grade.copy(contrast = committedContrast))
+        val priorUndo = listOf(originalRegular, horizontalRegular)
+        val store = NativeWorkStore(target)
+        val proof = ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            activity.onActivity { assertEquals(pid, Process.myPid()) }
+            waitContent(REGULAR_CANVAS)
+            compose.waitUntil(10_000) { mountedStandaloneViewport() == mode.view }
+            compose.onNode(hasText("Contrast", substring = false) and isSelected()).assertIsDisplayed()
+            val slider = compose.onNodeWithContentDescription(mode.slider, substring = false)
+            assertEquals(committedContrast, mountedContrast(slider), 0f)
+            assertContrastReadout(committedContrast)
+            assertRawReleasedContrast(raw, releasedContrastRaw(active, named, sourceSha))
+            val restored = requireNotNull(readRegularCheckpoint(store))
+            val prior = requireNotNull(restored.loaded.state.regular)
+            assertEquals(seed.getLong("catalogRevision"), restored.catalog.revision)
+            assertEquals(active, restored.loaded.ref)
+            assertEquals(seed.getString("fingerprint"), fingerprint(restored.loaded.state))
+            assertEquals(revision, prior.contentRevision)
+            assertEquals(mode.view, prior.viewport)
+            assertRegularCheckpoint(restored, uri, committed, priorUndo, emptyList())
+            val undo = compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+            compose.onNodeWithContentDescription("Redo", substring = false).assertIsNotEnabled()
+
+            // Continue directly on the restored control, then Undo the one newly acknowledged edit.
+            slider.performTouchInput {
+                down(center)
+                moveTo(Offset(width * .18f, center.y))
+                up()
+            }
+            compose.waitUntil(10_000) { mountedContrast(slider) <= -.35f }
+            val freshContrast = mountedContrast(slider)
+            assertContrastReadout(freshContrast)
+            val editedDocument = committed.copy(grade = committed.grade.copy(contrast = freshContrast))
+            val edited = awaitRegularCheckpoint(store, uri, editedDocument, priorUndo + committed, emptyList(), restored)
+            val changed = requireNotNull(edited.loaded.state.regular)
+            assertEquals(prior.copy(document = editedDocument, contentRevision = revision + 1,
+                history = EditHistory(priorUndo + committed, emptyList())), changed)
+
+            undo.assertIsEnabled().performTouchInput { click(center) }
+            val undone = awaitRegularCheckpoint(store, uri, committed, priorUndo, listOf(editedDocument), edited)
+            val returned = requireNotNull(undone.loaded.state.regular)
+            assertEquals(prior.copy(contentRevision = revision + 2, history = EditHistory(priorUndo, listOf(editedDocument))),
+                returned)
+            compose.onNode(hasText("Contrast", substring = false) and isSelected()).assertIsDisplayed()
+            assertEquals(committedContrast, mountedContrast(slider), 0f)
+            assertContrastReadout(committedContrast)
+            assertStandaloneSource(uri, sourceSha)
+            JSONObject().put("protocolVersion", 1).put("seedSha256", sha(marker))
+                .put("seedPid", seedPid).put("pid", pid).put("uid", uid)
+                .put("restoredContrast", committedContrast.toDouble()).put("freshContrast", freshContrast.toDouble())
+                .put("restored", refJson(restored.loaded.ref)).put("edited", refJson(edited.loaded.ref))
+                .put("undone", refJson(undone.loaded.ref)).put("restoredContentRevision", prior.contentRevision)
+                .put("editedContentRevision", changed.contentRevision).put("undoneContentRevision", returned.contentRevision)
+        }
+        assertArrayEquals(marker, readReleasedContrastRaw(releasedContrastReceipt, 32_768))
+        assertNoReleasedContrastCallbackExit()
+        val namedAndSource = raw.filterKeys { !it.startsWith("native-work-v1/") }
+        val afterNamedAndSource = linkedMapOf<String, String>()
+        captureReleasedContrastNamed(named, afterNamedAndSource)
+        val source = readReleasedContrastRaw(standaloneOriginal, 256 * 1024L)
+        assertEquals(sourceSha, sha(source))
+        afterNamedAndSource[standaloneOriginal.relativeTo(target.filesDir).invariantSeparatorsPath] = sha(source)
+        assertRawReleasedContrast(namedAndSource, afterNamedAndSource)
+        assertStandaloneSource(uri, sourceSha)
+        publishReleasedContrastReceipt(releasedContrastReopenProof, proof)
+    }
+
+    private fun releasedContrastRaw(
+        ref: NativeWorkRef, named: NamedProjectRef, sourceSha: String
+    ): Map<String, String> {
+        val captured = linkedMapOf<String, String>()
+        val files = NativeWorkFiles(target)
+        val catalog = captureReleasedContrastFile(files.catalog, NativeWorkFiles.MAX_INDEX_BYTES, captured)
+        val row = JSONObject(catalog.toString(Charsets.UTF_8)).getJSONObject("active")
+        assertEquals(ref, refFrom(row))
+        assertEquals(NativeWorkMode.REGULAR.name, row.getString("mode"))
+        val manifestSha = row.getString("manifest")
+        assertTrue(Regex("[0-9a-f]{64}").matches(manifestSha))
+        val body = captureReleasedContrastFile(files.manifest(manifestSha), NativeWorkFiles.MAX_INDEX_BYTES, captured)
+        assertEquals(manifestSha, sha(body))
+        val manifest = JSONObject(body.toString(Charsets.UTF_8))
+        assertEquals(0, manifest.getJSONArray("derivatives").length())
+        val records = manifest.getJSONArray("records")
+        assertTrue(records.length() > 0)
+        for (index in 0 until records.length()) {
+            val digest = records.getString(index)
+            assertTrue(Regex("[0-9a-f]{64}").matches(digest))
+            val record = captureReleasedContrastFile(files.record(digest), NativeWorkFiles.MAX_PRO_BYTES, captured)
+            assertEquals(digest, sha(record))
+        }
+        captureReleasedContrastNamed(named, captured)
+        val source = captureReleasedContrastFile(standaloneOriginal, 256 * 1024L, captured)
+        assertEquals(sourceSha, sha(source))
+        return captured
+    }
+
+    private fun captureReleasedContrastNamed(named: NamedProjectRef, captured: MutableMap<String, String>) =
+        synchronized(ProjectStore) {
+            val index = PhotoProjectFiles.indexFile(target)
+            val indexBytes = captureReleasedContrastFile(index, 64_000L, captured)
+            val entries = JSONObject(indexBytes.toString(Charsets.UTF_8)).getJSONArray("rows")
+            val row = (0 until entries.length()).map(entries::getJSONObject)
+                .single { it.getString("name") == named.name }
+            assertEquals(named.id, row.getString("id"))
+            assertEquals(named.version, row.getString("version"))
+            assertTrue(row.getBoolean("readable"))
+            val record = PhotoProjectFiles.payloadFile(target, row.getString("generation"))
+            val namedBytes = captureReleasedContrastFile(record, PhotoProjectFiles.MAX_RECORD_BYTES, captured)
+            assertEquals(row.getLong("byteCount"), namedBytes.size.toLong())
+            assertEquals(named.version, sha(namedBytes))
+            val key = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(named.name.toByteArray(Charsets.UTF_8))
+            val identity = File(target.filesDir, "named-project-identities/photo/" + key + ".id")
+            assertEquals(named.id, captureReleasedContrastFile(identity, 64, captured).toString(Charsets.UTF_8))
+            captureReleasedContrastFile(File(index.parentFile, "cutover"), 64, captured)
+            Unit
+        }
+
+    private fun captureReleasedContrastFile(
+        file: File, maxBytes: Long, captured: MutableMap<String, String>
+    ): ByteArray {
+        val bytes = readReleasedContrastRaw(file, maxBytes)
+        val relative = file.relativeTo(target.filesDir).invariantSeparatorsPath
+        check(captured.put(relative, sha(bytes)) == null) { "Repeated raw custody file: " + relative }
+        return bytes
+    }
+
+    private fun assertRawReleasedContrast(expected: Map<String, String>, actual: Map<String, String>) {
+        assertEquals("Exact settled raw working, named and source files", expected.keys, actual.keys)
+        for ((path, digest) in expected) assertEquals(path, digest, actual[path])
+    }
+
+    private fun readReleasedContrastRaw(file: File, maxBytes: Long): ByteArray {
+        val noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        fun noAtomicSidecars() {
+            for (phase in listOf("", ".save-pending", ".save-previous")) {
+                for (suffix in listOf("", ".bak", ".new")) if ((phase + suffix).isNotEmpty()) {
+                    val sidecar = File(file.path + phase + suffix)
+                    assertTrue(sidecar.path, Files.notExists(sidecar.toPath(), noFollow))
+                }
+            }
+        }
+        noAtomicSidecars()
+        val path = file.toPath()
+        assertTrue(file.path, Files.isRegularFile(path, noFollow))
+        val length = Files.size(path)
+        assertTrue(file.path, length in 1..maxBytes)
+        val bytes = file.readBytes()
+        assertEquals(file.path, length, bytes.size.toLong())
+        noAtomicSidecars()
+        return bytes
+    }
+
+    private fun assertNoReleasedContrastCallbackExit() {
+        val file = releasedContrastCallbackExit
+        val part = File(file.parentFile, "." + file.name + ".part")
+        for (path in listOf(file, part)) {
+            assertTrue("Released-Contrast callback exit evidence: " + path.name,
+                Files.notExists(path.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+        }
+    }
+
+    private fun publishReleasedContrastReceipt(file: File, json: JSONObject) {
+        val bytes = json.toString().toByteArray(Charsets.UTF_8)
+        val part = File(file.parentFile, "." + file.name + ".part")
+        val noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        check(Files.notExists(file.toPath(), noFollow))
+        Files.createFile(part.toPath())
+        FileOutputStream(part).use { output ->
+            output.write(bytes)
+            output.fd.sync()
+        }
+        assertArrayEquals(bytes, readReleasedContrastRaw(part, bytes.size.toLong()))
+        check(Files.notExists(file.toPath(), noFollow))
+        Files.move(part.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
     }
 
     private fun mountedContrast(slider: SemanticsNodeInteraction): Float =
