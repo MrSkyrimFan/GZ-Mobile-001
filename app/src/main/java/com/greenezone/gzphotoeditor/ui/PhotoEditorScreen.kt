@@ -8,6 +8,7 @@ import android.graphics.ImageDecoder
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -56,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -70,6 +72,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -355,6 +358,23 @@ internal val RegularCanvasViewportKey = SemanticsPropertyKey<NativeRegularViewpo
 internal object StandaloneRegularCheckpointProbe {
     @Volatile
     var beforePublish: (suspend (NativeWorkRef, NativeWorkState) -> Unit)? = null
+}
+
+internal class RegularEmptyProBackReady(
+    val mountToken: Any,
+    val host: View,
+    val generation: Int,
+    private val matchesCurrent: () -> Boolean
+) {
+    fun isCurrent(): Boolean = matchesCurrent()
+}
+
+/** Observes applied empty Pro readiness inside one opt-in Regular host. */
+internal val LocalRegularEmptyProBackReadiness =
+    staticCompositionLocalOf<((Any, RegularEmptyProBackReady?) -> Unit)?> { null }
+
+private class RegularEmptyProBackMount(val host: View) {
+    var active = true
 }
 
 private data class RegularViewportCheckpoint(val viewport: NativeRegularViewport, val ordinalRevision: Long?)
@@ -4650,6 +4670,13 @@ fun PhotoEditorScreen(
             (workspaceNavigation.previewBack() != null || original != null || busy || exporting)
     ) {
         if (busy || exporting) {
+            val pending = photoExport.pending
+            if (exporting && photoExport.copyingOrdinaryPng && !chromeVisible && original != null &&
+                precisionSource == null && nativeActive?.state?.link == null && pending != null &&
+                (pending.nativeOwnerId ?: pending.id) == photoOwnerId
+            ) {
+                chromeVisible = true
+            }
             notice = if (exporting) "Finish the export before leaving this photo."
                 else "Wait for the current photo operation to finish."
         } else {
@@ -4928,14 +4955,49 @@ fun PhotoEditorScreen(
     }
 
     if (workspaceNavigation.current == WorkspaceMode.PRO) {
-        key(proSession.ownerId, proMountGeneration) {
+        val mountedOwner = proSession.ownerId
+        val mountedGeneration = proMountGeneration
+        key(mountedOwner, mountedGeneration) {
+            val observer = LocalRegularEmptyProBackReadiness.current
+            val observedMount = if (observer == null) null else {
+                val host = LocalView.current
+                val mount = remember(observer, host) { RegularEmptyProBackMount(host) }
+                DisposableEffect(mount) {
+                    onDispose {
+                        mount.active = false
+                        observer(mount, null)
+                    }
+                }
+                mount
+            }
             ProWorkspaceScreenContent(
                 document = proDocument,
                 onDocument = { proDocument = it },
                 onBack = ::leaveWorkspace,
                 onSwitch = ::chooseWorkspace,
                 session = proSession,
-                onSession = { proSession = it },
+                onSession = { snapshot ->
+                    proSession = snapshot
+                    if (observer != null && observedMount != null) {
+                        val appliedDocument = proDocument
+                        val appliedBinding = snapshot.checkpointBinding
+                        val empty = appliedDocument == ProDocument() && !snapshot.documentEstablished
+                        fun stillCurrent(): Boolean {
+                            val current = proSession
+                            return empty && observedMount.active && observedMount.host.isAttachedToWindow &&
+                                workspaceNavigation.current == WorkspaceMode.PRO &&
+                                proMountGeneration == mountedGeneration && proDocument === appliedDocument &&
+                                current.ownerId == mountedOwner && !current.documentEstablished &&
+                                current.checkpointBinding == appliedBinding &&
+                                appliedBinding?.matches(appliedDocument, current) == true
+                        }
+                        observer(observedMount, if (stillCurrent()) {
+                            RegularEmptyProBackReady(
+                                observedMount, observedMount.host, mountedGeneration, ::stillCurrent
+                            )
+                        } else null)
+                    }
+                },
                 onRequestRegularTransfer = { captured, session ->
                     if (ownsProCapture(captured, session)) {
                         proSession = session
