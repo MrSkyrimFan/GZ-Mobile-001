@@ -1,0 +1,398 @@
+name: S02 native Collage code 23 to 29
+on:
+  push:
+    branches: [codex/s02-collage-native-upgrade-v2-1220]
+permissions:
+  contents: read
+env:
+  OLD_COMMIT: 46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30
+  OLD_TREE: 57b3ff2510e059184bfaefee2e781d350bf0930f
+  OLD_FIXTURE: app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollagePickerOwnershipTest.kt
+  OLD_PREIMAGE: 66aac4e218bfd846fd2837ed34a316c5b4153350
+  OLD_POSTIMAGE: 6588589f7039dafee308141274dca7b1b0649014
+  OLD_METHOD: com.greenezone.gzphotoeditor.AndroidCollagePickerOwnershipTest#savesLegacyCollageUpgradeSeedFromMountedPicker
+  NEW_COMMIT: e30447cc195590f64a2c165eb6bace7e084f6714
+  NEW_TREE: 932cb951915ecdd8d2496479e23c65cc90763182
+  NEW_PARENT: 7082b2b45d30db6489bef545e9c7e6c9df2f29ec
+  NEW_FIXTURE: app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollageNativeMigrationTest.kt
+  NEW_POSTIMAGE: f5f2ed5b2f25c5ed490621127042581d2f80f1bb
+  NEW_METHOD: com.greenezone.gzphotoeditor.AndroidCollageNativeMigrationTest#opensCode23NamedCollageAndKeepsDirtyReceiverOnMalformedOpen
+  WORKFLOW: .github/workflows/s02-collage-native-upgrade.yml
+  OLD_PATCH: .github/checks/s02-collage-v23-mounted-seed.patch
+  OLD_PATCH_BLOB: 5cd657ec6f18123a79e3603a53728dc11bdaaf1e
+  DRIVER: .github/scripts/s02-collage-native-upgrade.py
+  DRIVER_BLOB: d589e9e06fad50daf6ff8f26628cfa0d630cf7ee
+  CONVERTER: .github/scripts/android-instrumentation-receipt.py
+  CONVERTER_BLOB: 788062131dd6045f37009023d2ed5c8186ca0cbe
+  APP_ID: com.greenezone.gzphotoeditor
+  TEST_ID: com.greenezone.gzphotoeditor.test
+  RUNNER: androidx.test.runner.AndroidJUnitRunner
+
+jobs:
+  signed-inputs:
+    name: Build the two pinned ordinary APK pairs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact check scope and stage the old test overlay
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pilot-input
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True).rstrip("\n")
+
+          def require(ok, message):
+              if not ok:
+                  raise SystemExit(message)
+
+          def changed(before, after):
+              return set(git("diff", "--no-renames", "--name-only", before, after, "--").splitlines())
+
+          def verify(ref, path, blob):
+              require(git("ls-tree", ref, "--", path) == f"100644 blob {blob}\t{path}",
+                      f"Unexpected mode or blob: {ref} {path}")
+
+          e = os.environ
+          old, app, parent, wrapper = [e[k] for k in ("OLD_COMMIT", "NEW_COMMIT", "NEW_PARENT", "GITHUB_SHA")]
+          require(e["GITHUB_REF"] == "refs/heads/codex/s02-collage-native-upgrade-v2-1220", "Wrong branch")
+          require(git("rev-parse", "HEAD") == wrapper, "Checkout differs from push")
+          for ref, base in ((wrapper, app), (app, parent)):
+              require(git("rev-list", "--parents", "-n", "1", ref).split() == [ref, base], f"Wrong parent {ref}")
+          subprocess.run(["git", "merge-base", "--is-ancestor", old, parent], check=True)
+          for ref, tree in ((old, e["OLD_TREE"]), (app, e["NEW_TREE"])):
+              require(git("rev-parse", ref + "^{tree}") == tree, f"Wrong tree {ref}")
+          require(changed(parent, app) == {e["NEW_FIXTURE"]}, "Wrong application scope")
+          verify(old, e["OLD_FIXTURE"], e["OLD_PREIMAGE"])
+          for ref in (app, wrapper):
+              verify(ref, e["NEW_FIXTURE"], e["NEW_POSTIMAGE"])
+          core = ("DRIVER", "CONVERTER", "OLD_PATCH")
+          for key in core:
+              verify(wrapper, e[key], e[key + "_BLOB"])
+          required = {e[k] for k in ("WORKFLOW", "DRIVER", "OLD_PATCH")}
+          for path in required:
+              require(not git("ls-tree", app, "--", path), f"Check-only path in app: {path}")
+          if git("ls-tree", app, "--", e["CONVERTER"]) != git("ls-tree", wrapper, "--", e["CONVERTER"]):
+              required.add(e["CONVERTER"])
+          require(changed(app, wrapper) == required, "Wrong check-only scope")
+          source = {k: e[k] for k in ("OLD_COMMIT", "OLD_TREE", "OLD_FIXTURE", "OLD_PREIMAGE",
+                                     "OLD_POSTIMAGE", "OLD_METHOD", "NEW_COMMIT", "NEW_TREE",
+                                     "NEW_PARENT", "NEW_FIXTURE", "NEW_POSTIMAGE", "NEW_METHOD")}
+          source.update(wrapper=wrapper, wrapperTree=git("rev-parse", wrapper + "^{tree}"),
+                        helpers={e[k]: e[k + "_BLOB"] for k in core})
+          Path("pilot-input/source.json").write_text(json.dumps(source, indent=2) + "\n", encoding="utf-8")
+          PY
+          old="$RUNNER_TEMP/gz-collage-code23"
+          git worktree add --detach "$old" "$OLD_COMMIT"
+          git -C "$old" apply --check "$GITHUB_WORKSPACE/$OLD_PATCH"
+          git -C "$old" apply "$GITHUB_WORKSPACE/$OLD_PATCH"
+          test "$(git -C "$old" diff --name-only)" = "$OLD_FIXTURE"
+          test "$(git -C "$old" hash-object "$OLD_FIXTURE")" = "$OLD_POSTIMAGE"
+          git -C "$old" apply --reverse --check "$GITHUB_WORKSPACE/$OLD_PATCH"
+
+      - uses: actions/setup-java@v4
+        timeout-minutes: 2
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        timeout-minutes: 3
+        with:
+          gradle-version: '9.6.0'
+          cache-read-only: true
+
+      - name: Build both worktrees
+        timeout-minutes: 34
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_status=0
+          timeout --kill-after=15s 3m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            --install 'platforms;android-36' 'build-tools;36.0.0' > pilot-input/sdk.txt 2>&1 || sdk_status=$?
+          printf '%s\n' "$sdk_status" > pilot-input/sdk.exit-code.txt
+          if [[ "$sdk_status" != 0 ]]; then exit "$sdk_status"; fi
+          build_pair() {
+            local label="$1" source="$2" status=0
+            (cd "$source" && timeout --kill-after=15s 14m gradle --no-daemon --stacktrace \
+              :app:assembleDebug :app:assembleDebugAndroidTest) > "pilot-input/$label-build.txt" 2>&1 || status=$?
+            printf '%s\n' "$status" > "pilot-input/$label-build.exit-code.txt"
+            if [[ "$status" != 0 ]]; then
+              tail -n 80 "pilot-input/$label-build.txt" || true
+              return "$status"
+            fi
+            cp "$source/app/build/outputs/apk/debug/app-debug.apk" "pilot-input/$label-app.original"
+            cp "$source/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk" "pilot-input/$label-test.original"
+          }
+          build_pair old "$RUNNER_TEMP/gz-collage-code23"
+          build_pair new "$GITHUB_WORKSPACE"
+
+      - name: Verify both ordinary APK identities and sign with one disposable certificate
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="$ANDROID_HOME/build-tools/36.0.0"
+          keystore="$RUNNER_TEMP/gz-disposable-collage.jks"
+          test ! -e "$keystore"
+          keytool -genkeypair -keystore "$keystore" -alias ci-collage -storepass android -keypass android \
+            -keyalg RSA -keysize 2048 -validity 7 -dname 'CN=Disposable GZ Collage CI' > pilot-input/keytool.txt 2>&1
+          for id in old-app old-test new-app new-test; do
+            "$bin/apksigner" sign --ks "$keystore" --ks-key-alias ci-collage --ks-pass pass:android \
+              --key-pass pass:android --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false \
+              --out "pilot-input/$id.apk" "pilot-input/$id.original"
+            "$bin/apksigner" verify --verbose --print-certs "pilot-input/$id.apk" > "pilot-input/$id-signer.txt" 2>&1
+            "$bin/aapt" dump badging "pilot-input/$id.apk" > "pilot-input/$id-badging.txt"
+            "$bin/aapt" dump xmltree "pilot-input/$id.apk" AndroidManifest.xml > "pilot-input/$id-manifest.txt"
+          done
+          (cd pilot-input && sha256sum -- old-app.apk old-test.apk new-app.apk new-test.apk > apks.sha256)
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          root = Path("pilot-input")
+          labels = {"oldApp": "old-app", "oldTest": "old-test", "newApp": "new-app", "newTest": "new-test"}
+          versions, signers = {}, set()
+
+          def require(ok, error):
+              if not ok:
+                  raise SystemExit(error)
+
+          for part in labels.values():
+              test = part.endswith("-test")
+              badging = (root / f"{part}-badging.txt").read_text(encoding="utf-8").splitlines()
+              rows = [line for line in badging if line.startswith("package:")]
+              require(len(rows) == 1, f"{part}: expected one package declaration")
+              fields = re.findall(r"(?:^|\s)([A-Za-z][A-Za-z0-9_-]*)='([^']*)'", rows[0])
+              values = dict(fields)
+              require(len(values) == len(fields), f"{part}: repeated package field")
+              require(values.get("name") == os.environ["TEST_ID" if test else "APP_ID"], f"{part}: wrong package")
+              code = values.get("versionCode")
+              require(code is not None and (code == "" or re.fullmatch("[1-9][0-9]*", code)),
+                      f"{part}: invalid version code")
+              versions[part] = int(code or "0")
+              sig = (root / f"{part}-signer.txt").read_text(encoding="utf-8")
+              require(sig.splitlines().count("Verified using v2 scheme (APK Signature Scheme v2): true") == 1 and
+                      re.findall(r"^Number of signers: (.+)$", sig, re.M) == ["1"], f"{part}: invalid v2 signer")
+              digest = re.findall(r"^Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]{64})$", sig, re.M)
+              require(len(digest) == 1, f"{part}: invalid signer digest")
+              signers.add(digest[0].lower())
+              if test:
+                  manifest = (root / f"{part}-manifest.txt").read_text(encoding="utf-8")
+                  entries = re.split(r"^\s*E: instrumentation\b[^\n]*\n", manifest, flags=re.M)
+                  require(len(entries) == 2, f"{part}: expected one instrumentation")
+                  instrumentation = re.split(r"^\s*E:", entries[1], maxsplit=1, flags=re.M)[0]
+                  for key, target in (("name", "RUNNER"), ("targetPackage", "APP_ID")):
+                      actual = re.findall(rf'^\s*A: android:{key}\([^)]*\)="([^"]+)"', instrumentation, re.M)
+                      require(actual == [os.environ[target]], f"{part}: wrong instrumentation {key}")
+
+          require((versions["old-app"], versions["new-app"]) == (23, 29), "App versions differ from 23 → 29")
+          require(versions["new-test"] >= versions["old-test"], "Test package would downgrade")
+          require(len(signers) == 1, "The APK pairs do not share one disposable signer")
+          rows = [line.split() for line in (root / "apks.sha256").read_text(encoding="ascii").splitlines()]
+          require(len(rows) == 4 and all(len(row) == 2 and re.fullmatch("[0-9a-f]{64}", row[0]) for row in rows),
+                  "Invalid APK hash receipt")
+          hashes = {name: digest for digest, name in rows}
+          require(set(hashes) == {part + ".apk" for part in labels.values()} and len(set(hashes.values())) == 4,
+                  "Unexpected APK digest inventory")
+          install = {"version": 1, **{name: hashes[part + ".apk"] for name, part in labels.items()}}
+          signed = {"v2": True, "signerSha256": signers.pop(), "versions": versions, "apkSha256": hashes,
+                    **{k: os.environ[k] for k in ("APP_ID", "TEST_ID", "RUNNER")}}
+          for filename, value in (("apk-manifest.json", install), ("signed.json", signed)):
+              (root / filename).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+          for name in ("source.json", "sdk.exit-code.txt", "old-build.exit-code.txt", "new-build.exit-code.txt",
+                       "apk-manifest.json", "signed.json"):
+              print(f"===== {name} =====\n" + (root / name).read_text(encoding="utf-8"), end="")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        timeout-minutes: 3
+        with:
+          name: s02-collage-ordinary-apk-pairs
+          path: |
+            pilot-input/*.apk
+            pilot-input/*.json
+            pilot-input/apks.sha256
+          if-no-files-found: error
+          retention-days: 2
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: s02-collage-build-receipts
+          path: |
+            pilot-input/*.txt
+            pilot-input/*.json
+            pilot-input/apks.sha256
+          if-no-files-found: warn
+          retention-days: 2
+
+  migrate:
+    name: Native Collage migration on API ${{ matrix.api }}
+    needs: signed-inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 76
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    env:
+      GZ_SHARD_API: ${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Initialize tier evidence
+        timeout-minutes: 1
+        shell: bash
+        run: mkdir -p pilot-context pilot-receipts
+
+      - uses: actions/download-artifact@v4
+        timeout-minutes: 3
+        with:
+          name: s02-collage-ordinary-apk-pairs
+          path: pilot-input
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        timeout-minutes: 3
+
+      - name: Verify transferred pairs, provision the tier and stage the command
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA $NEW_COMMIT"
+          test "$(git hash-object "$DRIVER")" = "$DRIVER_BLOB"
+          test "$(git hash-object "$CONVERTER")" = "$CONVERTER_BLOB"
+          cp pilot-input/*.json pilot-input/apks.sha256 pilot-context/
+          (cd pilot-input && sha256sum --check --strict apks.sha256) | tee pilot-context/transfer-check.txt
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          source = json.loads(Path("pilot-input/source.json").read_text(encoding="utf-8"))
+          keys = ("OLD_COMMIT", "NEW_COMMIT", "OLD_METHOD", "NEW_METHOD")
+          if source.get("wrapper") != os.environ["GITHUB_SHA"] or any(source.get(k) != os.environ[k] for k in keys):
+              raise SystemExit("Transferred source/selector receipt differs")
+          PY
+          printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          sdk_status=0
+          timeout --kill-after=10s 6m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            --install 'platform-tools' 'build-tools;36.0.0' 'emulator' \
+            "system-images;android-$GZ_SHARD_API;google_apis;x86_64" > pilot-context/sdk-setup.txt 2>&1 || sdk_status=$?
+          printf '%s\n' "$sdk_status" > pilot-context/sdk-setup.exit-code.txt
+          if [[ "$sdk_status" != 0 ]]; then exit "$sdk_status"; fi
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          cat > "$RUNNER_TEMP/gz-s02-collage-native-upgrade.sh" <<'GZ_S02_COLLAGE_NATIVE_UPGRADE'
+          set -euo pipefail
+          pre_driver() {
+            sha256sum --check --strict pilot-context/guest-script.sha256 || return "$?"
+            timeout --kill-after=5s 10s "$ANDROID_HOME/platform-tools/adb" devices \
+              > pilot-context/adb-devices.stdout.txt 2> pilot-context/adb-devices.stderr.txt || return "$?"
+            serial="$(awk '$2 == "device" {print $1}' pilot-context/adb-devices.stdout.txt)" || return "$?"
+            if [[ ! "$serial" =~ ^emulator-[0-9]+$ ]]; then
+              printf '%s\n' 'Exactly one live emulator is required' >&2
+              return 65
+            fi
+          }
+          pre_status=0
+          pre_driver > pilot-context/pre-driver.stdout.txt 2> pilot-context/pre-driver.stderr.txt || pre_status=$?
+          pre_receipt_status=0
+          printf '%s\n' "$pre_status" > pilot-context/pre-driver.exit-code.txt || pre_receipt_status=$?
+          if [[ "$pre_status" != 0 ]]; then exit "$pre_status"; fi
+          if [[ "$pre_receipt_status" != 0 ]]; then exit "$pre_receipt_status"; fi
+          printf '%s\n' started > pilot-context/host-driver.exit-code.txt
+          driver_status=0
+          timeout --kill-after=20s 39m python3 "$DRIVER" \
+            --serial "$serial" --api "$GZ_SHARD_API" --receipts pilot-receipts \
+            --old-app pilot-input/old-app.apk --old-test pilot-input/old-test.apk \
+            --new-app pilot-input/new-app.apk --new-test pilot-input/new-test.apk \
+            --old-selector "$OLD_METHOD" --new-selector "$NEW_METHOD" \
+            --apk-manifest pilot-input/apk-manifest.json --junit-converter "$CONVERTER" \
+            > pilot-context/driver.stdout.txt 2> pilot-context/driver.stderr.txt || driver_status=$?
+          receipt_status=0
+          printf '%s\n' "$driver_status" > pilot-context/host-driver.exit-code.txt || receipt_status=$?
+          if [[ "$driver_status" != 0 ]]; then exit "$driver_status"; fi
+          exit "$receipt_status"
+          GZ_S02_COLLAGE_NATIVE_UPGRADE
+          bash -n "$RUNNER_TEMP/gz-s02-collage-native-upgrade.sh"
+          sha256sum "$RUNNER_TEMP/gz-s02-collage-native-upgrade.sh" | tee pilot-context/guest-script.sha256
+
+      - name: Seed, stop, replace and reopen on one guest
+        id: migrate
+        timeout-minutes: 52
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash -euo pipefail "$RUNNER_TEMP/gz-s02-collage-native-upgrade.sh"
+
+      - name: Preserve the exact tier result
+        if: always()
+        timeout-minutes: 2
+        env:
+          EMULATOR_OUTCOME: ${{ steps.migrate.outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$EMULATOR_OUTCOME" > pilot-context/emulator-outcome.txt
+          for path in pilot-context/sdk-setup.exit-code.txt pilot-context/pre-driver.exit-code.txt \
+            pilot-context/pre-driver.stderr.txt pilot-context/adb-devices.stderr.txt \
+            pilot-context/host-driver.exit-code.txt pilot-context/emulator-outcome.txt \
+            pilot-receipts/driver-exit.txt pilot-receipts/summary.json pilot-receipts/first-failure.json; do
+            if [[ -f "$path" ]]; then printf '===== %s =====\n' "$path"; cat "$path"; fi
+          done
+          test "$EMULATOR_OUTCOME" = success
+          cmp -s <(printf '0\n') pilot-context/pre-driver.exit-code.txt
+          cmp -s <(printf '0\n') pilot-context/host-driver.exit-code.txt
+          cmp -s <(printf '0\n') pilot-receipts/driver-exit.txt
+          test -s pilot-receipts/summary.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: s02-collage-migration-api-${{ matrix.api }}
+          path: |
+            pilot-context/
+            pilot-receipts/
+          if-no-files-found: warn
+          retention-days: 2
