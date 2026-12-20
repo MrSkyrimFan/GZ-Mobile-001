@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
@@ -23,6 +24,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -66,11 +68,73 @@ import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
+import java.io.DataInputStream
 import java.io.File
+import java.nio.channels.Channels
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
+import java.nio.file.OpenOption
+import java.nio.file.Path
+import java.nio.file.SecureDirectoryStream
+import java.nio.file.StandardOpenOption.READ
+import java.nio.file.attribute.BasicFileAttributeView
+import java.nio.file.attribute.BasicFileAttributes
+import java.util.UUID
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Process
+import android.os.UserHandle
+import android.os.SystemClock
+import android.view.Display
+import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowId
+import android.view.WindowManager
+import android.view.inspector.WindowInspector
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.AndroidUiDispatcher
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import com.greenezone.gzphotoeditor.editor.PendingExport
+import com.greenezone.gzphotoeditor.ui.LocalRegularEmptyProBackReadiness
+import com.greenezone.gzphotoeditor.ui.LocalRegularPngFirstWrite
+import com.greenezone.gzphotoeditor.ui.RegularEmptyProBackReady
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+import org.junit.Assert.assertSame
 
 @RunWith(AndroidJUnit4::class)
 class AndroidExportRecoveryTest {
@@ -82,16 +146,21 @@ class AndroidExportRecoveryTest {
 
     private class DelayedPicker(
         private val source: Uri,
-        pickingRequestCode: Int? = null
+        pickingRequestCode: Int? = null,
+        private val trackDeliveries: Boolean = false
     ) : ActivityResultRegistryOwner {
         var exportRequestCode: Int? = pickingRequestCode
             private set
         var launches = 0
             private set
+        var deliveries = 0
+            private set
+        private var armed = true
 
         override val activityResultRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
                 input: I, options: ActivityOptionsCompat?) {
+                check(armed) { "The old export picker generation is detached" }
                 when (contract) {
                     is ActivityResultContracts.PickVisualMedia ->
                         dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(source))
@@ -107,7 +176,11 @@ class AndroidExportRecoveryTest {
             }
         }
 
+        fun disarm() { armed = false }
+
         fun deliver(resultCode: Int, destination: Uri?) {
+            check(armed) { "The old export picker generation is detached" }
+            if (trackDeliveries) deliveries++
             activityResultRegistry.dispatchResult(requireNotNull(exportRequestCode), resultCode,
                 destination?.let { Intent().setData(it) })
         }
@@ -122,41 +195,133 @@ class AndroidExportRecoveryTest {
 
     @Test fun delayedDestinationWritesTheMirroredPhotoAfterActivityRecreationOnlyOnce() {
         val taskId = rule.activity.taskId
-        withDelayedExport { registry, _, destination, duplicateDestination ->
-            assertEquals(taskId, rule.activity.taskId)
-            rule.runOnIdle {
-                registry.deliver(Activity.RESULT_OK, destination)
-                registry.deliver(Activity.RESULT_OK, duplicateDestination)
+        val owned = OwnedDelayedExport()
+        withDelayedExport(owned) { registry, source, destination, duplicateDestination ->
+            val host = owned.current()
+            assertSame(host.activity, rule.activity)
+            assertEquals(taskId, host.activity.taskId)
+            val expected = checkNotNull(owned.picking)
+            val requestCode = checkNotNull(owned.recreatedRequestCode)
+            val original = readExportBytes(source)
+            val exportUntil = exportDeadline()
+            val recovery = host.awaitRecoveryDialog(exportUntil)
+            val beforeDismiss = owned.photoJournal.picking(requestCode)
+            beforeDismiss.requirePicking(expected)
+            assertArrayEquals(SENTINEL, readExportBytes(destination))
+            assertArrayEquals(SENTINEL, readExportBytes(duplicateDestination))
+            onExportMain(exportUntil) { host.requireUndelivered(requestCode) }
+
+            host.dismissRecoveryWithNativeBack(exportUntil, recovery)
+            host.await(exportUntil, "Resume export detached and the same Regular photo regained its window") {
+                ready && !recovery.decor.isAttachedToWindow && !recovery.root.isAttachedToWindow &&
+                    photo == recovery.photo && !hasDialog
             }
-            rule.waitUntil(15_000) {
-                rule.onAllNodesWithText("Saved 256 × 128", substring = true).fetchSemanticsNodes().isNotEmpty()
+            val afterDismiss = owned.photoJournal.picking(requestCode)
+            beforeDismiss.requireSame(afterDismiss)
+            onExportMain(exportUntil) { host.requireUndelivered(requestCode) }
+            assertArrayEquals(original, readExportBytes(source))
+            assertArrayEquals(SENTINEL, readExportBytes(destination))
+            assertArrayEquals(SENTINEL, readExportBytes(duplicateDestination))
+            val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+            afterDismiss.requirePicking(pending)
+            afterDismiss.requireSame(owned.photoJournal.picking(requestCode))
+
+            host.await(exportUntil, "the recreated Regular photo is displayed") {
+                ready && canvasState == "Editing controls shown"
             }
-            val actual = resolver.openInputStream(destination)!!.use {
-                requireNotNull(BitmapFactory.decodeStream(it))
+            rule.onNodeWithContentDescription(PHOTO_CANVAS).performTouchInput {
+                if (Looper.myLooper() === Looper.getMainLooper()) host.requireForeground()
+                else onExportMain(exportUntil) { host.requireForeground() }
+                click()
             }
+            host.await(exportUntil, "the canvas tap hides editing controls before delivery") {
+                ready && canvasState == "Editing controls hidden" && !hasDialog
+            }
+            val hold = host.armWrite(pending, destination, exportUntil)
+            try {
+                onExportMain(exportUntil) {
+                    host.requireForeground()
+                    registry.deliver(Activity.RESULT_OK, destination)
+                    registry.deliver(Activity.RESULT_OK, duplicateDestination)
+                }
+                val firstWrite = hold.awaitWrite()
+                check(firstWrite > 0) { "The provider did not return a positive write" }
+                onExportMain(exportUntil) {
+                    host.requireForeground()
+                    check(hold.isHeld && host.readFrame().canvasState == "Editing controls hidden")
+                }
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                host.await(exportUntil, "Back keeps the photo and displays the active export wait notice") {
+                    hold.isHeld && ready && canvasState == "Editing controls shown" &&
+                        hasText(EXPORT_WAIT) && EMPTY_REGULAR !in texts && !hasDialog
+                }
+                val writing = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(pending.id, writing.id)
+                assertEquals(pending.nativeOwnerId ?: pending.id, writing.nativeOwnerId ?: writing.id)
+                assertEquals(pending.recipe, writing.recipe)
+                assertEquals(destination.toString(), writing.destination)
+                assertArrayEquals(original, readExportBytes(source))
+                assertArrayEquals(SENTINEL, readExportBytes(duplicateDestination))
+            } finally {
+                hold.release()
+            }
+            host.await(exportUntil, "the closed provider write is acknowledged exactly once") {
+                ready && host.completed.get() == 1 && texts.any { it.startsWith("Saved 256 × 128") }
+            }
+            val outputBytes = readExportBytes(destination)
+            val actual = requireNotNull(BitmapFactory.decodeByteArray(outputBytes, 0, outputBytes.size))
             try {
                 assertEquals(256, actual.width)
                 assertEquals(128, actual.height)
                 assertEquals(Color.BLUE, actual.getPixel(30, 62))
                 assertEquals(Color.RED, actual.getPixel(226, 62))
             } finally { actual.recycle() }
-            assertArrayEquals(SENTINEL, resolver.openInputStream(duplicateDestination)!!.use { it.readBytes() })
-            assertNull(journal.read(ExportWorkspace.PHOTO))
+            assertArrayEquals(SENTINEL, readExportBytes(duplicateDestination))
+            assertArrayEquals(original, readExportBytes(source))
+            owned.photoJournal.requireCompleted()
+            owned.completedPng = outputBytes
+            onExportMain(exportUntil) { assertEquals(0, registry.launches) }
 
-            rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
-            rule.onNodeWithText("Unsaved changes").assertIsDisplayed()
-            rule.onNodeWithText("Discard").performClick()
-            rule.onNodeWithText("Choose Options → New Photo to begin.").assertIsDisplayed()
+            val departureUntil = exportDeadline()
+            onExportMain(departureUntil) {
+                host.requireForeground()
+                host.activity.onBackPressedDispatcher.onBackPressed()
+            }
+            val insideDialog = hasAnyAncestor(isDialog())
+            val unsaved = hasText("Unsaved changes", substring = false) and insideDialog
+            rule.waitUntil(remainingExport(departureUntil)) {
+                rule.onAllNodes(unsaved).fetchSemanticsNodes().size == 1 && rule.onNode(unsaved).isDisplayed()
+            }
+            rule.onNode(unsaved).assertIsDisplayed()
+            rule.onNode(hasText("Discard", substring = false) and insideDialog).performClick()
+            host.await(departureUntil, "the first empty Regular screen is displayed after Discard") {
+                emptyRegular
+            }
             rule.onNodeWithContentDescription("Choose editing workspace").performClick()
             rule.onNodeWithText("Photo editing Pro").performClick()
-            rule.waitUntil(15_000) {
-                rule.onAllNodesWithText("Open a photo or create a canvas from Options.")
-                    .fetchSemanticsNodes().isNotEmpty()
+            host.await(departureUntil, "empty Pro is displayed and its exact mounted owner can leave") {
+                ready && hasText(EMPTY_PRO) && EMPTY_REGULAR !in texts && proReady && !hasDialog
             }
-            rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
-            rule.onNodeWithText("Choose Options → New Photo to begin.").assertIsDisplayed()
-            rule.waitForIdle()
-            rule.onNodeWithTag("photo-tools").assertDoesNotExist()
+            host.awaitFrame(departureUntil)
+            check(rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty())
+            onExportMain(departureUntil) {
+                host.requireForeground()
+                val ready = host.currentReadyPro() ?: error("The mounted empty Pro owner changed before Back")
+                val frame = host.readFrame()
+                check(frame.hasText(EMPTY_PRO) && EMPTY_REGULAR !in frame.texts && !frame.hasDialog)
+                check(ready.isCurrent())
+                host.activity.onBackPressedDispatcher.onBackPressed()
+            }
+            host.await(departureUntil, "the same recreated host displays the second empty Regular screen") {
+                emptyRegular && !proReady
+            }
+            host.awaitFrame(departureUntil)
+            host.await(departureUntil, "the second empty Regular screen stays mounted without the photo or Pro") {
+                emptyRegular && !proReady
+            }
+            check(rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty())
+            assertSame(host.activity, rule.activity)
+            owned.photoJournal.requireCompleted()
         }
     }
 
@@ -471,16 +636,777 @@ class AndroidExportRecoveryTest {
         }
     }
 
-    private fun withDelayedExport(test: (DelayedPicker, Uri, Uri, Uri) -> Unit) {
-        journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
+    private fun readExportBytes(uri: Uri): ByteArray =
+        requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+    private fun exportDeadline(): Long = SystemClock.elapsedRealtime() + EXPORT_WAIT_MS
+
+    private fun remainingExport(until: Long): Long =
+        (until - SystemClock.elapsedRealtime()).also { check(it > 0) { "S04 deadline elapsed" } }
+
+    private fun <T> onExportMain(until: Long, action: () -> T): T {
+        val task = FutureTask {
+            remainingExport(until)
+            action()
+        }
+        check(Handler(Looper.getMainLooper()).post(task))
+        try {
+            return task.get(remainingExport(until), TimeUnit.MILLISECONDS)
+        } catch (failure: ExecutionException) {
+            throw failure.cause ?: failure
+        } catch (failure: Throwable) {
+            task.cancel(false)
+            throw failure
+        }
+    }
+
+    private class HeldPngWrite(
+        private val pending: PendingExport,
+        private val destination: Uri,
+        private val until: Long
+    ) {
+        private val entry = CountDownLatch(1)
+        private val unblock = CountDownLatch(1)
+        private val length = AtomicInteger()
+        @Volatile private var returned = false
+
+        val isHeld: Boolean
+            get() = entry.count == 0L && unblock.count != 0L && !returned
+
+        fun reached(record: PendingExport, output: Uri, bytes: Int) {
+            try {
+                check(Looper.myLooper() !== Looper.getMainLooper())
+                check(record.id == pending.id && record.recipe == pending.recipe && output == destination &&
+                    (record.nativeOwnerId ?: record.id) == (pending.nativeOwnerId ?: pending.id)) {
+                    "The PNG writer did not acquire the exact pending owner and destination"
+                }
+                check(bytes > 0 && length.compareAndSet(0, bytes)) { "Unexpected PNG write observation" }
+                entry.countDown()
+                val remaining = until - SystemClock.elapsedRealtime()
+                check(remaining > 0 && unblock.await(remaining, TimeUnit.MILLISECONDS)) {
+                    "The held PNG writer was not released before the deadline"
+                }
+            } finally {
+                returned = true
+            }
+        }
+
+        fun awaitWrite(): Int {
+            val remaining = until - SystemClock.elapsedRealtime()
+            check(remaining > 0 && entry.await(remaining, TimeUnit.MILLISECONDS) && isHeld) {
+                "The exact provider write did not reach its positive held boundary"
+            }
+            return length.get()
+        }
+
+        fun release() = unblock.countDown()
+    }
+
+    private data class RawPhotoExport(val request: ByteArray, val resolutions: ByteArray?) {
+        fun requirePicking(expected: PendingExport) {
+            val raw = JSONObject(String(request, Charsets.UTF_8))
+            assertEquals(1, raw.getInt("version"))
+            assertEquals(ExportWorkspace.PHOTO.name, raw.getString("workspace"))
+            assertEquals(PendingExportPhase.PICKING, expected.phase)
+            assertEquals(PendingExportPhase.PICKING.name, raw.getString("phase"))
+            assertNull(expected.destination)
+            assertFalse(raw.has("destination"))
+            assertEquals(expected.id, raw.getString("id"))
+            assertEquals(expected.recipe, raw.getString("recipe"))
+            assertEquals(expected.nativeOwnerId ?: expected.id,
+                raw.optString("nativeOwnerId").ifEmpty { raw.getString("id") })
+        }
+
+        fun requireSame(after: RawPhotoExport) {
+            assertArrayEquals("Exact pending PHOTO record", request, after.request)
+            if (resolutions == null) assertNull("No new native-resolution record", after.resolutions)
+            else assertArrayEquals("Exact native-resolution record", resolutions, checkNotNull(after.resolutions))
+        }
+    }
+
+    private fun readPlainFile(path: Path, maxBytes: Long): ByteArray {
+        check(Files.isRegularFile(path, NOFOLLOW_LINKS)) { "Unknown file type at " + path.fileName }
+        return Files.newByteChannel(path, READ, NOFOLLOW_LINKS).use { channel ->
+            val size = channel.size()
+            check(size in 1L..maxBytes)
+            val content = ByteArray(size.toInt())
+            val input = DataInputStream(Channels.newInputStream(channel))
+            input.readFully(content)
+            check(input.read() == -1 && channel.size() == size)
+            content
+        }
+    }
+
+    private class OwnedPhotoJournal(private val files: Path) {
+        private data class DirectoryKey(val native: OwnedFileKey, val opened: Any)
+
+        private data class Snapshot(val directory: DirectoryKey?, val photo: ByteArray?, val resolutions: ByteArray?) {
+            fun picking(): RawPhotoExport =
+                RawPhotoExport(checkNotNull(photo) { "Missing raw PHOTO request" }, resolutions)
+        }
+
+        private data class Published(
+            val directory: DirectoryKey, val requestCode: Int, val id: String, val seed: RawPhotoExport
+        )
+
+        private val directory = files.resolve("pending-exports")
+        private val filesKey = checkNotNull(nativeDirectoryKey(files))
+        private val initialDirectory = snapshot().let {
+            check(it.photo == null && it.resolutions == null) { "Unknown prior PHOTO or native-resolution record" }
+            it.directory
+        }
+        private var published: Published? = null
+
+        fun bindPublishedPicking(requestCode: Int): RawPhotoExport {
+            check(published == null)
+            val current = snapshot(initialDirectory, requireOnlyPhotoEntries = initialDirectory == null)
+            val key = checkNotNull(current.directory) { "The chooser has no published journal directory" }
+            val record = current.picking()
+            check(record.resolutions == null) { "An unexpected native reservation already exists at PNG chooser publication" }
+            val seed = RawPhotoExport(record.request.copyOf(), null)
+            published = Published(key, requestCode, pickingId(seed), seed)
+            return record
+        }
+
+        fun picking(requestCode: Int): RawPhotoExport {
+            val authority = checkNotNull(published)
+            check(authority.requestCode == requestCode) { "Different external PNG request code" }
+            val record = boundSnapshot(authority).picking()
+            check(pickingId(record) == authority.id) { "Different pending PHOTO request" }
+            authority.seed.requireSame(record)
+            return record
+        }
+
+        fun requireCompleted() {
+            val current = boundSnapshot(checkNotNull(published))
+            check(current.photo == null) { "A PHOTO request still has custody" }
+            val reservations = current.resolutions
+            check(reservations == null || reservations.contentEquals("{}".toByteArray(Charsets.UTF_8))) {
+                "The native export reservation has no cleanup authority"
+            }
+        }
+
+        private fun boundSnapshot(authority: Published): Snapshot = snapshot(authority.directory)
+
+        private fun pickingId(record: RawPhotoExport): String {
+            val raw = JSONObject(String(record.request, Charsets.UTF_8))
+            check(raw.getInt("version") == 1 && raw.getString("workspace") == ExportWorkspace.PHOTO.name)
+            check(raw.getString("phase") == PendingExportPhase.PICKING.name && !raw.has("destination"))
+            check(raw.getString("mime") == "image/png" && raw.getString("recipe").isNotEmpty())
+            val id = raw.getString("id")
+            check(UUID.fromString(id).toString() == id)
+            return id
+        }
+
+        private fun nativeDirectoryKey(path: Path): OwnedFileKey? {
+            val stat = try {
+                Os.lstat(path.toString())
+            } catch (failure: ErrnoException) {
+                if (failure.errno == OsConstants.ENOENT) return null
+                throw failure
+            }
+            check(OsConstants.S_ISDIR(stat.st_mode) && stat.st_uid == Process.myUid()) {
+                "Unknown native journal directory at " + path.fileName
+            }
+            return OwnedFileKey(stat.st_dev, stat.st_ino)
+        }
+
+        private fun attributes(parent: SecureDirectoryStream<Path>, name: Path): BasicFileAttributes? = try {
+            checkNotNull(parent.getFileAttributeView(name, BasicFileAttributeView::class.java, NOFOLLOW_LINKS))
+                .readAttributes()
+        } catch (_: NoSuchFileException) {
+            null
+        }
+
+        private fun openDirectoryKey(parent: SecureDirectoryStream<Path>): Any {
+            val actual = checkNotNull(parent.getFileAttributeView(BasicFileAttributeView::class.java)).readAttributes()
+            check(actual.isDirectory)
+            return checkNotNull(actual.fileKey())
+        }
+
+        private fun snapshot(
+            expectedDirectory: DirectoryKey? = null,
+            requireOnlyPhotoEntries: Boolean = false
+        ): Snapshot =
+            Files.newDirectoryStream(files).use { entries ->
+                val root = entries as? SecureDirectoryStream<Path> ?: error("No secure native filesDir stream")
+                val rootKey = openDirectoryKey(root)
+                fun verifyRoot() {
+                    val current = Files.readAttributes(files, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+                    check(current.isDirectory && current.fileKey() == rootKey && nativeDirectoryKey(files) == filesKey) {
+                        "The native filesDir changed"
+                    }
+                }
+                verifyRoot()
+                val relative = directory.fileName
+                val entry = attributes(root, relative)
+                val nativeKey = nativeDirectoryKey(directory)
+                if (entry == null) {
+                    check(expectedDirectory == null) { "The published journal directory disappeared" }
+                    check(nativeKey == null && attributes(root, relative) == null && nativeDirectoryKey(directory) == null) {
+                        "Journal directory changed during the absence check"
+                    }
+                    verifyRoot()
+                    return@use Snapshot(null, null, null)
+                }
+                check(entry.isDirectory && nativeKey != null) { "The native journal parent is unproven" }
+                val key = DirectoryKey(nativeKey, checkNotNull(entry.fileKey()))
+                check(expectedDirectory == null || key == expectedDirectory) { "The journal directory was replaced" }
+                fun verifyDirectory() {
+                    val current = attributes(root, relative)
+                    check(current?.isDirectory == true && current.fileKey() == key.opened &&
+                        nativeDirectoryKey(directory) == key.native) { "The native journal directory changed" }
+                    verifyRoot()
+                }
+                root.newDirectoryStream(relative, NOFOLLOW_LINKS).use { journal ->
+                    check(openDirectoryKey(journal) == key.opened) { "The journal directory changed during open" }
+                    verifyDirectory()
+                    val photoPath = files.fileSystem.getPath("PHOTO.json")
+                    val resolutionPath = files.fileSystem.getPath("native-resolutions.json")
+                    fun requireNoSidecars() {
+                        for (name in listOf(photoPath, resolutionPath)) {
+                            for (family in listOf("", ".save-pending", ".save-previous")) {
+                                for (suffix in listOf("", ".bak", ".new")) {
+                                    if (family.isEmpty() && suffix.isEmpty()) continue
+                                    val sibling = files.fileSystem.getPath(name.toString() + family + suffix)
+                                    check(attributes(journal, sibling) == null) { "Unsettled export record at " + sibling }
+                                }
+                            }
+                        }
+                    }
+                    requireNoSidecars()
+                    val photoEntry = attributes(journal, photoPath)
+                    val resolutionEntry = attributes(journal, resolutionPath)
+                    val photo = readRecord(journal, photoPath, photoEntry, 12_000_000L)
+                    val resolutions = readRecord(journal, resolutionPath, resolutionEntry, 2048L)
+                    requireNoSidecars()
+                    verifyRecord(journal, photoPath, photoEntry)
+                    verifyRecord(journal, resolutionPath, resolutionEntry)
+                    if (requireOnlyPhotoEntries) {
+                        val expected = setOfNotNull(photoPath.takeIf { photo != null },
+                            resolutionPath.takeIf { resolutions != null })
+                        check(journal.map { it.fileName }.toSet() == expected) {
+                            "A newly published journal directory has an unexplained entry"
+                        }
+                    }
+                    verifyDirectory()
+                    Snapshot(key, photo, resolutions)
+                }
+            }
+
+        private fun readRecord(
+            journal: SecureDirectoryStream<Path>,
+            name: Path,
+            entry: BasicFileAttributes?,
+            maxBytes: Long
+        ): ByteArray? {
+            if (entry == null) return null
+            check(entry.isRegularFile && entry.fileKey() != null && entry.size() in 1L..maxBytes) {
+                "Unowned raw export record at " + name
+            }
+            return journal.newByteChannel(name, setOf<OpenOption>(READ, NOFOLLOW_LINKS)).use { channel ->
+                check(channel.size() == entry.size()) { "Raw export extent changed at " + name }
+                val content = ByteArray(entry.size().toInt())
+                val input = DataInputStream(Channels.newInputStream(channel))
+                input.readFully(content)
+                check(input.read() == -1 && channel.size() == entry.size()) { "Raw export extent changed at " + name }
+                content
+            }
+        }
+
+        private fun verifyRecord(journal: SecureDirectoryStream<Path>, name: Path, before: BasicFileAttributes?) {
+            val after = attributes(journal, name)
+            val unchanged = if (before == null) after == null
+            else after?.isRegularFile == true && after.fileKey() == before.fileKey() &&
+                after.size() == before.size() && after.lastModifiedTime() == before.lastModifiedTime()
+            check(unchanged) { "Raw export authority changed at " + name }
+        }
+    }
+
+    private data class OwnedFileKey(val device: Long, val inode: Long)
+
+    private inner class OwnedExportDirectory(val directory: File) {
+        private val parent = checkNotNull(directory.parentFile)
+        private val parentKey = identity(parent, directory = true)
+        private val key = identity(directory, directory = true)
+        private val files = linkedMapOf<File, OwnedFileKey>()
+
+        fun record(file: File) {
+            check(file.parentFile == directory)
+            check(files.put(file, identity(file, directory = false)) == null)
+        }
+
+        private fun verifyEntries(expected: Set<String>) {
+            check(identity(parent, directory = true) == parentKey)
+            check(identity(directory, directory = true) == key)
+            check(files.keys.map { it.name }.toSet() == expected)
+            check(directory.list()?.toSet() == expected) { "The invocation directory has an unexplained entry" }
+            for ((file, capturedKey) in files) {
+                check(identity(file, directory = false) == capturedKey)
+            }
+        }
+
+        fun clean(expected: Map<String, ByteArray>) {
+            verifyEntries(expected.keys)
+            for (file in files.keys) {
+                val bytes = expected.getValue(file.name)
+                assertArrayEquals("Owned invocation file " + file.name, bytes,
+                    readPlainFile(file.toPath(), bytes.size.toLong()))
+            }
+            verifyEntries(expected.keys)
+            for (file in files.keys) Files.delete(file.toPath())
+            Files.delete(directory.toPath())
+        }
+
+        private fun identity(file: File, directory: Boolean): OwnedFileKey {
+            val stat = Os.lstat(file.path)
+            val exactType = if (directory) OsConstants.S_ISDIR(stat.st_mode)
+                else OsConstants.S_ISREG(stat.st_mode) && stat.st_nlink == 1L
+            check(exactType && stat.st_uid == Process.myUid()) { "Unowned fixture entry at " + file.name }
+            return OwnedFileKey(stat.st_dev, stat.st_ino)
+        }
+    }
+
+    private data class HistoryControls(val visible: Int, val enabled: Int)
+
+    private data class PhotoSurface(
+        val canvasState: String?, val canvasCount: Int, val canvasBounds: androidx.compose.ui.geometry.Rect?,
+        val photoTools: Boolean, val undo: HistoryControls, val redo: HistoryControls
+    )
+
+    private data class RecoveryDialog(
+        val decor: View, val root: View, val windowId: WindowId, val token: IBinder, val photo: PhotoSurface
+    )
+
+    private data class DelayedExportFrame(
+        val ready: Boolean = false,
+        val texts: List<String> = emptyList(),
+        val canvasState: String? = null,
+        val canvasCount: Int = 0,
+        val photoTools: Boolean = false,
+        val hasDialog: Boolean = false,
+        val enabledHistory: Boolean = false,
+        val proReady: Boolean = false,
+        val canvasBounds: androidx.compose.ui.geometry.Rect? = null,
+        val undo: HistoryControls = HistoryControls(0, 0),
+        val redo: HistoryControls = HistoryControls(0, 0),
+        val focus: String = ""
+    ) {
+        val photo get() = PhotoSurface(canvasState, canvasCount, canvasBounds, photoTools, undo, redo)
+
+        fun hasText(text: String): Boolean = texts.count { it == text } == 1
+
+        val emptyRegular: Boolean
+            get() = ready && hasText(EMPTY_REGULAR) && EMPTY_PRO !in texts && canvasCount == 0 &&
+                !photoTools && !hasDialog && !enabledHistory
+    }
+
+    private inner class OwnedDelayedExport {
+        val photoJournal = OwnedPhotoJournal(context.filesDir.toPath())
+        private var mounted: DelayedExportMount? = null
+        var picking: PendingExport? = null
+        var recreatedRequestCode: Int? = null
+        var completedPng: ByteArray? = null
+
+        fun install(activity: ComponentActivity, registry: DelayedPicker) {
+            check(mounted == null)
+            val next = DelayedExportMount(activity, registry)
+            mounted = next
+            next.install()
+        }
+
+        fun current(): DelayedExportMount = checkNotNull(mounted)
+
+        fun drain() {
+            val previous = mounted ?: return
+            previous.drain()
+            mounted = null
+        }
+    }
+
+    private inner class DelayedExportMount(
+        val activity: ComponentActivity,
+        private val registry: DelayedPicker
+    ) {
+        private val lifetime = Job()
+        private val write = AtomicReference<HeldPngWrite?>()
+        val completed = AtomicInteger()
+        private val proObservers = mutableMapOf<Any, RegularEmptyProBackReady>()
+        private var view: ComposeView? = null
+        private var recomposer: Recomposer? = null
+        private var token: IBinder? = null
+        private var composed = false
+        private var drainAttempted = false
+        private val recoveryBackRunning = AtomicBoolean(false)
+
+        fun install() {
+            val until = exportDeadline()
+            onExportMain(until) {
+                val host = ComposeView(activity)
+                view = host
+                val owner = host.createLifecycleAwareWindowRecomposer(AndroidUiDispatcher.Main + lifetime, activity.lifecycle)
+                recomposer = owner
+                host.setParentCompositionContext(owner)
+                activity.addContentView(host,
+                    ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                check(host.isAttachedToWindow && host.findViewTreeLifecycleOwner() === activity)
+                host.setContent {
+                    CompositionLocalProvider(
+                        LocalActivityResultRegistryOwner provides registry,
+                        LocalRegularPngFirstWrite provides { request, destination, length ->
+                            checkNotNull(write.get()) { "PNG delivery did not have a fixture-owned hold" }
+                                .reached(request, destination, length)
+                        },
+                        LocalRegularEmptyProBackReadiness provides { mount, ready ->
+                            if (ready == null) proObservers.remove(mount)
+                            else {
+                                check(ready.mountToken === mount)
+                                proObservers[mount] = ready
+                            }
+                        }
+                    ) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            PhotoEditorScreen(onNativeExportStage = { stage ->
+                                if (stage == "Completion acknowledged") completed.incrementAndGet()
+                            })
+                        }
+                    }
+                    SideEffect { composed = true }
+                }
+            }
+            awaitFrame(until)
+        }
+
+        fun armWrite(pending: PendingExport, output: Uri, until: Long): HeldPngWrite =
+            HeldPngWrite(pending, output, until).also { check(write.compareAndSet(null, it)) }
+
+        private fun sameWindow(host: ComposeView, window: IBinder): Boolean =
+            view === host && host.isAttachedToWindow && host.isShown && host.windowToken === window &&
+                host.findViewTreeLifecycleOwner() === activity && host.width > 0 && host.height > 0
+
+        private fun activityHasInput(child: View): Boolean {
+            val host = view ?: return false
+            val window = token ?: return false
+            val decor = activity.window.decorView
+            val id = decor.windowId ?: return false
+            return composed && sameWindow(host, window) && child.isAttachedToWindow &&
+                child.isShown && child.windowToken === window && child.rootView === decor &&
+                host.rootView === decor && decor.windowToken === window &&
+                host.windowId == id && child.windowId == id &&
+                decor.display?.displayId == Display.DEFAULT_DISPLAY &&
+                activity.lifecycle.currentState == Lifecycle.State.RESUMED && activity.hasWindowFocus() &&
+                decor.hasWindowFocus() && host.hasWindowFocus() && child.hasWindowFocus() && id.isFocused
+        }
+
+        fun requireForeground() {
+            val child = semanticsRoot()?.view
+            check(child != null && activityHasInput(child)) {
+                "The recreated export host does not own the active window. " + focusSample(child)
+            }
+        }
+
+        fun requireUndelivered(requestCode: Int) {
+            assertEquals(requestCode, registry.exportRequestCode)
+            assertEquals("Restored registry launch count", 0, registry.launches)
+            assertEquals("Restored registry delivery count", 0, registry.deliveries)
+            assertEquals("Export completion count", 0, completed.get())
+        }
+
+        fun awaitFrame(until: Long) {
+            val committed = CountDownLatch(1)
+            while (committed.count != 0L) {
+                val registered = onExportMain(until) {
+                    val host = checkNotNull(view)
+                    val window = host.windowToken
+                    if (!composed || window == null || !sameWindow(host, window)) false
+                    else {
+                        check(host.isHardwareAccelerated && host.viewTreeObserver.isAlive)
+                        host.viewTreeObserver.registerFrameCommitCallback {
+                            Handler(Looper.getMainLooper()).post {
+                                if (sameWindow(host, window) && composed) {
+                                    token = window
+                                    committed.countDown()
+                                }
+                            }
+                        }
+                        host.postInvalidateOnAnimation()
+                        true
+                    }
+                }
+                if (registered) {
+                    check(committed.await(remainingExport(until), TimeUnit.MILLISECONDS)) {
+                        "The owned export generation did not commit a frame"
+                    }
+                } else SystemClock.sleep(minOf(16L, remainingExport(until)))
+            }
+        }
+
+        private fun semanticsRoot(): ViewRootForTest? {
+            val host = view ?: return null
+            val window = token ?: return null
+            if (!composed || !sameWindow(host, window) || host.childCount != 1) return null
+            val child = host.getChildAt(0)
+            val root = child as? ViewRootForTest ?: return null
+            return root.takeIf { it.view === child && child.isAttachedToWindow && child.windowToken === window }
+        }
+
+        private fun focusSample(child: View?): String {
+            val host = view
+            val decor = activity.window.decorView
+            val focused = WindowInspector.getGlobalWindowViews().filter {
+                it.isAttachedToWindow && (it.hasWindowFocus() || it.windowId?.isFocused == true)
+            }.map {
+                it.javaClass.simpleName + "@" + System.identityHashCode(it) + "/display=" + it.display?.displayId +
+                    "/window=" + it.windowId + "/client=" + it.hasWindowFocus() + "/server=" + it.windowId?.isFocused
+            }
+            return "lifecycle=" + activity.lifecycle.currentState + ", activity=" + activity.hasWindowFocus() +
+                ", decor=" + decor.hasWindowFocus() + ", host=" + host?.hasWindowFocus() +
+                ", child=" + child?.hasWindowFocus() + ", windowId=" + decor.windowId +
+                ", server=" + decor.windowId?.isFocused + ", focusedRoots=" + focused
+        }
+
+        private fun dialogContentIn(view: View): List<View> {
+            if (view is ViewRootForTest) return if (view.view === view) listOf(view) else emptyList()
+            if (view !is ViewGroup) return emptyList()
+            return (0 until view.childCount).flatMap { dialogContentIn(view.getChildAt(it)) }
+        }
+
+        private fun recoveryDialog(frame: DelayedExportFrame): RecoveryDialog? {
+            val host = view ?: return null
+            val activityDecor = activity.window.decorView
+            val hostToken = token ?: return null
+            if (!sameWindow(host, hostToken) || host.rootView !== activityDecor ||
+                host.display?.displayId != Display.DEFAULT_DISPLAY || activity.lifecycle.currentState != Lifecycle.State.RESUMED ||
+                Process.myUserHandle() != UserHandle.getUserHandleForUid(0) ||
+                frame.canvasCount != 1 || frame.canvasState != "Editing controls shown" ||
+                !frame.photoTools || frame.hasDialog) return null
+
+            val decor = WindowInspector.getGlobalWindowViews().singleOrNull {
+                it !== activityDecor && it.isAttachedToWindow && it.isShown && it.hasWindowFocus() &&
+                    it.windowId?.isFocused == true && it.display?.displayId == Display.DEFAULT_DISPLAY
+            } ?: return null
+            val root = dialogContentIn(decor).singleOrNull {
+                it.isAttachedToWindow && it.isShown && it.hasWindowFocus() && it.rootView === decor &&
+                    it.windowToken != null && it.windowToken === decor.windowToken && it.windowToken !== hostToken &&
+                    it.windowId == decor.windowId && it.findViewTreeLifecycleOwner() === activity
+            } ?: return null
+            val provider = root.parent as? DialogWindowProvider ?: return null
+            val layout = provider as? View ?: return null
+            val window = provider.window
+            if (window.decorView !== decor || !layout.isShown || layout.rootView !== decor) return null
+            if (window.attributes.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0) return null
+
+            val dialog = root as ViewRootForTest
+            val nodes = visibleNodes(dialog)
+            val title = hasText("Resume export", substring = false)
+            val retry = hasText("Retry export", substring = false) and isEnabled()
+            val discard = hasText("Discard request", substring = false) and isEnabled()
+            if (nodes.count { title.matches(it) } != 1 || nodes.count { retry.matches(it) } != 1 ||
+                nodes.count { discard.matches(it) } != 1 || nodes.none { isDialog().matches(it) }) return null
+
+            return RecoveryDialog(decor, root, checkNotNull(decor.windowId), checkNotNull(decor.windowToken), frame.photo)
+        }
+
+        fun awaitRecoveryDialog(until: Long): RecoveryDialog {
+            var latest = DelayedExportFrame()
+            try {
+                while (true) {
+                    val dialog = onExportMain(until) {
+                        latest = readFrame()
+                        recoveryDialog(latest)
+                    }
+                    if (dialog != null) return dialog
+                    SystemClock.sleep(minOf(16L, remainingExport(until)))
+                }
+            } catch (failure: Throwable) {
+                failure.addSuppressed(AssertionError("No exact focused Resume export dialog; frame=" + latest))
+                throw failure
+            }
+        }
+
+        fun dismissRecoveryWithNativeBack(until: Long, expected: RecoveryDialog) {
+            val nextAction = AtomicInteger(KeyEvent.ACTION_DOWN)
+            val workerFailure = AtomicReference<Throwable?>()
+            check(recoveryBackRunning.compareAndSet(false, true))
+            val task = FutureTask<Unit> {
+                try {
+                    remainingExport(until)
+                    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                    val downTime = SystemClock.uptimeMillis()
+                    fun inject(action: Int, next: Int) {
+                        onExportMain(until) {
+                            val frame = readFrame()
+                            check(recoveryDialog(frame) == expected) {
+                                "Resume export lost its focused window before native Back action " + action +
+                                    "; frame=" + frame
+                            }
+                        }
+                        val key = KeyEvent(downTime, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_BACK,
+                            0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM,
+                            InputDevice.SOURCE_KEYBOARD)
+                        remainingExport(until)
+                        check(nextAction.compareAndSet(action, next)) { "Recovery Back admission closed" }
+                        remainingExport(until)
+                        check(automation.injectInputEvent(key, true)) {
+                            "Android declined native recovery Back action " + action
+                        }
+                    }
+                    inject(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)
+                    inject(KeyEvent.ACTION_UP, -1)
+                } catch (failure: Throwable) {
+                    workerFailure.set(failure)
+                    throw failure
+                } finally {
+                    recoveryBackRunning.set(false)
+                }
+            }
+            try {
+                Thread(task, "GzResumeExportNativeBack").apply {
+                    isDaemon = true
+                    start()
+                }
+            } catch (failure: Throwable) {
+                nextAction.set(-1)
+                recoveryBackRunning.set(false)
+                throw failure
+            }
+            try {
+                task.get(remainingExport(until), TimeUnit.MILLISECONDS)
+                remainingExport(until)
+            } catch (failure: ExecutionException) {
+                throw failure.cause ?: failure
+            } catch (failure: Throwable) {
+                val first = workerFailure.get() ?: throw failure
+                if (failure !== first) first.addSuppressed(failure)
+                throw first
+            } finally {
+                nextAction.set(-1)
+            }
+        }
+
+        fun currentReadyPro(): RegularEmptyProBackReady? {
+            val root = semanticsRoot() ?: return null
+            return proObservers.values.singleOrNull { it.host === root.view && it.isCurrent() }
+        }
+
+        private fun visibleNodes(root: ViewRootForTest) =
+            root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false, skipDeactivatedNodes = true)
+                .filter { node ->
+                    node.layoutInfo.isAttached && node.layoutInfo.isPlaced &&
+                        node.boundsInWindow.width > 0f && node.boundsInWindow.height > 0f
+                }
+
+        fun readFrame(): DelayedExportFrame {
+            val root = semanticsRoot() ?: return DelayedExportFrame(focus = focusSample(null))
+            val nodes = visibleNodes(root)
+            val labels = hasContentDescription(PHOTO_CANVAS, substring = false)
+            val canvases = nodes.filter { labels.matches(it) }
+            val canvas = canvases.singleOrNull()
+            fun history(name: String): HistoryControls {
+                val label = hasContentDescription(name, substring = false)
+                val controls = nodes.filter { label.matches(it) }
+                return HistoryControls(controls.size, controls.count { isEnabled().matches(it) })
+            }
+            val undo = history("Undo")
+            val redo = history("Redo")
+            return DelayedExportFrame(
+                ready = activityHasInput(root.view),
+                texts = nodes.flatMap {
+                    if (SemanticsProperties.Text in it.config) it.config[SemanticsProperties.Text].map { part -> part.text }
+                    else emptyList()
+                },
+                canvasState = canvas?.config?.let {
+                    if (SemanticsProperties.StateDescription in it) it[SemanticsProperties.StateDescription] else null
+                },
+                canvasCount = canvases.size,
+                photoTools = nodes.any { hasTestTag("photo-tools").matches(it) },
+                hasDialog = nodes.any { isDialog().matches(it) },
+                enabledHistory = undo.enabled != 0 || redo.enabled != 0,
+                proReady = currentReadyPro() != null,
+                canvasBounds = canvas?.boundsInWindow,
+                undo = undo,
+                redo = redo,
+                focus = focusSample(root.view)
+            )
+        }
+
+        fun await(until: Long, reason: String, condition: DelayedExportFrame.() -> Boolean) {
+            var latest = DelayedExportFrame()
+            try {
+                while (true) {
+                    if (onExportMain(until) {
+                            latest = readFrame()
+                            latest.condition()
+                        }) return
+                    SystemClock.sleep(minOf(16L, remainingExport(until)))
+                }
+            } catch (failure: Throwable) {
+                failure.addSuppressed(AssertionError(reason + ", activity=" +
+                    System.identityHashCode(activity) + ", frame=" + latest))
+                throw failure
+            }
+        }
+
+        fun drain() {
+            check(!drainAttempted) { "The prior export lifetime drain was unconfirmed" }
+            drainAttempted = true
+            write.get()?.release()
+            val until = exportDeadline()
+            val owner = onExportMain(until) {
+                var first: Throwable? = null
+                fun close(action: () -> Unit) {
+                    try {
+                        action()
+                    } catch (failure: Throwable) {
+                        val primary = first
+                        if (primary == null) first = failure
+                        else if (failure !== primary) primary.addSuppressed(failure)
+                    }
+                }
+                close { registry.disarm() }
+                view?.let { host ->
+                    close {
+                        (host.parent as? ViewGroup)?.removeView(host)
+                        check(!host.isAttachedToWindow)
+                    }
+                    close { host.disposeComposition() }
+                }
+                close { recomposer?.cancel() }
+                close { lifetime.cancel() }
+                first?.let { throw it }
+                checkNotNull(recomposer)
+            }
+            runBlocking {
+                withTimeout(remainingExport(until)) {
+                    owner.currentState.first { it == Recomposer.State.ShutDown }
+                    lifetime.join()
+                }
+            }
+            check(!recoveryBackRunning.get()) { "The recovery Back input call has not drained" }
+            check(write.get() == null || completed.get() == 1) {
+                "The dispatched provider write has no acknowledged close; retaining its files"
+            }
+        }
+    }
+
+    private fun withDelayedExport(
+        owned: OwnedDelayedExport? = null,
+        test: (DelayedPicker, Uri, Uri, Uri) -> Unit
+    ) {
+        if (owned == null) journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
         // These Regular PNG documents need stable resolver reads after Activity recreation.
         val providerRoot = File(context.filesDir, "regular-hdr-v1")
         check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        if (owned != null) check(Files.isDirectory(providerRoot.toPath(), NOFOLLOW_LINKS))
         val directory = Files.createTempDirectory(providerRoot.toPath(), "gz-delayed-export-").toFile()
+        val ownedDirectory = owned?.let { OwnedExportDirectory(directory) }
         fun document(name: String): Uri {
             val file = File(directory, name).apply { check(createNewFile()) }
+            ownedDirectory?.record(file)
             return FileProvider.getUriForFile(context, "${context.packageName}.hdrmerge", file)
         }
+        var primary: Throwable? = null
+        var cleanupBytes: Map<String, ByteArray>? = null
         try {
             val source = document("recovery-source.png")
             fun readSource(): ByteArray = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
@@ -495,7 +1421,8 @@ class AndroidExportRecoveryTest {
                 resolver.openOutputStream(uri)!!.use { it.write(SENTINEL) }
             }
             val registry = DelayedPicker(source)
-            rule.setContent { Workspace(registry) }
+            if (owned == null) rule.setContent { Workspace(registry) }
+            else owned.install(rule.activity, registry)
             rule.onNodeWithText("Options").performClick()
             rule.onNodeWithText("New Photo").performClick()
             rule.waitUntil(15_000) {
@@ -510,38 +1437,85 @@ class AndroidExportRecoveryTest {
             rule.onNodeWithText("JPEG · JPG  ▾").performClick()
             rule.onNodeWithText("PNG · Lossless").performClick()
             rule.onNodeWithText("Save PNG").performClick()
-            rule.runOnIdle { assertEquals(1, registry.launches) }
+            val requestCode = rule.runOnIdle {
+                assertEquals(1, registry.launches)
+                registry.exportRequestCode
+            }
+            val seedRaw = owned?.photoJournal?.bindPublishedPicking(checkNotNull(requestCode))
             val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
             assertEquals(PendingExportPhase.PICKING, pending.phase)
+            if (seedRaw != null) {
+                seedRaw.requirePicking(pending)
+                seedRaw.requireSame(checkNotNull(owned).photoJournal.picking(checkNotNull(requestCode)))
+            }
 
             assertArrayEquals(originalBytes, readSource())
-            val restoredPicker = recreateWithPendingPicker(registry, source)
+            owned?.picking = pending
+            val restoredPicker = recreateWithPendingPicker(registry, source, owned)
             assertArrayEquals(originalBytes, readSource())
-            assertEquals(pending.id, journal.read(ExportWorkspace.PHOTO)?.id)
+            if (owned == null) assertEquals(pending.id, journal.read(ExportWorkspace.PHOTO)?.id)
             test(restoredPicker, source, destination, duplicate)
             assertArrayEquals(originalBytes, readSource())
+            if (owned != null) cleanupBytes = mapOf(
+                "recovery-source.png" to originalBytes,
+                "recovery-export.png" to checkNotNull(owned.completedPng),
+                "recovery-unrelated.png" to SENTINEL
+            )
+        } catch (failure: Throwable) {
+            primary = failure
+            throw failure
         } finally {
-            journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
-            check(directory.deleteRecursively())
+            if (owned == null) {
+                journal.read(ExportWorkspace.PHOTO)?.let { journal.discard(it) }
+                check(directory.deleteRecursively())
+            } else {
+                try {
+                    owned.drain()
+                    if (primary == null) {
+                        val bytes = checkNotNull(cleanupBytes)
+                        val custody = checkNotNull(ownedDirectory)
+                        owned.photoJournal.requireCompleted()
+                        custody.clean(bytes)
+                    }
+                } catch (cleanup: Throwable) {
+                    val first = primary ?: throw cleanup
+                    if (cleanup !== first) first.addSuppressed(cleanup)
+                }
+            }
         }
     }
 
-    private fun recreateWithPendingPicker(registry: DelayedPicker, source: Uri): DelayedPicker {
+    private fun recreateWithPendingPicker(
+        registry: DelayedPicker,
+        source: Uri,
+        owned: OwnedDelayedExport? = null
+    ): DelayedPicker {
         val oldActivity = rule.activity
         val registryState = Bundle()
-        val externalRequestCode = rule.runOnIdle {
+        val snapshot = {
             registry.activityResultRegistry.onSaveInstanceState(registryState)
             requireNotNull(registry.exportRequestCode)
         }
+        val externalRequestCode = if (owned == null) rule.runOnIdle(snapshot)
+            else onExportMain(exportDeadline(), snapshot)
+        owned?.drain()
         rule.activityRule.scenario.recreate()
-        val restoredPicker = DelayedPicker(source, externalRequestCode)
+        owned?.recreatedRequestCode = externalRequestCode
+        val restoredPicker = DelayedPicker(source, externalRequestCode, trackDeliveries = owned != null)
+        var recreated: ComponentActivity? = null
         rule.activityRule.scenario.onActivity { activity ->
             assertNotSame(oldActivity, activity)
             restoredPicker.activityResultRegistry.onRestoreInstanceState(registryState)
-            activity.setContent { Workspace(restoredPicker) }
+            if (owned == null) activity.setContent { Workspace(restoredPicker) }
+            else recreated = activity
         }
-        rule.waitForIdle()
-        rule.runOnIdle { assertEquals(0, restoredPicker.launches) }
+        if (owned == null) {
+            rule.waitForIdle()
+            rule.runOnIdle { assertEquals(0, restoredPicker.launches) }
+        } else {
+            owned.install(checkNotNull(recreated), restoredPicker)
+            onExportMain(exportDeadline()) { assertEquals(0, restoredPicker.launches) }
+        }
         return restoredPicker
     }
 
@@ -565,6 +1539,11 @@ class AndroidExportRecoveryTest {
     )
 
     private companion object {
+        const val EXPORT_WAIT_MS = 15_000L
+        const val PHOTO_CANVAS = "Photo editing canvas. Tap to hide or show tools."
+        const val EMPTY_REGULAR = "Choose Options → New Photo to begin."
+        const val EMPTY_PRO = "Open a photo or create a canvas from Options."
+        const val EXPORT_WAIT = "Finish the export before leaving this photo."
         val SENTINEL = byteArrayOf(12, 34, 56, 78)
     }
 }
