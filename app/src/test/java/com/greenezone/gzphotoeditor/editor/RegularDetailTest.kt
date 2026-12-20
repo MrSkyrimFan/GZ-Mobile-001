@@ -1,8 +1,12 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.io.IOException
+import java.security.MessageDigest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -164,6 +168,140 @@ class RegularDetailTest {
         val reopened = RegularDevelopLooks.decode(bytes)
         assertEquals(library, reopened)
         assertArrayEquals(bytes, RegularDevelopLooks.encode(reopened))
+    }
+
+    @Test fun expandedDevelopLookRecipesRoundTripAtTheFullLibrarySize() {
+        val negativeBand = RegularPrecisionGradeRgb(-.5f, -.5f, -.5f)
+        val curve = RegularPrecisionCurveEdits(.2f, .45f, .8f)
+        val document = EditDocument(
+            grade = Grade(exposure = -1f),
+            precisionTone = RegularPrecisionToneEdits(
+                highlightsEv = -.5f, shadowsEv = -.5f, contrast = -.5f,
+                colorGrade = RegularPrecisionColorGradeEdits(negativeBand, negativeBand, negativeBand),
+                whitesEv = -.5f, blacksEv = -.5f, gamma = -.5f
+            ),
+            precisionCurve = curve,
+            precisionComponentCurves = RegularPrecisionChannelCurvesEdits(curve, curve, curve),
+            precisionSaturation = RegularPrecisionSaturationEdits(-.5f),
+            precisionColorMixer = RegularPrecisionColorMixerEdits(
+                List(ColorBand.entries.size) { index ->
+                    if (index == ColorBand.RED.ordinal) ColorMix(hue = -.5f) else ColorMix()
+                }
+            )
+        )
+        val base = RegularDevelopLook.capture("Combined", RegularWorkingProfile.SRGB, document)
+        assertEquals(2_321, base.recipe().length)
+        val baseBytes = RegularDevelopLooks.encode(listOf(base))
+        assertEquals(6, baseBytes[5].toInt())
+        assertTrue(baseBytes.size < 50_176)
+        val validation = RegularDevelopLooks.recoveryValidation
+        assertEquals(50_720L, validation.maxBytes)
+        assertTrue(validation.isValid(baseBytes))
+        RegularDevelopLooks.validateRecoveryPayload(baseBytes)
+        assertEquals(document, RegularDevelopLooks.decode(baseBytes).single().applyTo(EditDocument()))
+        val unknownFlags = singleDevelopLookWire(6, base, flags = 8)
+        assertFalse(validation.isValid(unknownFlags))
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularDevelopLooks.validateRecoveryPayload(unknownFlags)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularDevelopLooks.validateRecoveryPayload(singleDevelopLookWire(6, base, flags = 6))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularDevelopLooks.validateRecoveryPayload(baseBytes.copyOf(6))
+        }
+
+        val withExtras = document.copy(
+            precisionDetail = RegularDetailEdits(.5f, .5f, .5f, texture = -.5f),
+            precisionWhiteBalance = RegularWhiteBalanceEdits(-.5f, -.5f)
+        )
+        val library = List(20) { index ->
+            val name = "青".repeat(27) + ('一' + index)
+            RegularDevelopLook.capture(name, RegularWorkingProfile.SRGB, withExtras)
+        }
+        assertTrue(library.all { it.recipe().length == 2_430 })
+        val expandedBytes = RegularDevelopLooks.encode(library)
+        assertEquals(6, expandedBytes[5].toInt())
+        // Every name consumes 84 modified UTF-8 bytes and all 20 records are present.
+        assertEquals(50_480, expandedBytes.size)
+        assertTrue(validation.isValid(expandedBytes))
+        RegularDevelopLooks.validateRecoveryPayload(expandedBytes)
+        val reopened = RegularDevelopLooks.decode(expandedBytes)
+        assertEquals(library, reopened)
+        assertTrue(reopened.all { it.applyTo(EditDocument()) == withExtras })
+        assertArrayEquals(expandedBytes, RegularDevelopLooks.encode(reopened))
+        assertThrows(IllegalArgumentException::class.java) { RegularDevelopLooks.encode(library + base) }
+
+        val prior = RegularDevelopLook.capture(
+            "Existing RAW", RegularWorkingProfile.SRGB,
+            EditDocument(grade = Grade(exposure = .5f)), raw = true
+        )
+        val priorBytes = singleDevelopLookWire(5, prior, flags = 4)
+        val storedPrior = RegularDevelopLooks.decode(priorBytes).single()
+        val mixed = RegularDevelopLooks.encode(listOf(storedPrior, library.first()))
+        assertEquals(6, mixed[5].toInt())
+        val reopenedMixed = RegularDevelopLooks.decode(mixed)
+        assertEquals(listOf(prior, library.first()), reopenedMixed)
+        assertArrayEquals(priorBytes, RegularDevelopLooks.encode(listOf(reopenedMixed.first())))
+    }
+
+    @Test fun developLookLibraryPreservesCanonicalV1ThroughV5AndRejectsNoncanonicalV6() {
+        val profile = RegularWorkingProfile.SRGB
+        val base = EditDocument(grade = Grade(exposure = .5f))
+        val basic = RegularDevelopLook.capture("Basic", profile, base)
+        val detail = RegularDevelopLook.capture(
+            "Detail", profile, base.copy(precisionDetail = RegularDetailEdits(sharpen = .5f))
+        )
+        val whiteBalance = RegularDevelopLook.capture(
+            "White balance", profile, base.copy(precisionWhiteBalance = RegularWhiteBalanceEdits(.5f, 0f))
+        )
+        val explicit = RegularDevelopLook.capture(
+            "Clear Detail", profile, base, setOf(RegularCatalogAdjustments.Scope.DETAIL)
+        )
+        val raw = RegularDevelopLook.capture("RAW", profile, base, raw = true)
+        val oldFormats = listOf(basic to 0, detail to 0, whiteBalance to 0, explicit to 1, raw to 4)
+        for ((index, case) in oldFormats.withIndex()) {
+            val (look, flags) = case
+            val bytes = singleDevelopLookWire(index + 1, look, flags)
+            assertTrue(RegularDevelopLooks.recoveryValidation.isValid(bytes))
+            RegularDevelopLooks.validateRecoveryPayload(bytes)
+            assertArrayEquals(bytes, RegularDevelopLooks.encode(listOf(look)))
+            assertEquals(listOf(look), RegularDevelopLooks.decode(bytes))
+        }
+
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularDevelopLooks.validateRecoveryPayload(singleDevelopLookWire(6, basic, flags = 0))
+        }
+        val legacyBytes = singleDevelopLookWire(1, basic, flags = 0)
+        val oversizedBody = legacyBytes.copyOfRange(0, legacyBytes.size - 32).copyOf(50_177 - 32)
+        val oversizedLegacy = oversizedBody + MessageDigest.getInstance("SHA-256").digest(oversizedBody)
+        assertFalse(RegularDevelopLooks.recoveryValidation.isValid(oversizedLegacy))
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularDevelopLooks.validateRecoveryPayload(oversizedLegacy)
+        }
+        assertThrows(IOException::class.java) {
+            RegularDevelopLooks.decode(singleDevelopLookWire(7, basic, flags = 0))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularDevelopLooks.decode(ByteArray(50_721))
+        }
+    }
+
+    private fun singleDevelopLookWire(version: Int, look: RegularDevelopLook, flags: Int): ByteArray {
+        val stream = ByteArrayOutputStream()
+        DataOutputStream(stream).use { output ->
+            output.writeInt(0x475a444c)
+            output.writeShort(version)
+            output.writeShort(1)
+            output.writeUTF(look.name)
+            output.writeByte(1) // These looks use unmodified sRGB.
+            output.writeByte(0)
+            output.writeByte(0)
+            if (version >= 4) output.writeByte(flags)
+            output.writeUTF(look.recipe())
+        }
+        val body = stream.toByteArray()
+        return body + MessageDigest.getInstance("SHA-256").digest(body)
     }
 
     private fun row(
