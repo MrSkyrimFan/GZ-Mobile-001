@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -69,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.MainActivity
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GifAspect
 import com.greenezone.gzphotoeditor.editor.GifCaptionSchedule
@@ -562,6 +564,9 @@ internal suspend fun prepareGifPhotoSequence(resolver: ContentResolver, uris: Li
 internal fun GifMediaPicker(request: GifMediaPickRequest?, onResult: (GifMediaPickRequest, List<Uri>) -> Unit) {
     if (request == null) return
     key(request.token.operationId) {
+        val observation = if (request.kind == GifMediaPickKind.NEW_PHOTO_SEQUENCE) {
+            (LocalActivity.current as? MainActivity)?.gifStockPickerObservation
+        } else null
         val video = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
             onResult(request, listOfNotNull(it))
         }
@@ -569,6 +574,7 @@ internal fun GifMediaPicker(request: GifMediaPickRequest?, onResult: (GifMediaPi
             onResult(request, listOfNotNull(it))
         }
         val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(GifMath.MAX_FRAMES)) {
+            observation?.registered(request.token, it.size)
             onResult(request, it)
         }
         LaunchedEffect(request.token.operationId) {
@@ -578,7 +584,11 @@ internal fun GifMediaPicker(request: GifMediaPickRequest?, onResult: (GifMediaPi
                     GifMediaPickKind.GIF, GifMediaPickKind.RELINK_GIF -> gif.launch(arrayOf("image/gif"))
                     GifMediaPickKind.RELINK_VIDEO -> gif.launch(arrayOf("video/*"))
                     GifMediaPickKind.RELINK_PHOTO -> gif.launch(arrayOf("image/*"))
-                    GifMediaPickKind.PHOTOS, GifMediaPickKind.NEW_PHOTO_SEQUENCE -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    GifMediaPickKind.PHOTOS, GifMediaPickKind.NEW_PHOTO_SEQUENCE -> {
+                        val input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        if (observation == null) photos.launch(input)
+                        else observation.launch(request.token) { photos.launch(input) }
+                    }
                 }
             } catch (_: Exception) { onResult(request, emptyList()) }
         }
@@ -1912,8 +1922,12 @@ private fun GifMakerRouteContent(
         }
     }
 
+    val pickerActivity = LocalActivity.current as? MainActivity
     GifMediaPicker(mediaPick) { expected, selected ->
         if (mediaPick?.token?.operationId == expected.token.operationId && custody.matches(expected.token)) {
+            if (expected.kind == GifMediaPickKind.NEW_PHOTO_SEQUENCE) {
+                pickerActivity?.gifStockPickerObservation?.owned(expected.token)
+            }
             mediaPick = null
             when {
                 expected.kind == GifMediaPickKind.PHOTOS -> add(selected)
