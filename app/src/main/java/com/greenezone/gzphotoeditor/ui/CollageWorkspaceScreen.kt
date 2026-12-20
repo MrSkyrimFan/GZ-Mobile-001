@@ -1654,13 +1654,18 @@ internal fun CollageWorkspaceScreenContent(
         if (busy() || editingTile != null || pendingDeparture != null || saveAttempt != null || cancelLayout()) return
         val saved = snapshot.draft ?: return
         val live = CollageRootRecoveryStore.Draft(latestDocument, recoverySession(latestDocument))
-        if (saved.anchor.parentId != documentId || saved.parentRelink != null ||
-            (live.session.contentRevision == saved.parent.session.contentRevision && live.document == saved.parent.document)) {
+        val sameDocument = live.session.contentRevision == saved.parent.session.contentRevision &&
+            live.document == saved.parent.document
+        val rebindSavedParent = saved.anchor.parentId == documentId && saved.parentRelink == null &&
+            sameDocument && !CollageChildRecoveryStore.hasSameSavedBinding(saved, live)
+        if (!rebindSavedParent && (saved.anchor.parentId != documentId || saved.parentRelink != null || sameDocument)) {
             requestDeparture(CollageDestination.ResumeChild(snapshot))
             return
         }
         val conflict = "The tile draft or its source no longer matches the saved parent. Your current collage is unchanged."
-        if (!CollageChildRecoveryStore.canResumeOnReorderedParent(saved, live)) {
+        val canResume = if (rebindSavedParent) CollageChildRecoveryStore.canResumeAfterSaveAs(saved, live)
+            else CollageChildRecoveryStore.canResumeOnReorderedParent(saved, live)
+        if (!canResume) {
             conflictNotice = conflict
             return
         }
@@ -1678,13 +1683,19 @@ internal fun CollageWorkspaceScreenContent(
                         live == CollageRootRecoveryStore.Draft(latestDocument, recoverySession(latestDocument)) &&
                         editingTile == null && pendingDeparture == null
                     check(stillOwnsParent())
-                    val reordered = withContext(Dispatchers.IO) {
+                    val recovered = withContext(Dispatchers.IO) {
                         val task = currentCoroutineContext()
-                        checkNotNull(CollageChildRecoveryStore.rebaseReorderedParent(context, snapshot, slot to parent) {
-                            task.ensureActive()
-                        })
+                        if (rebindSavedParent) {
+                            checkNotNull(CollageChildRecoveryStore.rebindSavedParent(context, snapshot, slot, parent) {
+                                task.ensureActive()
+                            })
+                        } else {
+                            checkNotNull(CollageChildRecoveryStore.rebaseReorderedParent(context, snapshot, slot to parent) {
+                                task.ensureActive()
+                            }).child
+                        }
                     }
-                    if (stillOwnsParent()) mountRestoredChild(reordered.child)
+                    if (stillOwnsParent()) mountRestoredChild(recovered)
                     else conflictNotice = conflict
                 }
             } catch (canceled: CancellationException) { throw canceled }
@@ -2294,10 +2305,14 @@ internal fun CollageWorkspaceScreenContent(
             endTileSelection()
         }
     }
+    val ordinaryCheckpoint = contentRevision > 0L || document != entryDocument ||
+        editingTile != null && childWork != null
     val checkpoint = if (layoutGestureStart == null && pendingDeparture == null &&
-        !deletingWork && !writingProject && !recoveringTileEdit && !publishingTileEdit && !keepingTileDraft &&
-        (contentRevision > 0L || document != entryDocument || editingTile != null && childWork != null)) {
-        CollageRootRecoveryStore.Draft(document, recoverySession(document))
+        !deletingWork && !writingProject && !recoveringTileEdit && !publishingTileEdit && !keepingTileDraft) {
+        val draft = CollageRootRecoveryStore.Draft(document, recoverySession(document))
+        if (ordinaryCheckpoint || CollageChildRecoveryStore.mayCheckpointSavedParent(acknowledgedRoot, draft)) {
+            draft to ordinaryCheckpoint
+        } else null
     } else null
     val currentCheckpoint by rememberUpdatedState(checkpoint)
     val keepOtherRoot by rememberUpdatedState(preserveOtherRoot)
@@ -2320,23 +2335,31 @@ internal fun CollageWorkspaceScreenContent(
             snapshot
         }
         var observedAttachment: String? = null
-        snapshotFlow { attachedRootVersion to currentCheckpoint }.collect { (attachment, draft) ->
+        snapshotFlow { attachedRootVersion to currentCheckpoint }.collect { (attachment, checkpoint) ->
             rootRecoveryMutation.withLock {
                 if (slot != recoverySlot || attachment != attachedRootVersion) return@withLock
                 if (attachment != null && attachment != observedAttachment) {
                     expected = CollageRootRecoveryStore.Snapshot(null, attachment)
                     observedAttachment = attachment
                 }
-                if (draft == null || draft != currentCheckpoint || deletingWork ||
-                    draft.session.documentId != documentId) return@withLock
+                if (checkpoint == null || checkpoint != currentCheckpoint || deletingWork) return@withLock
+                val (draft, ordinary) = checkpoint
+                if (draft.session.documentId != documentId) return@withLock
                 try {
                     val preserveOther = keepOtherRoot
-                    expected = withContext(Dispatchers.IO) {
+                    val published = withContext(Dispatchers.IO) {
                         val coroutine = currentCoroutineContext()
-                        CollageRootRecoveryStore.publish(context, expected, draft, slot, preserveOther) {
-                            coroutine.ensureActive()
+                        if (ordinary) {
+                            CollageRootRecoveryStore.publish(context, expected, draft, slot, preserveOther) {
+                                coroutine.ensureActive()
+                            }
+                        } else {
+                            CollageChildRecoveryStore.checkpointSavedParent(context, expected, draft, slot) {
+                                coroutine.ensureActive()
+                            }
                         }
-                    }
+                    } ?: return@withLock
+                    expected = published
                     if (slot == recoverySlot && attachment == attachedRootVersion &&
                         draft.session.documentId == documentId) {
                         acknowledgedRootVersion = expected.version
