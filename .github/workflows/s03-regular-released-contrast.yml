@@ -1,0 +1,833 @@
+name: S03 Regular released Contrast recovery on API 35
+on:
+  push:
+    branches: [codex/s03-regular-released-contrast-api35-1220]
+permissions:
+  contents: read
+env:
+  PILOT_BRANCH: codex/s03-regular-released-contrast-api35-1220
+  APP_COMMIT: 21ea7b0aef4c84c4ceb99cb23cee7cd2b3201e20
+  APP_TREE: 9120536dd05d1e16d554986648a43d80dd74b65f
+  APP_BASE: bf4bb2ba0e0bb930b374c1a203ef52b56e55af2e
+  PRODUCT_PATH: app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt
+  PRODUCT_BEFORE: 9b0dc0183f9955c374cc5d953e01fd0ac5f35f21
+  PRODUCT_BLOB: 56f5978407d8d26931931bfd7cb69efc2d1a3182
+  FIXTURE_PATH: app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt
+  FIXTURE_BEFORE: 8b5772628cc9bc4156b55c7d107af487ae5f199b
+  FIXTURE_BLOB: 17954cf66f09cd30154a64e6ab1aa38cda4c0e43
+  WORKFLOW: .github/workflows/s03-regular-released-contrast.yml
+  DRIVER: .github/scripts/s03-regular-released-contrast.py
+  DRIVER_BLOB: ef379ac48913a34bbf12490618f68f62bbd4d562
+  CONVERTER: .github/scripts/android-instrumentation-receipt.py
+  CONVERTER_BLOB: 788062131dd6045f37009023d2ed5c8186ca0cbe
+  STOCK_GUEST_SETUP: .github/scripts/s03-api29-stock-guest-setup.sh
+  STOCK_GUEST_SETUP_BLOB: 325d691689f5bf4c3367c6c0ea676cf18537b1fd
+  APP_ID: com.greenezone.gzphotoeditor
+  TEST_ID: com.greenezone.gzphotoeditor.test
+  RUNNER: androidx.test.runner.AndroidJUnitRunner
+  SELECTOR: com.greenezone.gzphotoeditor.AndroidU1ProcessRecoveryTest#verifyNativeRecovery
+  SEED_PHASE: regular-released-contrast-seed
+  REOPEN_PHASE: regular-released-contrast-reopen
+  GZ_ORIGIN_PINS: >-
+    {
+      "repository": "MrSkyrimFan/GZ-Mobile-001",
+      "repositoryId": 1466079323,
+      "run": 50643897711,
+      "attempt": 1,
+      "buildJob": 156270048445,
+      "api29Job": 156272635674,
+      "branch": "codex/s03-regular-released-contrast-guest-1220",
+      "head": "c6a64eed55e0bee1142e26a492fca0b1121d5f14",
+      "tree": "7039bf50663a01d60059c74bca2cc4ad86ad7e4c",
+      "workflowBlob": "5aacf5c05207c7fbc5d3a6fdfc131884abd8fec9",
+      "artifact": 17372748656,
+      "artifactName": "s03-released-contrast-signed-pair",
+      "bytes": 54884273,
+      "archiveSha256": "564263f2b1347bcc4a02670641022d2e642ba1e82460919f327a191c09acf988",
+      "appSha256": "13474e26c91551dd6745cba0411b480537cd5ce39082463fa6ca9c4aea21f1ac",
+      "testSha256": "0b2511f3b099ab3a34abf3a35244c54f106463701d9e52cab389368b371c2ed2",
+      "signerSha256": "c7b77298b845702dd29aaf5be12becfae653e67a43a52b9f8b18400b3d6a2c70"
+    }
+  GZ_SOURCE_PROBE: |
+    import json
+    import os
+    import re
+    import subprocess
+    from pathlib import Path
+
+    def require(condition, message):
+        if not condition:
+            raise SystemExit(message)
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], text=True).rstrip("\n")
+
+    def entry(ref, path):
+        return git("ls-tree", ref, "--", path)
+
+    def expected(path, blob):
+        return f"100644 blob {blob}\t{path}"
+
+    def verify(ref, path, blob):
+        require(entry(ref, path) == expected(path, blob), f"Wrong mode or blob: {ref} {path}")
+        return blob
+
+    def diff(before, after):
+        return set(git("diff", "--no-renames", "--name-only", before, after, "--").splitlines())
+
+    e = os.environ
+    app, tree, base, wrapper = [e[key] for key in ("APP_COMMIT", "APP_TREE", "APP_BASE", "GITHUB_SHA")]
+    require(all(re.fullmatch("[0-9a-f]{40}", value) for value in (app, tree, base, wrapper)),
+            "The exact application and checkout identities must be bound")
+    require(e["GITHUB_EVENT_NAME"] == "push" and e["GITHUB_REF"] == "refs/heads/" + e["PILOT_BRANCH"],
+            "Unexpected event or pilot branch")
+    require(git("rev-parse", "HEAD") == wrapper, "Checkout differs from push")
+    for ref, parent in ((wrapper, app), (app, base)):
+        require(git("rev-list", "--parents", "-n", "1", ref).split() == [ref, parent],
+                f"Wrong sole parent: {ref}")
+    require(git("rev-parse", app + "^{tree}") == tree, "Wrong application tree")
+    product, fixture = e["PRODUCT_PATH"], e["FIXTURE_PATH"]
+    require(diff(base, app) == {product, fixture}, "Wrong application paths")
+    app_paths = {}
+    for path, role in ((product, "PRODUCT"), (fixture, "FIXTURE")):
+        before = verify(base, path, e[role + "_BEFORE"])
+        blob = verify(app, path, e[role + "_BLOB"])
+        verify(wrapper, path, blob)
+        app_paths[path] = {"mode": "100644", "before": before, "blob": blob}
+
+    workflow, driver, converter = e["WORKFLOW"], e["DRIVER"], e["CONVERTER"]
+    stock_guest_setup = e["STOCK_GUEST_SETUP"]
+    workflow_blob = git("hash-object", "--", workflow)
+    verify(wrapper, workflow, workflow_blob)
+    driver_blob = verify(wrapper, driver, e["DRIVER_BLOB"])
+    converter_blob = verify(wrapper, converter, e["CONVERTER_BLOB"])
+    stock_guest_setup_blob = verify(wrapper, stock_guest_setup, e["STOCK_GUEST_SETUP_BLOB"])
+    for path in (workflow, driver, stock_guest_setup):
+        require(not entry(app, path), f"Check-only path in application tree: {path}")
+    wrapper_paths = {workflow, driver, stock_guest_setup}
+    prior_converter = entry(app, converter)
+    if prior_converter:
+        require(prior_converter == expected(converter, converter_blob), "Unexpected converter already in application")
+    else:
+        wrapper_paths.add(converter)
+    require(diff(app, wrapper) == wrapper_paths, "Wrong check-only paths")
+
+    snapshot = {
+        "version": 1, "branch": e["PILOT_BRANCH"], "wrapper": wrapper,
+        "wrapperTree": git("rev-parse", wrapper + "^{tree}"), "app": app, "appTree": tree, "base": base,
+        "appPaths": app_paths, "selector": e["SELECTOR"], "seedPhase": e["SEED_PHASE"], "reopenPhase": e["REOPEN_PHASE"],
+        "checkPaths": {path: {"mode": "100644", "blob": blob}
+                       for path, blob in ((workflow, workflow_blob), (driver, driver_blob),
+                                          (converter, converter_blob), (stock_guest_setup, stock_guest_setup_blob))},
+    }
+    Path(e["GZ_CHECKOUT_SOURCE"]).write_text(json.dumps(snapshot, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+jobs:
+  signed-inputs:
+    name: Admit the original signed APK pair and API 29 job
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 3
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+
+      - name: Verify the exact application and continuation checkout
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pilot-input pilot-origin pilot-build
+          GZ_CHECKOUT_SOURCE=pilot-input/source.json python3 -c "$GZ_SOURCE_PROBE"
+          cp pilot-input/source.json pilot-build/checkout-source.json
+
+      - uses: actions/setup-java@v4
+        timeout-minutes: 2
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Bind the exact immutable artifact and originating jobs
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin_plan="$(python3 -c 'import json,os; p=json.loads(os.environ["GZ_ORIGIN_PINS"]); print(*(p[k] for k in ("repository","repositoryId","artifact","run","attempt","bytes")), sep="\n")')"
+          mapfile -t origin <<< "$origin_plan"
+          [[ "${#origin[@]}" == 6 && "$GITHUB_REPOSITORY" == "${origin[0]}" &&
+             "$GITHUB_REPOSITORY_ID" == "${origin[1]}" && -n "$GH_TOKEN" ]]
+          scratch="$(mktemp -d "$RUNNER_TEMP/gz-s03-api35-origin.XXXXXXXX")"
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions"
+          request() {
+            local url="$1" body="$2" receipt="$3" deadline="$4" limit="$5" status=0 receipt_status=0
+            curl --silent --show-error --fail --location --proto '=https' --proto-redir '=https' \
+              --max-time "$deadline" --max-filesize "$limit" \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' "$url" --output "$body" \
+              2> "pilot-origin/$receipt.stderr.txt" || status=$?
+            printf '%s\n' "$status" > "pilot-origin/$receipt.exit-code.txt" || receipt_status=$?
+            if (( status != 0 )); then return "$status"; fi
+            return "$receipt_status"
+          }
+          request "$api/artifacts/${origin[2]}" pilot-origin/artifact.json artifact 30 262144
+          request "$api/runs/${origin[3]}/attempts/${origin[4]}/jobs?per_page=100&page=1" \
+            pilot-origin/attempt-jobs.json attempt-jobs 30 1048576
+
+          cat > "$scratch/verify-origin.py" <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import shutil
+          import stat
+          import sys
+          import zipfile
+
+          MEMBERS = ("app.apk", "test.apk", "apk-manifest.json", "apks.sha256", "signed.json", "source.json")
+
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+
+          def unique_fields(pairs):
+              result = {}
+              for name, value in pairs:
+                  require(name not in result, f"Duplicate JSON key: {name}")
+                  result[name] = value
+              return result
+
+
+          def decode(data):
+              return json.loads(data, object_pairs_hook=unique_fields)
+
+
+          def same(actual, expected):
+              return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
+
+
+          def verify_metadata(pins, item, attempt_jobs):
+              association = item["workflow_run"]
+              require((item["id"], item["name"], item["digest"], item["size_in_bytes"]) ==
+                      (pins["artifact"], pins["artifactName"], "sha256:" + pins["archiveSha256"], pins["bytes"])
+                      and item["expired"] is False
+                      and (association["id"], association["repository_id"], association["head_repository_id"],
+                           association["head_branch"], association["head_sha"]) ==
+                      (pins["run"], pins["repositoryId"], pins["repositoryId"], pins["branch"], pins["head"]),
+                      "Original signed artifact identity differs")
+
+              require(isinstance(attempt_jobs, dict), "Invalid origin attempt job response")
+              jobs, total = attempt_jobs.get("jobs"), attempt_jobs.get("total_count")
+              require(isinstance(jobs, list) and type(total) is int and 2 <= total <= 100 and len(jobs) == total,
+                      "Incomplete origin attempt job page")
+              by_id = {}
+              for job in jobs:
+                  require(isinstance(job, dict) and type(job.get("id")) is int and job["id"] > 0,
+                          "Invalid origin attempt job ID")
+                  require(job["id"] not in by_id, "Duplicate origin attempt job ID")
+                  by_id[job["id"]] = job
+
+              for key, name, steps in (
+                  ("buildJob", "Build and verify one v2-signed ordinary APK pair", (
+                      "Verify the exact application and check-only scope",
+                      "Build the ordinary application and instrumentation APKs once",
+                      "Sign both APKs with one disposable certificate and verify their identities",
+                  )),
+                  ("api29Job", "Live seed stop and independent reopen on API 29", (
+                      "Interrupt the live seed and pass the receiver on the same install",
+                      "Reconcile separate seed interruption and receiver verdicts",
+                  )),
+              ):
+                  job = by_id.get(pins[key])
+                  require(job is not None, f"Original {key} is missing from the attempt job page")
+                  require((job["run_id"], job["head_sha"], job["name"], job["status"], job["conclusion"]) ==
+                          (pins["run"], pins["head"], name, "completed", "success"),
+                          f"Original {key} identity or conclusion differs")
+                  if "run_attempt" in job:
+                      require(type(job["run_attempt"]) is int and job["run_attempt"] == pins["attempt"],
+                              f"Original {key} reports a different run attempt")
+                  for step in steps:
+                      matching = [row for row in job["steps"] if row.get("name") == step]
+                      require(len(matching) == 1 and matching[0].get("status") == "completed"
+                              and matching[0].get("conclusion") == "success",
+                              f"Original {key} did not complete {step}")
+
+
+          def verify_archive(path, pins, workflow, current, app_id, test_id, runner, target, original_source):
+              with path.open("rb") as stream:
+                  require(path.stat().st_size == pins["bytes"] and
+                          hashlib.file_digest(stream, "sha256").hexdigest() == pins["archiveSha256"],
+                          "Original signed archive bytes differ")
+              check_paths = dict(current["checkPaths"])
+              check_paths[workflow] = {"mode": "100644", "blob": pins["workflowBlob"]}
+              expected_source = {**current, "branch": pins["branch"], "wrapper": pins["head"],
+                                 "wrapperTree": pins["tree"], "checkPaths": check_paths}
+              digests = {part: pins[f"{part}Sha256"] for part in ("app", "test")}
+              require(digests["app"] != digests["test"], "Original APK pair is ambiguous")
+              manifest = {"version": 1, "appPackage": app_id, "testPackage": test_id,
+                          "versionCode": 29, "appSha256": digests["app"], "testSha256": digests["test"]}
+              signed = {"version": 1, "scheme": "v2", "signerSha256": pins["signerSha256"], "runner": runner,
+                        "apkManifest": manifest}
+              sha_text = "".join(f"{value}  {part}.apk\n" for part, value in digests.items()).encode("ascii")
+              with zipfile.ZipFile(path) as archive:
+                  inventory = archive.infolist()
+                  require(sorted(row.orig_filename for row in inventory) == sorted(MEMBERS),
+                          "Unexpected original signed archive inventory")
+                  for member in inventory:
+                      upper = 128 * 1024 * 1024 if member.filename.endswith(".apk") else 64 * 1024
+                      require(0 < member.file_size <= upper and not member.is_dir() and not member.flag_bits & 1
+                              and stat.S_IFMT(member.external_attr >> 16) in (0, stat.S_IFREG),
+                              f"Unexpected original archive entry type or extent: {member.filename}")
+                  archived_source = archive.read("source.json")
+                  require(same(decode(archived_source), expected_source), "Original checkout/application/helper tuple differs")
+                  require(same(decode(archive.read("apk-manifest.json")), manifest), "Original APK manifest differs")
+                  require(same(decode(archive.read("signed.json")), signed), "Original signer receipt differs")
+                  require(archive.read("apks.sha256") == sha_text, "Original APK hash receipt differs")
+                  for part, expected_hash in digests.items():
+                      with archive.open(f"{part}.apk") as stream:
+                          require(hashlib.file_digest(stream, "sha256").hexdigest() == expected_hash,
+                                  f"Original {part} APK bytes differ")
+                  with original_source.open("xb") as stream:
+                      stream.write(archived_source)
+                  for filename in MEMBERS:
+                      if filename != "source.json":
+                          with archive.open(filename) as source, (target / filename).open("xb") as output:
+                              shutil.copyfileobj(source, output)
+
+
+          def main():
+              action = sys.argv[1]
+              env = os.environ
+              pins = decode(env["GZ_ORIGIN_PINS"])
+              origin, target = Path("pilot-origin"), Path("pilot-input")
+              if action == "metadata":
+                  verify_metadata(pins, decode((origin / "artifact.json").read_bytes()),
+                                  decode((origin / "attempt-jobs.json").read_bytes()))
+              elif action == "archive":
+                  verify_archive(Path(sys.argv[2]), pins, env["WORKFLOW"], decode((target / "source.json").read_bytes()),
+                                 env["APP_ID"], env["TEST_ID"], env["RUNNER"], target, origin / "source.json")
+                  receipt = {"version": 1, "origin": pins}
+                  (target / "origin-build.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n",
+                                                            encoding="utf-8")
+              else:
+                  raise SystemExit("Unknown origin validation step")
+
+
+          if __name__ == "__main__":
+              main()
+          PY
+          python3 "$scratch/verify-origin.py" metadata
+          request "$api/artifacts/${origin[2]}/zip" "$scratch/artifact.zip" signed-archive 120 "${origin[5]}"
+          python3 "$scratch/verify-origin.py" archive "$scratch/artifact.zip"
+          (cd pilot-input && sha256sum --check --strict apks.sha256)
+          cp pilot-input/origin-build.json pilot-origin/
+
+      - name: Provision the exact APK verification tools
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          timeout --kill-after=15s 3m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            --install 'build-tools;36.0.0' > pilot-build/sdk.stdout.txt 2> pilot-build/sdk.stderr.txt || status=$?
+          receipt_status=0
+          printf '%s\n' "$status" > pilot-build/sdk.exit-code.txt || receipt_status=$?
+          if [[ "$status" != 0 ]]; then exit "$status"; fi
+          exit "$receipt_status"
+
+      - name: Reverify the original APK identities and common v2 signing
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="$ANDROID_HOME/build-tools/36.0.0"
+          test -x "$bin/aapt"
+          test -x "$bin/apksigner"
+          for part in app test; do
+            "$bin/apksigner" verify --verbose --print-certs "pilot-input/$part.apk" > "pilot-build/$part-signer.txt" 2>&1
+            "$bin/aapt" dump badging "pilot-input/$part.apk" > "pilot-build/$part-badging.txt" 2> "pilot-build/$part-badging.stderr.txt"
+            "$bin/aapt" dump xmltree "pilot-input/$part.apk" AndroidManifest.xml \
+              > "pilot-build/$part-manifest.txt" 2> "pilot-build/$part-manifest.stderr.txt"
+          done
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          def apk_sha(path):
+              with path.open("rb") as stream:
+                  return hashlib.file_digest(stream, "sha256").hexdigest()
+
+          e = os.environ
+          build, output = Path("pilot-build"), Path("pilot-input")
+          signers = {}
+          for part, package in (("app", e["APP_ID"]), ("test", e["TEST_ID"])):
+              lines = (build / f"{part}-badging.txt").read_text(encoding="utf-8").splitlines()
+              rows = [line for line in lines if line.startswith("package:")]
+              require(len(rows) == 1, f"{part}: expected exactly one package declaration")
+              fields = rows[0][len("package:"):]
+              field = re.compile(r"\s+([A-Za-z][A-Za-z0-9_-]*)='([^']*)'")
+              values, end = {}, 0
+              for item in field.finditer(fields):
+                  require(item.start() == end and item[1] not in values, f"{part}: malformed or duplicate package field")
+                  values[item[1]], end = item[2], item.end()
+              require(not fields[end:].strip() and values.get("name") == package, f"{part}: invalid package identity")
+              code = values.get("versionCode")
+              require(code == "29" if part == "app" else code is not None and
+                      (code == "" or re.fullmatch("[1-9][0-9]*", code)), f"{part}: wrong version code")
+              signature = (build / f"{part}-signer.txt").read_text(encoding="utf-8")
+              require(signature.splitlines().count("Verified using v2 scheme (APK Signature Scheme v2): true") == 1,
+                      f"{part}: missing a successful v2 verification")
+              require(re.findall(r"^Number of signers: (.+)$", signature, re.M) == ["1"],
+                      f"{part}: expected one signer")
+              fingerprints = re.findall(r"^Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]{64})$", signature, re.M)
+              require(len(fingerprints) == 1, f"{part}: invalid signer fingerprint")
+              signers[part] = fingerprints[0].lower()
+
+          test_manifest = (build / "test-manifest.txt").read_text(encoding="utf-8")
+          elements = re.split(r"^[ \t]*E: instrumentation\b[^\n]*\n", test_manifest, flags=re.M)
+          require(len(elements) == 2, "Expected exactly one test instrumentation element")
+          instrumentation = re.split(r"^[ \t]*E:", elements[1], maxsplit=1, flags=re.M)[0]
+          for attribute, value in (("name", e["RUNNER"]), ("targetPackage", e["APP_ID"])):
+              actual = re.findall(rf'^[ \t]*A: android:{attribute}\([^)]*\)="([^"]+)"', instrumentation, re.M)
+              require(actual == [value], f"Wrong test instrumentation {attribute}")
+          pins = json.loads(e["GZ_ORIGIN_PINS"])
+          require(signers["app"] == signers["test"] == pins["signerSha256"],
+                  "Fresh v2 verification did not match the immutable common signer")
+          app_sha, test_sha = (apk_sha(output / f"{part}.apk") for part in ("app", "test"))
+          require((app_sha, test_sha) == (pins["appSha256"], pins["testSha256"]),
+                  "Fresh APK hashes differ from the immutable origin")
+          require(json.loads((output / "signed.json").read_bytes())["signerSha256"] == signers["app"],
+                  "Fresh signer verification differs from the original verified signer receipt")
+          PY
+          cp pilot-input/apk-manifest.json pilot-input/signed.json pilot-input/apks.sha256 pilot-build/
+
+      - uses: actions/upload-artifact@v4
+        timeout-minutes: 3
+        with:
+          name: s03-regular-api35-admitted-signed-pair
+          path: pilot-input/
+          if-no-files-found: error
+          retention-days: 2
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: s03-regular-api35-origin-and-verification
+          path: |
+            pilot-origin/
+            pilot-build/
+          if-no-files-found: warn
+          retention-days: 2
+  held-recovery:
+    name: Live seed stop and independent reopen on API 35
+    needs: signed-inputs
+    runs-on: ubuntu-24.04
+    # The 54m action is separate from 17m checkout, transfer, and provisioning, then 5m verification and upload.
+    timeout-minutes: 78
+    env:
+      GZ_SHARD_API: '35'
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+
+      - name: Initialize receipt custody
+        timeout-minutes: 1
+        shell: bash
+        run: mkdir -p pilot-context pilot-receipts
+
+      - uses: actions/download-artifact@v4
+        timeout-minutes: 3
+        with:
+          name: s03-regular-api35-admitted-signed-pair
+          path: pilot-input
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        timeout-minutes: 3
+
+      - name: Verify transferred source and APK bytes, provision the tier, and stage the checked command
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          GZ_CHECKOUT_SOURCE=pilot-context/checkout-source.json python3 -c "$GZ_SOURCE_PROBE"
+          cp pilot-input/source.json pilot-input/apk-manifest.json pilot-input/signed.json pilot-input/apks.sha256 \
+            pilot-input/origin-build.json pilot-context/
+          python3 - <<'PY' | tee pilot-context/transfer-check.txt
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          def apk_sha(path):
+              with path.open("rb") as stream:
+                  return hashlib.file_digest(stream, "sha256").hexdigest()
+
+          root = Path("pilot-input")
+          require({file.name for file in root.iterdir()} ==
+                  {"app.apk", "test.apk", "apk-manifest.json", "apks.sha256", "signed.json",
+                   "source.json", "origin-build.json"},
+                  "Unexpected signed-input artifact inventory")
+          require((root / "source.json").read_bytes() == Path("pilot-context/checkout-source.json").read_bytes(),
+                  "Transferred source tuple differs from independently verified checkout")
+          app_sha, test_sha = (apk_sha(root / f"{part}.apk") for part in ("app", "test"))
+          e = os.environ
+          manifest = {"version": 1, "appPackage": e["APP_ID"], "testPackage": e["TEST_ID"],
+                      "versionCode": 29, "appSha256": app_sha, "testSha256": test_sha}
+          pins = json.loads(e["GZ_ORIGIN_PINS"])
+          require(json.loads((root / "origin-build.json").read_bytes()) == {"version": 1, "origin": pins},
+                  "Transferred immutable origin receipt differs")
+          require(app_sha != test_sha and (app_sha, test_sha) == (pins["appSha256"], pins["testSha256"]) and
+                  json.loads((root / "apk-manifest.json").read_text(encoding="utf-8")) == manifest,
+                  "Transferred APK hashes disagree with the canonical APK manifest")
+          require((root / "apks.sha256").read_bytes() == f"{app_sha}  app.apk\n{test_sha}  test.apk\n".encode("ascii"),
+                  "Transferred sha256sum receipt differs from the APK bytes")
+          signed = json.loads((root / "signed.json").read_text(encoding="utf-8"))
+          fingerprint = signed.get("signerSha256")
+          require(fingerprint == pins["signerSha256"], "Transferred signer differs from the immutable origin")
+          require(signed == {"version": 1, "scheme": "v2", "signerSha256": fingerprint,
+                             "runner": e["RUNNER"], "apkManifest": manifest},
+                  "Transferred signer and package receipt differ")
+          print(f"Verified source tuple, v2 signer receipt {fingerprint} and both APK hashes")
+          PY
+
+          kvm_setup_step() {
+            local stage="$1" status=0 receipt_status=0
+            shift
+            "$@" > "pilot-context/kvm-$stage.stdout.txt" 2> "pilot-context/kvm-$stage.stderr.txt" || status=$?
+            printf '%s\n' "$status" > "pilot-context/kvm-$stage.exit-code.txt" || receipt_status=$?
+            if (( status != 0 )); then
+              printf 'KVM setup failed at %s with exit %s\n' "$stage" "$status" >&2 || true
+              cat "pilot-context/kvm-$stage.stderr.txt" >&2 || true
+              return "$status"
+            fi
+            return "$receipt_status"
+          }
+
+          write_kvm_rule() {
+            printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+              timeout --kill-after=2s 8s sudo -n tee /etc/udev/rules.d/99-kvm.rules
+          }
+
+          kvm_setup_step rule write_kvm_rule
+          kvm_setup_step reload timeout --kill-after=2s 8s sudo -n udevadm control --reload-rules
+          kvm_setup_step trigger timeout --kill-after=2s 12s sudo -n udevadm trigger --settle --name-match=kvm
+          kvm_setup_step character-device test -c /dev/kvm
+          kvm_setup_step readable test -r /dev/kvm
+          kvm_setup_step writable test -w /dev/kvm
+          sdk_status=0
+          timeout --kill-after=10s 6m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            --install 'platform-tools' 'build-tools;36.0.0' 'emulator' \
+            "system-images;android-$GZ_SHARD_API;google_apis;x86_64" \
+            > pilot-context/sdk-setup.stdout.txt 2> pilot-context/sdk-setup.stderr.txt || sdk_status=$?
+          sdk_receipt_status=0
+          printf '%s\n' "$sdk_status" > pilot-context/sdk-setup.exit-code.txt || sdk_receipt_status=$?
+          if [[ "$sdk_status" != 0 ]]; then exit "$sdk_status"; fi
+          if [[ "$sdk_receipt_status" != 0 ]]; then exit "$sdk_receipt_status"; fi
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -x "$ANDROID_HOME/emulator/emulator"
+          printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+          cat > "$RUNNER_TEMP/gz-s03-regular-released-contrast-api35.sh" <<'GZ_S03_RELEASED_CONTRAST_API35'
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          adb_tool="$ANDROID_HOME/platform-tools/adb"
+
+          fail_readiness() {
+            printf '%s\n' "$1" >&2
+            return 65
+          }
+
+          home_command() {
+            local cap="$1" deadline="$2" remaining
+            shift 2
+            remaining=$((deadline - SECONDS))
+            (( remaining > 0 )) || return 124
+            if (( cap > remaining )); then cap="$remaining"; fi
+            timeout --kill-after=2s "$cap"s "$@"
+          }
+
+          verify_stock_home() {
+            local launcher=com.google.android.apps.nexuslauncher
+            local short_home="$launcher/.NexusLauncherActivity"
+            local full_home="$launcher/$launcher.NexusLauncherActivity"
+            local deadline=$((SECONDS + 60)) home_attempt=0
+            local focus previous_home_focus= relaunched=false resolved_home current_user status focus_user title
+            while (( SECONDS < deadline )); do
+              home_attempt=$((home_attempt + 1))
+              current_user="$(home_command 4 "$deadline" "$adb_tool" -s "$serial" shell -T cmd activity get-current-user | tr -d '\r')" || {
+                status=$?
+                printf 'Home user probe %s failed with exit %s\n' "$home_attempt" "$status" >&2
+                return "$status"
+              }
+              printf 'Home user sample %s: %s\n' "$home_attempt" "$current_user" || return "$?"
+              [[ "$current_user" == 0 ]] ||
+                { fail_readiness "The selected emulator user changed before Home became ready."; return "$?"; }
+              resolved_home="$(home_command 7 "$deadline" "$adb_tool" -s "$serial" shell -T cmd package resolve-activity --components --user 0 \
+                -a android.intent.action.MAIN -c android.intent.category.HOME | tr -d '\r')" || {
+                status=$?
+                printf 'Home resolver sample %s failed with exit %s\n' "$home_attempt" "$status" >&2
+                return "$status"
+              }
+              printf 'Home resolution sample %s: %s\n' "$home_attempt" "$resolved_home" || return "$?"
+              case "$resolved_home" in
+                com.android.settings/.FallbackHome|com.android.settings/com.android.settings.FallbackHome|\
+                com.google.android.googlesdksetup/.DefaultActivity|com.google.android.googlesdksetup/com.google.android.googlesdksetup.DefaultActivity)
+                  previous_home_focus=
+                  sleep 1 || return "$?"
+                  continue
+                  ;;
+                "$short_home"|"$full_home") ;;
+                *) fail_readiness "Unexpected API 35 Home resolution."; return "$?" ;;
+              esac
+              focus="$(home_command 4 "$deadline" "$adb_tool" -s "$serial" shell -T dumpsys -t 2 window displays | tr -d '\r' | awk '
+                /^[[:space:]]*Display: mDisplayId=/ {
+                  default_display = ($0 ~ /mDisplayId=0([[:space:]]|$)/)
+                }
+                default_display && /^[[:space:]]*mCurrentFocus=/ {
+                  sub(/^[[:space:]]*mCurrentFocus=/, "")
+                  print
+                }
+              ')" || {
+                status=$?
+                printf 'Home focus probe %s failed with exit %s\n' "$home_attempt" "$status" >&2
+                return "$status"
+              }
+              printf 'Home focus sample %s: %s\n' "$home_attempt" "$focus" || return "$?"
+              [[ "$focus" != *$'\n'* ]] ||
+                { fail_readiness "Ambiguous default-display input focus."; return "$?"; }
+              focus_user=
+              title=
+              if [[ "$focus" =~ ^Window\{[[:xdigit:]]+[[:blank:]]+u([0-9]+)[[:blank:]]+(.+)\}$ ]]; then
+                focus_user="${BASH_REMATCH[1]}"
+                title="${BASH_REMATCH[2]}"
+              fi
+              if [[ "$title" == "Application Not Responding: $launcher" ]]; then
+                [[ "$focus_user" == 0 ]] ||
+                  { fail_readiness "The focused launcher ANR belongs to a different user."; return "$?"; }
+                [[ "$relaunched" == false ]] ||
+                  { fail_readiness "The stock launcher ANR still owns input focus after recovery."; return "$?"; }
+                relaunched=true
+                previous_home_focus=
+                printf '%s\n' 'Recovering the stock launcher ANR before instrumentation.' || return "$?"
+                home_command 4 "$deadline" "$adb_tool" -s "$serial" logcat -d -b events -v threadtime -s am_anr |
+                  grep -F "$launcher" | tail -n 8 || true
+                home_command 5 "$deadline" "$adb_tool" -s "$serial" shell -T am force-stop --user 0 "$launcher" || return "$?"
+                home_command 8 "$deadline" "$adb_tool" -s "$serial" shell -T am start -W --user 0 \
+                  -a android.intent.action.MAIN -c android.intent.category.HOME -n "$resolved_home" || return "$?"
+              elif [[ "$title" == "$short_home" || "$title" == "$full_home" ]]; then
+                [[ "$focus_user" == 0 ]] ||
+                  { fail_readiness "The focused launcher belongs to a different user."; return "$?"; }
+                if [[ "$focus" == "$previous_home_focus" ]]; then
+                  current_user="$(home_command 4 "$deadline" "$adb_tool" -s "$serial" shell -T cmd activity get-current-user | tr -d '\r')" || {
+                    status=$?
+                    printf 'Final Home user probe failed with exit %s\n' "$status" >&2
+                    return "$status"
+                  }
+                  printf 'Final Home user: %s\n' "$current_user" || return "$?"
+                  [[ "$current_user" == 0 ]] && (( SECONDS < deadline )) ||
+                    { fail_readiness "Stable Home lost user ownership or expired before admission."; return "$?"; }
+                  printf 'Stock Home input focus verified. Launcher restarted: %s\n' "$relaunched"
+                  return "$?"
+                fi
+                previous_home_focus="$focus"
+              else
+                previous_home_focus=
+              fi
+              sleep 1 || return "$?"
+            done
+            fail_readiness "The API 35 emulator did not reach stable stock Home input focus within 60 seconds."
+          }
+
+          pre_driver() {
+            local boot property heap_mib=192
+            [[ "$GZ_SHARD_API" == 35 ]] || { fail_readiness "Expected only API 35."; return "$?"; }
+            sha256sum --check --strict pilot-context/guest-script.sha256 || return "$?"
+            timeout --kill-after=2s 10s "$adb_tool" devices \
+              > pilot-context/adb-devices.stdout.txt 2> pilot-context/adb-devices.stderr.txt || return "$?"
+            serial="$(awk '$2 == "device" {print $1}' pilot-context/adb-devices.stdout.txt)" || return "$?"
+            [[ "$serial" =~ ^emulator-[0-9]+$ ]] ||
+              { fail_readiness "Exactly one live emulator is required."; return "$?"; }
+            boot="$(timeout --kill-after=2s 8s "$adb_tool" -s "$serial" shell -T getprop sys.boot_completed | tr -d '\r')" || return "$?"
+            printf 'emulator=%s\nboot_completed=%s\n' "$serial" "$boot" || return "$?"
+            [[ "$boot" == 1 ]] || { fail_readiness "The admitted emulator is still booting."; return "$?"; }
+            cmp -s <(printf '0\n') pilot-context/avd-heap-config.exit-code.txt &&
+              cmp -s <(printf 'vm.heapSize=%s\n' "$heap_mib") pilot-context/avd-heap-config.txt ||
+              { fail_readiness "The exact AVD heap configuration was not verified before guest preparation."; return "$?"; }
+            verify_stock_home || return "$?"
+            for property in dalvik.vm.heapsize dalvik.vm.heapgrowthlimit; do
+              timeout --kill-after=2s 8s "$adb_tool" -s "$serial" shell -T -n getprop "$property" \
+                > "pilot-context/guest-$property.txt" || return "$?"
+              cmp -s <(printf '%sm\n' "$heap_mib") "pilot-context/guest-$property.txt" ||
+                { fail_readiness "Unexpected raw API $GZ_SHARD_API $property receipt."; return "$?"; }
+            done
+          }
+
+          pre_status=0
+          pre_driver > pilot-context/pre-driver.stdout.txt 2> pilot-context/pre-driver.stderr.txt || pre_status=$?
+          pre_receipt_status=0
+          printf '%s\n' "$pre_status" > pilot-context/pre-driver.exit-code.txt || pre_receipt_status=$?
+          if [[ "$pre_status" != 0 ]]; then exit "$pre_status"; fi
+          if [[ "$pre_receipt_status" != 0 ]]; then exit "$pre_receipt_status"; fi
+          printf '%s\n' started > pilot-context/host-driver.exit-code.txt
+          driver_status=0
+          # The driver bounds API 35 work to 30m after boot.
+          timeout --kill-after=20s 32m python3 "$DRIVER" \
+            --serial "$serial" --api "$GZ_SHARD_API" --receipts pilot-receipts \
+            --app pilot-input/app.apk --test-apk pilot-input/test.apk \
+            --apk-manifest pilot-input/apk-manifest.json --junit-converter "$CONVERTER" \
+            > pilot-context/driver.stdout.txt 2> pilot-context/driver.stderr.txt || driver_status=$?
+          receipt_status=0
+          printf '%s\n' "$driver_status" > pilot-context/host-driver.exit-code.txt || receipt_status=$?
+          if [[ "$driver_status" != 0 ]]; then exit "$driver_status"; fi
+          exit "$receipt_status"
+          GZ_S03_RELEASED_CONTRAST_API35
+          bash -n "$RUNNER_TEMP/gz-s03-regular-released-contrast-api35.sh"
+          sha256sum "$RUNNER_TEMP/gz-s03-regular-released-contrast-api35.sh" | tee pilot-context/guest-script.sha256
+
+      - name: Interrupt the live seed and pass the receiver on the same install
+        id: recover
+        # API 35 charges 10m boot, about 2m for guest readiness, and 32m20s for the driver and kill grace.
+        # Final receipt verification and upload have separate step bounds.
+        timeout-minutes: 54
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: >-
+            bash -euc 'config="$ANDROID_AVD_HOME/test.avd/config.ini";
+            test "$GZ_SHARD_API" = 35; mib=192;
+            test -f "$config";
+            sed -E -i "/^[[:space:]]*(vm|hw)[.]heapSize[[:space:]]*=/d" "$config";
+            printf "vm.heapSize=%s\n" "$mib" >> "$config";
+            grep -E "^[[:space:]]*vm[.]heapSize[[:space:]]*=" "$config" > pilot-context/avd-heap-config.txt;
+            cmp -s <(printf "vm.heapSize=%s\n" "$mib") pilot-context/avd-heap-config.txt;
+            printf "0\n" > pilot-context/avd-heap-config.exit-code.txt'
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash -euo pipefail "$RUNNER_TEMP/gz-s03-regular-released-contrast-api35.sh"
+
+      - name: Reconcile separate seed interruption and receiver verdicts
+        if: always()
+        timeout-minutes: 2
+        env:
+          EMULATOR_OUTCOME: ${{ steps.recover.outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pilot-context
+          printf '%s\n' "$EMULATOR_OUTCOME" > pilot-context/emulator-outcome.txt
+          for path in pilot-context/kvm-*.exit-code.txt pilot-context/kvm-*.stderr.txt \
+            pilot-context/sdk-setup.exit-code.txt pilot-context/pre-driver.exit-code.txt \
+            pilot-context/adb-devices.stderr.txt pilot-context/pre-driver.stderr.txt \
+            pilot-context/host-driver.exit-code.txt pilot-context/emulator-outcome.txt \
+            pilot-receipts/first-failure.json pilot-receipts/summary.json pilot-receipts/driver-exit.txt; do
+            if [[ -f "$path" ]]; then printf '===== %s =====\n' "$path"; cat "$path"; fi
+          done
+          [[ "$EMULATOR_OUTCOME" == success ]]
+          for stage in rule reload trigger character-device readable writable; do
+            test -f "pilot-context/kvm-$stage.stdout.txt"
+            test -f "pilot-context/kvm-$stage.stderr.txt"
+            cmp -s <(printf '0\n') "pilot-context/kvm-$stage.exit-code.txt"
+          done
+          [[ "$GZ_SHARD_API" == 35 ]]
+          heap_mib=192
+          cmp -s <(printf '0\n') pilot-context/avd-heap-config.exit-code.txt
+          cmp -s <(printf 'vm.heapSize=%s\n' "$heap_mib") pilot-context/avd-heap-config.txt
+          for property in dalvik.vm.heapsize dalvik.vm.heapgrowthlimit; do
+            cmp -s <(printf '%sm\n' "$heap_mib") "pilot-context/guest-$property.txt"
+          done
+          cmp -s <(printf '0\n') pilot-context/sdk-setup.exit-code.txt
+          cmp -s <(printf '0\n') pilot-context/pre-driver.exit-code.txt
+          cmp -s <(printf '0\n') pilot-context/host-driver.exit-code.txt
+          cmp -s <(printf '0\n') pilot-receipts/driver-exit.txt
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          root, e = Path("pilot-receipts"), os.environ
+
+          def read(name):
+              return json.loads((root / name).read_text(encoding="utf-8"))
+
+          summary = read("summary.json")
+          ready = Path("pilot-context/pre-driver.stdout.txt").read_text(encoding="utf-8")
+          require(ready.splitlines().count("Final Home user: 0") == 1 and len(re.findall(
+              r"^Stock Home input focus verified\. Launcher restarted: (?:true|false)$", ready, re.M)) == 1,
+              "Missing the current user-0 stock Home input-focus verification")
+          serials = re.findall(r"^emulator=(emulator-[0-9]+)$", ready, re.M)
+          require(len(serials) == 1, "Missing the exact driver emulator serial")
+          seed_pid, reopen_pid = summary.get("seedPid"), summary.get("reopenPid")
+          require(type(seed_pid) is int and type(reopen_pid) is int and 0 < min(seed_pid, reopen_pid) and
+                  seed_pid != reopen_pid, "Missing distinct attributable seed and receiver PIDs")
+          require(summary == {
+              "version": 1, "api": int(e["GZ_SHARD_API"]), "serial": serials[0], "user": 0,
+              "selector": e["SELECTOR"], "seedPhase": e["SEED_PHASE"], "reopenPhase": e["REOPEN_PHASE"],
+              "status": "passed", "completedStages": ["admission", "install", "seed", "stop", "seed-capture",
+                                                     "reopen", "reopen-custody"],
+              "firstFailure": None, "seedPid": seed_pid, "seedStopped": True, "seedGuestExit": 0,
+              "reopenPid": reopen_pid,
+          } and not (root / "first-failure.json").exists(), "Incomplete or contradictory host verdict")
+          require(read("seed-capture/interrupted-seed.json") == {
+              "selector": e["SELECTOR"], "phase": e["SEED_PHASE"], "starts": 1, "methodCompletions": 0,
+              "guestExit": 0, "seedPid": seed_pid, "kind": "live-stop-interruption",
+          }, "Missing exact live seed interruption with zero method completions")
+          method = read("reopen/method.json")
+          require(method.get("selector") == e["SELECTOR"] and method.get("phase") == e["REOPEN_PHASE"] and
+                  reopen_pid in method.get("observedAppPids", []), "Receiver method or observed PID differs")
+          require(read("reopen-custody/reopen-proof.json").get("pid") == reopen_pid, "Receiver marker PID differs")
+          for stage in ("seed-capture", "reopen"):
+              directory = root / stage
+              require(all((directory / name).is_file() for name in
+                          ("instrumentation.txt", "instrumentation.stderr.txt", "terminal.txt", "launcher.txt")),
+                      f"Incomplete raw capture for {stage}")
+              require((directory / "terminal.txt").read_bytes() == b"0\n" and
+                      (directory / "instrumentation.txt").stat().st_size > 0, f"Invalid terminal or empty raw capture for {stage}")
+          require(not (root / "seed-capture/junit.xml").exists() and (root / "reopen/junit.xml").stat().st_size > 0,
+                  "The interrupted seed must have no JUnit and the receiver must have its validated JUnit")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: s03-released-contrast-api35-continuation
+          path: |
+            pilot-context/
+            pilot-receipts/
+          if-no-files-found: warn
+          retention-days: 2
