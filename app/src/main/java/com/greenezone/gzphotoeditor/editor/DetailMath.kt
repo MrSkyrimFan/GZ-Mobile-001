@@ -15,7 +15,7 @@ object DetailMath {
 
     fun denoise(rows: Array<IntArray>, x: Int, strength: Float): Int {
         val center = rows[2][x]
-        if (strength <= 0f) return center
+        if (strength <= 0f || (center ushr 24) == 0) return center
         val centerLum = luminance(center)
         val w = rows[2].size
         val range = .050f + .20f * strength.coerceIn(0f, 1f)
@@ -27,6 +27,7 @@ object DetailMath {
             val row = rows[dy + 2]
             for (dx in -1..1) {
                 val pixel = row[(x + dx).coerceIn(0, w - 1)]
+                if ((pixel ushr 24) == 0) continue
                 val diff = abs(luminance(pixel) - centerLum)
                 val preserveEdge = (1f - diff / range).coerceIn(0f, 1f)
                 val spatial = when {

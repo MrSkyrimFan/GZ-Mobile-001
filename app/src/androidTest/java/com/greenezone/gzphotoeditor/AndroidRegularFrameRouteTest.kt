@@ -9,6 +9,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.Looper
+import android.util.Log
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
@@ -18,9 +22,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -44,24 +54,42 @@ import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
+import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
+import com.greenezone.gzphotoeditor.editor.PhotoProjectFiles
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProjectKind
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularFrame
 import com.greenezone.gzphotoeditor.editor.ShapeOverlay
+import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import com.greenezone.gzphotoeditor.ui.DevelopDockTarget
 import com.greenezone.gzphotoeditor.ui.EditTab
+import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -634,6 +662,372 @@ class AndroidRegularFrameRouteTest {
                 }
             }
             assertArrayEquals(original, fixture.read(uri))
+
+            data class NamedBytes(
+                val ref: NamedProjectRef,
+                val index: ByteArray,
+                val cutover: ByteArray,
+                val payload: ByteArray,
+                val generation: String
+            )
+
+            val sidecars = listOf(".bak", ".new", ".save-pending", ".save-previous",
+                ".save-pending.bak", ".save-pending.new", ".save-previous.bak", ".save-previous.new")
+            fun assertAbsent(file: File) {
+                assertTrue("Expected raw absence of " + file.path,
+                    Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS))
+            }
+
+            fun rawFile(file: File): ByteArray {
+                sidecars.forEach { assertAbsent(File(file.path + it)) }
+                assertTrue("Expected settled raw file " + file.path,
+                    Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS))
+                return file.readBytes()
+            }
+
+            fun rawNamed(storage: Context, projectName: String, onlyRow: Boolean = false): NamedBytes =
+                synchronized(ProjectStore) {
+                    val indexFile = PhotoProjectFiles.indexFile(storage)
+                    val index = rawFile(indexFile)
+                    val cutover = rawFile(File(indexFile.parentFile, "cutover"))
+                    assertArrayEquals("gzphotoeditor.projects.v2\n".toByteArray(), cutover)
+                    val parsed = JSONObject(index.toString(Charsets.UTF_8))
+                    assertEquals(1, parsed.getInt("version"))
+                    val rows = parsed.getJSONArray("rows")
+                    if (onlyRow) assertEquals(1, rows.length())
+                    val row = (0 until rows.length()).map(rows::getJSONObject)
+                        .single { it.getString("name") == projectName }
+                    val generation = row.getString("generation")
+                    assertTrue(row.getBoolean("readable"))
+                    val payload = rawFile(PhotoProjectFiles.payloadFile(storage, generation))
+                    assertEquals(row.getLong("byteCount"), payload.size.toLong())
+                    val version = NamedProjectIdentity.version(payload)
+                    assertEquals(row.getString("version"), version)
+                    val reference = requireNotNull(NamedProjectIdentity.existingReference(
+                        storage, ProjectKind.PHOTO, projectName, version
+                    ))
+                    assertEquals(row.getString("id"), reference.id)
+                    NamedBytes(reference, index, cutover, payload, generation)
+                }
+
+            fun assertNamed(expected: NamedBytes, actual: NamedBytes) {
+                assertEquals(expected.ref, actual.ref)
+                assertEquals(expected.generation, actual.generation)
+                assertArrayEquals(expected.index, actual.index)
+                assertArrayEquals(expected.cutover, actual.cutover)
+                assertArrayEquals(expected.payload, actual.payload)
+            }
+
+            val inheritedNamed = rawNamed(fixture.storage, name)
+            assertEquals(saved.savedRef, inheritedNamed.ref)
+            val inheritedDelivery = fixture.read(output)
+            val continuation = RegularDngWorkspace(target)
+            val privateRoot = requireNotNull(continuation.storage.filesDir.parentFile)
+            val dataDirectory = File(privateRoot, "data")
+            val journal = File(continuation.storage.filesDir, "pending-exports/PHOTO.json")
+            val continuationName = "Noise reduction edge fixture"
+
+            fun assertJournalCleared() {
+                assertAbsent(journal)
+                sidecars.forEach { assertAbsent(File(journal.path + it)) }
+            }
+
+            fun assertInheritedCustody() {
+                assertNamed(inheritedNamed, rawNamed(fixture.storage, name))
+                assertArrayEquals(original, fixture.read(uri))
+                assertArrayEquals(inheritedDelivery, fixture.read(output))
+            }
+
+            data class OwnedMount(val view: ComposeView, val recomposer: Recomposer, val lifetime: Job)
+
+            var drainedMounts = 0
+            fun withOwnedEditor(
+                stage: ((String) -> Unit)? = null,
+                test: (RegularDngEditor, () -> Unit) -> Unit
+            ) {
+                val pickers = RegularDngPickers()
+                val attachedFrame = CountDownLatch(1)
+                val ownedFrame = AtomicBoolean(false)
+                ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                    var mount: OwnedMount? = null
+                    var allocatedLifetime: Job? = null
+                    var firstFailure: Throwable? = null
+                    try {
+                        scenario.onActivity { host ->
+                            val storage = object : ContextWrapper(host) {
+                                override fun getDataDir() = dataDirectory
+                                override fun getFilesDir() = continuation.storage.filesDir
+                                override fun getCacheDir() = continuation.storage.cacheDir
+                                override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                                    continuation.storage.getSharedPreferences(name, mode)
+                            }
+                            val view = ComposeView(host)
+                            val lifetime = Job().also { allocatedLifetime = it }
+                            val recomposer = view.createLifecycleAwareWindowRecomposer(
+                                coroutineContext = lifetime, lifecycle = host.lifecycle
+                            )
+                            val owned = OwnedMount(view, recomposer, lifetime)
+                            mount = owned
+                            view.setParentCompositionContext(recomposer)
+                            view.setContent {
+                                LaunchedEffect(owned) {
+                                    val effectJob = currentCoroutineContext()[Job]
+                                    val underLifetime = lifetime.children.any { parent ->
+                                        parent.children.any { it === effectJob }
+                                    }
+                                    withFrameNanos {
+                                        ownedFrame.set(underLifetime && view.isAttachedToWindow &&
+                                            Looper.myLooper() == Looper.getMainLooper())
+                                        attachedFrame.countDown()
+                                    }
+                                }
+                                CompositionLocalProvider(
+                                    LocalContext provides storage,
+                                    LocalActivityResultRegistryOwner provides pickers
+                                ) {
+                                    MaterialTheme(colorScheme = darkColorScheme()) {
+                                        PhotoEditorScreen(
+                                            recoverStandaloneRegular = true, onNativeExportStage = stage
+                                        )
+                                    }
+                                }
+                            }
+                            host.setContentView(view)
+                        }
+                        assertTrue("Private Regular mount did not draw an owned Android frame",
+                            attachedFrame.await(15, TimeUnit.SECONDS) && ownedFrame.get())
+                        val active = checkNotNull(mount)
+                        test(RegularDngEditor(compose, pickers, continuation.store)) {
+                            scenario.onActivity {
+                                check(mount === active && active.view.isAttachedToWindow) {
+                                    "The owned Regular mount is no longer attached"
+                                }
+                                Snapshot.sendApplyNotifications()
+                            }
+                            runBlocking { withTimeout(15_000L) { active.recomposer.awaitIdle() } }
+                        }
+                    } catch (failure: Throwable) {
+                        firstFailure = failure
+                        throw failure
+                    } finally {
+                        try {
+                            val owned = mount
+                            if (owned == null) {
+                                allocatedLifetime?.cancel()
+                            } else {
+                                try {
+                                    scenario.onActivity {
+                                        try {
+                                            (owned.view.parent as? ViewGroup)?.removeView(owned.view)
+                                            owned.view.disposeComposition()
+                                        } finally {
+                                            owned.recomposer.cancel()
+                                            owned.lifetime.cancel()
+                                        }
+                                    }
+                                } finally {
+                                    owned.recomposer.cancel()
+                                    owned.lifetime.cancel()
+                                }
+                                runBlocking {
+                                    withTimeout(15_000L) {
+                                        owned.recomposer.currentState.first { it == Recomposer.State.ShutDown }
+                                        owned.lifetime.join()
+                                    }
+                                }
+                                drainedMounts++
+                            }
+                        } catch (failure: Throwable) {
+                            val primary = firstFailure
+                            if (primary == null) throw failure
+                            if (primary !== failure) primary.addSuppressed(failure)
+                        }
+                    }
+                }
+            }
+
+            try {
+                check(dataDirectory.mkdir())
+                assertJournalCleared()
+                val edgePixels = IntArray(width * height) { i ->
+                    val x = i % width
+                    val y = i / width
+                    when {
+                        x in 80..83 && y in 48..55 -> Color.argb(if (y < 52) 255 else 128, 50, 50, 50)
+                        x in 84..87 && y in 48..55 -> Color.TRANSPARENT
+                        x in 97..103 && y in 59..65 -> Color.rgb(58, 175, 230)
+                        else -> Color.rgb(112, 131, 152)
+                    }
+                }
+                val edgeOriginal = ByteArrayOutputStream().also { bytes ->
+                    val image = Bitmap.createBitmap(edgePixels, width, height, Bitmap.Config.ARGB_8888)
+                    try {
+                        assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+                    } finally {
+                        image.recycle()
+                    }
+                }.toByteArray()
+                val edgeUri = continuation.png("denoise-edge-source", edgeOriginal)
+                val edgeSentinel = byteArrayOf(71, 29, 8)
+                val edgeOutput = continuation.png("denoise-edge-export", edgeSentinel)
+                assertEquals(4, setOf(uri, output, edgeUri, edgeOutput).size)
+                assertArrayEquals(edgeOriginal, continuation.read(edgeUri))
+                val expected = EditDocument(grade = Grade(denoise = 1f))
+                lateinit var namedEdge: NamedBytes
+                lateinit var savedEdge: NativeRegularState
+                withOwnedEditor { editor, awaitOwnedIdle ->
+                    editor.openOrdinary(edgeUri)
+                    val opened = editor.awaitRegular { it.uri == edgeUri && it.precision == null }
+                    assertEquals(EditDocument(), opened.document)
+                    selectTool("Detail")
+                    val reduction = hasText("Noise reduction", substring = false) and hasClickAction()
+                    val controls = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex) and
+                        hasAnyDescendant(hasText("Clarity", substring = false) or
+                            hasText("Texture", substring = false) or hasText("Sharpen", substring = false) or reduction)
+                    compose.waitUntil(15_000) { compose.onAllNodes(controls).fetchSemanticsNodes().size == 1 }
+                    compose.onNode(controls).performScrollToNode(reduction)
+                    enabledNode(reduction).performClick()
+                    val adjustment = hasContentDescription("Adjust Noise reduction", substring = false) and
+                        SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
+                    val slider = enabledNode(adjustment)
+                    val range = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+                    assertEquals(0f, range.current, 0f)
+                    assertEquals(1f, range.range.endInclusive, 0f)
+                    slider.performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(1f)) }
+                    awaitOwnedIdle()
+                    val maximum = enabledNode(adjustment).fetchSemanticsNode()
+                        .config[SemanticsProperties.ProgressBarRangeInfo]
+                    assertEquals(1f, maximum.current, 0f)
+                    assertEquals(1f, maximum.range.endInclusive, 0f)
+                    enabledNode(hasText("+1.00", substring = false) and hasAnyAncestor(
+                        hasTestTag("regular-adjustment-summary") and
+                            hasAnyDescendant(hasText("Noise reduction", substring = false))))
+                    val edited = editor.awaitRegular {
+                        it.ownerId == opened.ownerId && it.uri == edgeUri && it.document == expected
+                    }
+                    assertEquals(opened.history.undo + opened.document, edited.history.undo)
+                    assertTrue(edited.history.redo.isEmpty())
+                    assertEquals(opened.sourceId, edited.sourceId)
+                    editor.saveProject(continuationName, scrollToCommand = true)
+                    namedEdge = rawNamed(continuation.storage, continuationName, onlyRow = true)
+                    val decoded = requireNotNull(ProjectStore.decodeRecord(
+                        continuationName, namedEdge.payload.toString(Charsets.UTF_8), null
+                    ))
+                    assertEquals(edgeUri, decoded.image)
+                    assertEquals(expected, decoded.document)
+                    assertInheritedCustody()
+                    assertArrayEquals(edgeOriginal, continuation.read(edgeUri))
+                    assertArrayEquals(edgeSentinel, continuation.read(edgeOutput))
+                    savedEdge = editor.awaitRegular {
+                        it.ownerId == edited.ownerId && it.savedRef == namedEdge.ref &&
+                            it.uri == edgeUri && it.document == expected && it.clean == expected
+                    }
+                }
+
+                assertEquals(1, drainedMounts)
+                val settledNamed = rawNamed(continuation.storage, continuationName, onlyRow = true)
+                assertNamed(namedEdge, settledNamed)
+                assertJournalCleared()
+
+                val stages = AtomicReference<List<String>>(emptyList())
+                val claim = AtomicReference<Result<JSONObject>?>(null)
+                withOwnedEditor(stage = { event ->
+                    if (event == "Destination claimed") {
+                        claim.set(runCatching { JSONObject(rawFile(journal).toString(Charsets.UTF_8)) })
+                    }
+                    stages.updateAndGet { it + event }
+                }) { editor, awaitOwnedIdle ->
+                    assertNamed(namedEdge, rawNamed(continuation.storage, continuationName, onlyRow = true))
+                    assertJournalCleared()
+                    val restored = editor.awaitRegular {
+                        it.ownerId == savedEdge.ownerId && it.savedRef == namedEdge.ref &&
+                            it.uri == edgeUri && it.document == expected && it.clean == expected
+                    }
+                    editor.openProject(continuationName, restoredPhoto = true)
+                    val openAction = compose.onNodeWithText("Open project", substring = false)
+                    val restoredNotice = compose.onNodeWithText("Project restored", substring = false)
+                    compose.waitUntil(15_000) { !openAction.isDisplayed() && restoredNotice.isDisplayed() }
+                    assertNamed(namedEdge, rawNamed(continuation.storage, continuationName, onlyRow = true))
+                    assertInheritedCustody()
+                    assertArrayEquals(edgeOriginal, continuation.read(edgeUri))
+                    val reopened = editor.awaitRegular {
+                        it.ownerId != restored.ownerId && it.savedRef == namedEdge.ref &&
+                            it.uri == edgeUri && it.precision == null && it.document == expected && it.clean == expected
+                    }
+                    awaitOwnedIdle()
+                    enabledNode(hasTestTag("workspace-options"))
+                    val success = compose.onNodeWithText("Saved $width × $height • Original unchanged", substring = false)
+                    assertFalse("The new mount already showed an export completion", success.isDisplayed())
+                    lateinit var picking: JSONObject
+                    editor.sendOrdinaryPng(edgeOutput) {
+                        assertTrue(stages.get().isEmpty())
+                        assertArrayEquals(edgeSentinel, continuation.read(edgeOutput))
+                        picking = JSONObject(rawFile(journal).toString(Charsets.UTF_8))
+                        assertEquals("PHOTO", picking.getString("workspace"))
+                        assertEquals("PICKING", picking.getString("phase"))
+                        assertEquals("image/png", picking.getString("mime"))
+                        assertEquals(reopened.ownerId, picking.getString("nativeOwnerId"))
+                        assertFalse(picking.has("destination"))
+                        val recipe = requireNotNull(PendingImageRecipe.decode(picking.getString("recipe")))
+                        assertEquals(SocialPreset.ORIGINAL, recipe.settings.preset)
+                        val photo = JSONObject(recipe.payload)
+                        assertEquals(edgeUri.toString(), photo.getString("source"))
+                        assertEquals(expected, EditDocumentCodec.decode(photo.getString("edits")))
+                    }
+                    compose.waitUntil(45_000) { success.isDisplayed() }
+                    assertEquals(listOf("Destination claimed", "Completion acknowledged"), stages.get())
+                    val claimed = requireNotNull(claim.get()).getOrThrow()
+                    assertEquals(picking.getString("id"), claimed.getString("id"))
+                    assertEquals("PHOTO", claimed.getString("workspace"))
+                    assertEquals("PREPARING", claimed.getString("phase"))
+                    assertEquals(reopened.ownerId, claimed.getString("nativeOwnerId"))
+                    assertEquals(picking.getString("recipe"), claimed.getString("recipe"))
+                    assertEquals(edgeOutput.toString(), claimed.getString("destination"))
+                    assertJournalCleared()
+                    val delivered = continuation.read(edgeOutput)
+                    assertFalse("Export left the destination sentinel intact", delivered.contentEquals(edgeSentinel))
+                    assertNamed(namedEdge, rawNamed(continuation.storage, continuationName, onlyRow = true))
+                    assertInheritedCustody()
+                    assertArrayEquals(edgeOriginal, continuation.read(edgeUri))
+                    val info = BitmapFactory.Options()
+                    val png = requireNotNull(BitmapFactory.decodeByteArray(delivered, 0, delivered.size, info))
+                    try {
+                        assertEquals("image/png", info.outMimeType)
+                        assertEquals(width, png.width)
+                        assertEquals(height, png.height)
+                        // Both gray neighborhoods retain 50 after alpha-zero neighbors are excluded.
+                        assertEquals(Color.rgb(50, 50, 50), png.getPixel(81, 49))
+                        assertEquals(Color.rgb(50, 50, 50), png.getPixel(83, 49))
+                        for (x in listOf(81, 83)) {
+                            val sample = png.getPixel(x, 54)
+                            assertEquals(128, Color.alpha(sample))
+                            assertTrue(listOf(Color.red(sample), Color.green(sample), Color.blue(sample))
+                                .all { it in 49..51 })
+                        }
+                        assertEquals(0, Color.alpha(png.getPixel(84, 49)))
+                        assertEquals(0, Color.alpha(png.getPixel(84, 54)))
+                        // Independently calculated straight-edge blends and a flat interior control.
+                        assertEquals(Color.rgb(103, 138, 165), png.getPixel(96, 62))
+                        assertEquals(Color.rgb(67, 168, 217), png.getPixel(97, 62))
+                        assertEquals(Color.rgb(58, 175, 230), png.getPixel(100, 62))
+                    } finally {
+                        png.recycle()
+                    }
+                }
+
+                assertEquals(2, drainedMounts)
+                assertJournalCleared()
+                assertNamed(namedEdge, rawNamed(continuation.storage, continuationName, onlyRow = true))
+                assertInheritedCustody()
+                assertArrayEquals(edgeOriginal, continuation.read(edgeUri))
+                continuation.removeOwned(edgeOutput)
+                continuation.removeOwned(edgeUri)
+                continuation.close()
+                assertAbsent(privateRoot)
+            } catch (failure: Throwable) {
+                Log.w("GzRegularDenoise", "Retaining unresolved continuation state in $privateRoot", failure)
+                throw failure
+            }
         }
     }
 
