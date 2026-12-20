@@ -1,0 +1,568 @@
+name: S07 Pro package custody across process reopen
+
+on:
+  push:
+    branches: [codex/s07-pro-package-guest-script-1220]
+
+permissions:
+  contents: read
+
+env:
+  APP_COMMIT: d5ece31f0915978e7fcd1c0d6a618bb38e9cabdd
+  APP_TREE: 825d6372850c1a8cc66073f52ac4c6566f9e8950
+  APP_PARENT: 04d9029b900490bde9d23732f6b634f82a17b7ae
+  APP_ID: com.greenezone.gzphotoeditor.phonetest.v29
+  TEST_ID: com.greenezone.gzphotoeditor.phonetest.v29.test
+  INSTRUMENTATION_RUNNER: androidx.test.runner.AndroidJUnitRunner
+  METHOD: com.greenezone.gzphotoeditor.AndroidProEmbeddedProjectTest#mountedPackageRetriesFreshDestinationAndReopensWithNoExternalOriginals
+
+jobs:
+  signed-inputs:
+    name: Build and verify the common signed pair
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    env:
+      ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+
+      - name: Verify checkout, exact app blobs and stock helpers
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          mkdir -p pilot-input
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True).rstrip("\n")
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          app = os.environ["APP_COMMIT"]
+          base = os.environ["APP_PARENT"]
+          wrapper = os.environ["GITHUB_SHA"]
+          require(os.environ["GITHUB_REF"] == "refs/heads/codex/s07-pro-package-guest-script-1220", "Unexpected check branch")
+          require(git("rev-parse", "HEAD") == wrapper, "Checkout does not match the push")
+          require(git("rev-list", "--parents", "-n", "1", wrapper).split() == [wrapper, app],
+                  "Unexpected wrapper parent")
+          require(git("rev-list", "--parents", "-n", "1", app).split() == [app, base], "Unexpected app parent")
+          require(git("rev-parse", app + "^{tree}") == os.environ["APP_TREE"], "Unexpected app tree")
+
+          app_paths = {
+              "app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProEmbeddedProjectTest.kt": "83fe9e06a0271d59d2d9a433721068d7982fbd10",
+          }
+          helpers = {
+              ".github/scripts/android-test-with-receipts.sh": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+              ".github/scripts/android-shard-runner.sh": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+              ".github/scripts/android-shard-inventory.py": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+              ".github/scripts/android-instrumentation-receipt.py": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+              ".github/scripts/prepare-camera-raw-fixtures.sh": "f96606bb747b970fca010abf83d2f8332cdfb3a7",
+              ".github/scripts/android-attach-logcat-timings.py": "4c61a3a018585071499b0a30f162772f9c641718",
+              ".github/scripts/android-process-recovery.sh": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+          }
+
+          def verify_paths(ref, expected):
+              for path, digest in expected.items():
+                  require(git("ls-tree", ref, "--", path) == f"100644 blob {digest}\t{path}",
+                          f"Unexpected Git mode or blob at {ref} {path}")
+
+          workflow = ".github/workflows/s07-pro-qualification.yml"
+          driver = ".github/scripts/s07-pro-qual.py"
+          raw_helper = ".github/scripts/prepare-camera-raw-fixtures.sh"
+          require(set(git("diff", "--no-renames", "--name-only", base, app, "--").splitlines()) == set(app_paths),
+                  "Unexpected application paths")
+          verify_paths(app, app_paths)
+          verify_paths(wrapper, app_paths)
+          verify_paths(app, {raw_helper: helpers[raw_helper]})
+          verify_paths(wrapper, helpers)
+          verify_paths(wrapper, {driver: "0ca4d15ca2c9aa9f22d1e4f151c0a08de276cef4"})
+          touched = set(git("diff", "--no-renames", "--name-only", app, wrapper, "--").splitlines())
+          require(touched == ({workflow, driver, *helpers} - {raw_helper}), "Unexpected check-only wrapper paths")
+          require(not git("ls-tree", app, "--", workflow, driver), "Qualification paths already exist in the app input")
+
+          receipt = {
+              "wrapper": wrapper, "wrapper_tree": git("rev-parse", wrapper + "^{tree}"),
+              "app": app, "app_tree": os.environ["APP_TREE"], "app_parent": base,
+              "selector": os.environ["METHOD"], "app_blobs": app_paths,
+              "stock_reference": "74a88095301140131e4698836d027d7348e9bca0",
+              "helper_mode": "100644", "helper_blobs": helpers,
+              "driver": {"path": driver, "blob": "0ca4d15ca2c9aa9f22d1e4f151c0a08de276cef4"},
+          }
+          Path("pilot-input/source.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+          Path("pilot-input/precheck-methods.csv").write_text(os.environ["METHOD"] + "\n", encoding="ascii")
+          PY
+
+      - uses: actions/setup-java@v4
+        timeout-minutes: 2
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        timeout-minutes: 3
+        with:
+          gradle-version: '9.6.0'
+          cache-read-only: true
+
+      - name: Verify SDK and build both APKs with the JVM gate
+        timeout-minutes: 16
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_status=0
+          timeout --kill-after=15s 3m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            --install 'platforms;android-36' 'build-tools;36.0.0' > pilot-input/sdk.txt 2>&1 || sdk_status=$?
+          sdk_receipt_status=0
+          printf '%s\n' "$sdk_status" > pilot-input/sdk.exit-code.txt || sdk_receipt_status=$?
+          if [[ "$sdk_status" != 0 ]]; then exit "$sdk_status"; fi
+          if [[ "$sdk_receipt_status" != 0 ]]; then exit "$sdk_receipt_status"; fi
+          set +e
+          timeout --kill-after=15s 12m gradle --no-daemon --stacktrace \
+            :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest \
+            > pilot-input/gradle.txt 2>&1
+          status=$?
+          set -e
+          printf '%s\n' "$status" > pilot-input/gradle.exit-code.txt
+          tail -n 60 pilot-input/gradle.txt || true
+          if [[ "$status" != 0 ]]; then exit "$status"; fi
+          cp app/build/outputs/apk/debug/app-debug.apk pilot-input/app.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk pilot-input/test.apk
+
+      - name: Verify both v29 packages, instrumentation and matching v2 signer
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          for apk in app test; do
+            "$sdk/apksigner" verify --verbose --print-certs "pilot-input/$apk.apk" \
+              > "pilot-input/$apk-signature.txt" 2>&1
+            "$sdk/aapt" dump badging "pilot-input/$apk.apk" > "pilot-input/$apk-badging.txt"
+          done
+          "$sdk/aapt" dump xmltree pilot-input/test.apk AndroidManifest.xml > pilot-input/test-manifest.txt
+          (cd pilot-input && sha256sum -- app.apk test.apk > apks.sha256)
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          p = Path("pilot-input")
+          app, test, runner = (os.environ[k] for k in ("APP_ID", "TEST_ID", "INSTRUMENTATION_RUNNER"))
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          def one_signer(label):
+              s = (p / f"{label}-signature.txt").read_text(encoding="utf-8")
+              require(s.splitlines().count("Verified using v2 scheme (APK Signature Scheme v2): true") == 1,
+                      f"{label} APK v2 verification is absent")
+              require(re.findall(r"^Number of signers: (\d+)$", s, re.M) == ["1"], f"{label} signer count differs")
+              fingerprints = re.findall(r"^Signer #(\d+) certificate SHA-256 digest: ([a-fA-F0-9]{64})$", s, re.M)
+              require(len(fingerprints) == 1 and fingerprints[0][0] == "1", f"{label} signer fingerprint differs")
+              return fingerprints[0][1].lower()
+
+          def verify_package(label, expected_id, expected_version=None):
+              s = (p / f"{label}-badging.txt").read_text(encoding="utf-8")
+              rows = [line for line in s.splitlines()
+                      if re.match(r"^[ \t]*package(?=[: \t]|$)", line)]
+              require(len(rows) == 1, f"{label}: expected one package declaration, found {len(rows)}")
+
+              row = rows[0]
+              require(row.startswith("package:"), f"{label}: malformed package declaration")
+              body = row[len("package:"):].rstrip(" \t")
+              tokens = list(re.finditer(r"[ \t]+([A-Za-z][A-Za-z0-9_]*)='((?:\\.|[^'\\])*)'", body))
+              require("".join(token.group(0) for token in tokens) == body,
+                      f"{label}: malformed package attribute")
+
+              fields = {}
+              for token in tokens:
+                  key, value = token.groups()
+                  require(key not in fields, f"{label}: duplicate package attribute {key}")
+                  fields[key] = value
+
+              require(fields.get("name") == expected_id, f"{label}: unexpected package ID")
+              require("versionCode" in fields, f"{label}: missing versionCode attribute")
+              version = fields["versionCode"]
+              require(version == "" or re.fullmatch(r"[1-9][0-9]*", version) is not None,
+                      f"{label}: malformed versionCode {version!r}")
+              if expected_version is not None:
+                  require(version == expected_version, f"{label}: unexpected versionCode {version!r}")
+
+          verify_package("app", app, "29")
+          verify_package("test", test)
+          manifest = (p / "test-manifest.txt").read_text(encoding="utf-8")
+          components = re.findall(r"^[ \t]*E: instrumentation(?:[ \t][^\n]*)?\n((?:[ \t]+A:[^\n]*\n)+)",
+                                  manifest, re.M)
+          require(len(components) == 1, "Unexpected instrumentation declaration count")
+          for key, value in (("name", runner), ("targetPackage", app)):
+              pattern = rf'^[ \t]+A: android:{key}(?:\([^)]*\))?="([^"]+)"'
+              require(re.findall(pattern, components[0], re.M) == [value], f"Unexpected instrumentation {key}")
+
+          signer = one_signer("app")
+          require(one_signer("test") == signer, "APK signer fingerprints differ")
+          hashes = dict((name, digest) for digest, name in
+                        (line.split() for line in (p / "apks.sha256").read_text().splitlines()))
+          (p / "signed.json").write_text(json.dumps({
+              "app": app, "test": test, "runner": runner, "target": app,
+              "v2": True, "signer_sha256": signer, "apk_sha256": hashes,
+          }, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - name: Prepare authenticated inputs for the Pro phases
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path('pilot-input')
+          source = json.loads((path / 'source.json').read_text(encoding='utf-8'))
+          signed = json.loads((path / 'signed.json').read_text(encoding='utf-8'))
+          driver = Path(source['driver']['path'])
+          compile(driver.read_bytes(), str(driver), 'exec')
+          (path / 'methods.csv').write_bytes((path / 'precheck-methods.csv').read_bytes())
+          for filename, value in {
+              'checkout.txt': source['wrapper'], 'application-tree.txt': source['app_tree'],
+              'app-signer.txt': signed['signer_sha256'], 'test-signer.txt': signed['signer_sha256'],
+              'packages.txt': '\n'.join((signed['app'], signed['test'], f"{signed['test']}/{signed['runner']}")),
+              'stock-helper-blobs.txt': '\n'.join(f'{digest} {name}' for name, digest in source['helper_blobs'].items()),
+          }.items():
+              (path / filename).write_text(value + '\n', encoding='ascii')
+          PY
+
+      - name: Print bounded signed build evidence
+        if: always()
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          for f in source.json sdk.exit-code.txt sdk.txt gradle.exit-code.txt app-signature.txt test-signature.txt apks.sha256 signed.json; do
+            printf '\n--- %s ---\n' "$f"
+            if test -f "pilot-input/$f"; then tail -n 45 "pilot-input/$f"; else printf 'not reached\n'; fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: s07-pro-package-1220-signed-inputs
+          path: pilot-input/
+          if-no-files-found: error
+
+
+  qualify:
+    needs: signed-inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    env:
+      GZ_SHARD_API: ${{ matrix.api }}
+      GZ_CI_HEAP_MIB: ${{ matrix.api == 29 && '256' || '' }}
+    steps:
+      - name: Record tier setup start
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          python3 -c 'import time; print(time.monotonic_ns() // 1_000_000_000)' > "$RUNNER_TEMP/gz-s07-pro-setup-start.monotonic-seconds.txt"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        timeout-minutes: 2
+      - name: Preserve the original tier clock after checkout
+        if: always()
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          mkdir -p pilot-context
+          cp -- "$RUNNER_TEMP/gz-s07-pro-setup-start.monotonic-seconds.txt" pilot-context/setup-start.monotonic-seconds.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        timeout-minutes: 2
+        with:
+          name: s07-pro-package-1220-signed-inputs
+          path: pilot-input
+      - name: Verify that this tier uses the exact signed inputs
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD > pilot-context/checkout.txt
+          cmp pilot-input/checkout.txt pilot-context/checkout.txt
+          test "$(cat pilot-input/application-tree.txt)" = "$APP_TREE"
+          test "$(cat pilot-input/methods.csv)" = "$METHOD"
+          (cd pilot-input && sha256sum --check --strict apks.sha256)
+          cmp pilot-input/app-signer.txt pilot-input/test-signer.txt
+          cp pilot-input/source.json pilot-input/signed.json pilot-context/
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          r = json.loads(Path('pilot-input/source.json').read_text())
+          keys = ('wrapper', 'app', 'app_tree', 'app_parent', 'selector')
+          expected = tuple(os.environ[k] for k in ('GITHUB_SHA', 'APP_COMMIT', 'APP_TREE', 'APP_PARENT', 'METHOD'))
+          if tuple(r[k] for k in keys) != expected:
+              raise SystemExit('Transferred source or phase selector differs')
+          PY
+          while read -r blob path; do
+            test "$(git hash-object "$path")" = "$blob"
+            test "$(git ls-tree HEAD -- "$path" | cut -d ' ' -f 1)" = 100644
+          done < pilot-input/stock-helper-blobs.txt
+          cp pilot-input/application-tree.txt pilot-input/stock-helper-blobs.txt pilot-context/
+          cp pilot-input/apks.sha256 pilot-context/signed-apks.sha256
+          cp pilot-input/packages.txt pilot-context/signed-packages.txt
+          cp pilot-input/app-signer.txt pilot-context/signed-cert.sha256
+          cp pilot-input/app-signature.txt pilot-input/test-signature.txt pilot-context/
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        timeout-minutes: 3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        timeout-minutes: 3
+      - name: Provision KVM, SDK and the exact driver command
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          sdk_status=0
+          timeout --kill-after=10s 6m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            --install 'platform-tools' 'build-tools;36.0.0' 'emulator' \
+            "system-images;android-$GZ_SHARD_API;google_apis;x86_64" > pilot-context/sdk-setup.txt 2>&1 || sdk_status=$?
+          sdk_receipt_status=0
+          printf '%s\n' "$sdk_status" > pilot-context/sdk-setup.exit-code.txt || sdk_receipt_status=$?
+          if [[ "$sdk_status" != 0 ]]; then exit "$sdk_status"; fi
+          if [[ "$sdk_receipt_status" != 0 ]]; then exit "$sdk_receipt_status"; fi
+          adb_path="$ANDROID_HOME/platform-tools/adb"
+          if [[ ! -f "$adb_path" || ! -x "$adb_path" ]]; then
+            printf 'Installed platform-tools adb is unavailable: %s\n' "$adb_path" >&2
+            exit 127
+          fi
+          printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          cat > "$RUNNER_TEMP/gz-s07-pro-qualify.sh" <<'GZ_S07_PRO_QUALIFY'
+          set -euo pipefail
+          status_file=pilot-context/pro-driver-overall.exit-code.txt
+          printf '%s\n' started > "$status_file"
+          driver_status=0
+          timeout --kill-after=20s 75m python3 .github/scripts/s07-pro-qual.py \
+            --api "$GZ_SHARD_API" \
+            --apk pilot-input/app.apk \
+            --test-apk pilot-input/test.apk \
+            --methods pilot-input/methods.csv \
+            --receipts pilot-receipts > pilot-context/pro-driver.stdout.txt 2> pilot-context/pro-driver.stderr.txt || driver_status=$?
+          receipt_status=0
+          printf '%s\n' "$driver_status" > "$status_file" || receipt_status=$?
+          if [[ "$driver_status" != 0 ]]; then exit "$driver_status"; fi
+          exit "$receipt_status"
+          GZ_S07_PRO_QUALIFY
+          test -s "$RUNNER_TEMP/gz-s07-pro-qualify.sh"
+          bash -n "$RUNNER_TEMP/gz-s07-pro-qualify.sh"
+      - name: Verify that setup left time for phases and receipt upload
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import time
+
+          context = Path("pilot-context")
+          start = int((context / "setup-start.monotonic-seconds.txt").read_text())
+          elapsed = time.monotonic_ns() // 1_000_000_000 - start
+          (context / "setup.elapsed-seconds.txt").write_text(f"{elapsed}\n")
+          if not 0 <= elapsed <= 480:
+              raise SystemExit(f"Tier setup took {elapsed}s, outside the 480s admission budget")
+          PY
+      - name: Run ordinary, completed seed and reopen on one signed install
+        timeout-minutes: 90
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash -euo pipefail "$RUNNER_TEMP/gz-s07-pro-qualify.sh"
+      - name: Verify tier input identity and receipt completeness
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import re
+
+          inputs = Path("pilot-input")
+          receipts = Path("pilot-receipts")
+          ordinary = receipts / "ordinary"
+          api = os.environ["GZ_SHARD_API"]
+          heap = {"29": "256m", "35": "192m"}[api]
+
+          def require(condition, detail):
+              if not condition:
+                  raise SystemExit(detail)
+
+          def apk_digests(path):
+              rows = [line.split() for line in path.read_text().splitlines()]
+              require(len(rows) == 2 and all(len(row) == 2 for row in rows),
+                      f"Invalid APK digest receipt: {path}")
+              require([Path(row[1]).name for row in rows] == ["app.apk", "test.apk"],
+                      f"Wrong APK labels: {path}")
+              digests = [row[0] for row in rows]
+              require(all(re.fullmatch(r"[0-9a-f]{64}", digest) for digest in digests),
+                      f"Invalid APK digest: {path}")
+              return digests
+
+          require((Path("pilot-context") / "pro-driver-overall.exit-code.txt").read_text() == "0\n",
+                  "Overall Pro phase driver did not complete successfully")
+          require((ordinary / "api-level.txt").read_text().strip() == api, "Guest API differs")
+          require((ordinary / "heap.txt").read_text().strip() == heap, "Guest heap differs")
+          for name in ("packages.txt", "methods.csv"):
+              require((ordinary / name).read_bytes() == (inputs / name).read_bytes(),
+                      f"Tier did not use the signed {name}")
+          require(apk_digests(ordinary / "apks.sha256") == apk_digests(inputs / "apks.sha256"),
+                  "Tier APK bytes differ from signed inputs")
+          expected_signer = (inputs / "app-signer.txt").read_text().strip().lower()
+          for apk in ("app", "test"):
+              signature = (ordinary / f"{apk}-signature.txt").read_text()
+              require("Verified using v2 scheme (APK Signature Scheme v2): true" in signature.splitlines(),
+                      f"{apk} lacks APK Signature Scheme v2 verification")
+              signer = re.findall(r"^Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]{64})$", signature, re.M)
+              require([value.lower() for value in signer] == [expected_signer], f"{apk} signer differs")
+              install = (ordinary / f"{apk}-install.txt").read_text().splitlines()
+              require(install.count("Success") == 1, f"{apk} lacks one successful install receipt")
+          if api == "35":
+              for name in ("guest-dispatch.exit-code.txt", "guest-terminal.txt"):
+                  require((ordinary / name).read_text().strip() == "0", f"Failed API35 receipt: {name}")
+          expected_receipts = [
+              receipts / "phase-status.tsv",
+              ordinary / "ordinary.instrumentation.txt",
+              ordinary / "junit.xml",
+              receipts / "stop/pid-chain.txt",
+          ]
+          for phase in ("seed", "reopen"):
+              expected_receipts.extend(receipts / phase / name for name in (
+                  "instrumentation.txt", "exit-code.txt", "transport-exit-code.txt", "junit.xml", "processes.tsv"
+              ))
+          for name in ("pro-embedded-process-fixture.json", "pro-embedded-process-custody.json"):
+              before = receipts / "stop/before" / name
+              after = receipts / "stop/after" / name
+              require(before.is_file() and after.is_file(), f"Missing preserved stop proof: {name}")
+              require(before.stat().st_size > 0 and before.read_bytes() == after.read_bytes(),
+                      f"Stop proof differs: {name}")
+          for path in expected_receipts:
+              require(path.is_file() and path.stat().st_size > 0, f"Missing completed phase receipt: {path}")
+          PY
+      - name: Emit bounded S07 evidence from existing receipts
+        if: always()
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import uuid
+
+          context = Path("pilot-context")
+          receipts = Path("pilot-receipts")
+          ordinary = receipts / "ordinary"
+          evidence = {
+              **{context / name: 4096 for name in (
+                  "checkout.txt", "application-tree.txt", "stock-helper-blobs.txt",
+                  "signed-apks.sha256", "signed-packages.txt", "signed-cert.sha256",
+                  "app-signature.txt", "test-signature.txt",
+                  "setup-start.monotonic-seconds.txt", "setup.elapsed-seconds.txt",
+              )},
+              receipts / "phase-status.tsv": 8192,
+              receipts / "stop/pid-chain.txt": 8192,
+              receipts / "stop/force-stop.exit-code.txt": 4096,
+              receipts / "stop/failure.txt": 8192,
+              context / "source.json": 8192,
+              context / "signed.json": 4096,
+              context / "sdk-setup.exit-code.txt": 4096,
+              context / "pro-driver-overall.exit-code.txt": 4096,
+              context / "pro-driver.stdout.txt": 8192,
+              context / "pro-driver.stderr.txt": 8192,
+              receipts / "failure.txt": 8192,
+              ordinary / "installed-apks.tsv": 8192,
+              receipts / "seed/installed-apks.tsv": 8192,
+              receipts / "stop/installed-apks.tsv": 8192,
+              receipts / "reopen/installed-apks.tsv": 8192,
+              ordinary / "ordinary.instrumentation.txt": 65536,
+              ordinary / "junit.xml": 16384,
+              **{ordinary / name: 4096 for name in (
+                  "ordinary.exit-code.txt", "ordinary.capture-exit-code.txt", "ordinary.guest-exit-proof.txt",
+                  "runner-status.txt",
+                  "driver-exit-code.txt", "app-install.txt", "test-install.txt",
+              )},
+          }
+          if os.environ.get("GZ_SHARD_API") == "35":
+              evidence.update({ordinary / name: 4096 for name in (
+                  "guest-dispatch.exit-code.txt", "guest-terminal.txt",
+              )})
+          for phase in ("seed", "reopen"):
+              evidence[receipts / phase / "instrumentation.txt"] = 65536
+              evidence[receipts / phase / "junit.xml"] = 16384
+              for name in ("exit-code.txt", "transport-exit-code.txt", "processes.tsv"):
+                  evidence[receipts / phase / name] = 8192
+              for name in (
+                  "guest-instrumentation.sh", "script-push.stdout.txt", "script-push.stderr.txt",
+                  "script-push.exit-code.txt", "script-readback.sh", "script-readback.stderr.txt",
+                  "script-readback.exit-code.txt",
+              ):
+                  evidence[receipts / phase / name] = 8192
+          for boundary in ("before", "after"):
+              for name in ("pro-embedded-process-fixture.json", "pro-embedded-process-custody.json"):
+                  evidence[receipts / "stop" / boundary / name] = 4096
+
+          token = uuid.uuid4().hex
+          print(f"::stop-commands::{token}", flush=True)
+          try:
+              for path, limit in evidence.items():
+                  try:
+                      with path.open("rb") as receipt:
+                          data = receipt.read(limit + 1)
+                      if len(data) > limit:
+                          print(f"{path}: exceeds the {limit}-byte log bound; retained in the artifact")
+                          continue
+                      body = data.decode("utf-8")
+                      digest = hashlib.sha256(data).hexdigest()
+                      print(f"--- {path} bytes={len(data)} sha256={digest} ---")
+                      print(body, end="" if body.endswith("\n") else "\n")
+                  except (OSError, UnicodeError) as error:
+                      print(f"{path}: unavailable ({type(error).__name__})")
+          finally:
+              print(f"::{token}::", flush=True)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: s07-pro-api${{ matrix.api }}
+          path: |
+            pilot-context/
+            pilot-receipts/
+          if-no-files-found: error
