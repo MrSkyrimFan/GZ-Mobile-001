@@ -1,0 +1,492 @@
+diff --git a/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollagePickerOwnershipTest.kt b/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollagePickerOwnershipTest.kt
+index 66aac4e218bfd846fd2837ed34a316c5b4153350..6588589f7039dafee308141274dca7b1b0649014 100644
+--- a/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollagePickerOwnershipTest.kt
++++ b/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidCollagePickerOwnershipTest.kt
+@@ -2,61 +2,487 @@
+ 
+ import android.app.Activity
++import android.content.ClipData
+ import android.content.ContentValues
+ import android.content.Context
+ import android.content.ContextWrapper
+ import android.content.Intent
+ import android.content.SharedPreferences
+ import android.graphics.Bitmap
+ import android.graphics.Color
+ import android.net.Uri
++import android.os.Handler
++import android.os.Looper
++import android.os.Process
++import android.os.UserManager
+ import android.provider.MediaStore
++import android.view.ViewGroup
+ import androidx.activity.ComponentActivity
+ import androidx.activity.compose.LocalActivityResultRegistryOwner
+ import androidx.activity.result.ActivityResultRegistry
+ import androidx.activity.result.ActivityResultRegistryOwner
+ import androidx.activity.result.contract.ActivityResultContract
+ import androidx.activity.result.contract.ActivityResultContracts
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.darkColorScheme
+ import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.Recomposer
++import androidx.compose.runtime.SideEffect
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
++import androidx.compose.ui.graphics.asAndroidBitmap
++import androidx.compose.ui.platform.AndroidUiDispatcher
++import androidx.compose.ui.platform.ComposeView
+ import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.semantics.SemanticsProperties
+ import androidx.compose.ui.test.*
+ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+ import androidx.core.app.ActivityOptionsCompat
+ import androidx.test.ext.junit.runners.AndroidJUnit4
+ import androidx.test.platform.app.InstrumentationRegistry
++import com.greenezone.gzphotoeditor.editor.CollageAspect
++import com.greenezone.gzphotoeditor.editor.CollageCellMode
+ import com.greenezone.gzphotoeditor.editor.CollageDocument
++import com.greenezone.gzphotoeditor.editor.CollageLayout
+ import com.greenezone.gzphotoeditor.editor.CollagePhoto
++import com.greenezone.gzphotoeditor.editor.CollageStore
++import com.greenezone.gzphotoeditor.editor.CollageTemplate
+ import com.greenezone.gzphotoeditor.editor.EditDocument
++import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
++import com.greenezone.gzphotoeditor.editor.ProjectKind
+ import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
+ import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
+ import com.greenezone.gzphotoeditor.editor.ProjectStore
+ import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
+ import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
++import org.json.JSONArray
++import org.json.JSONObject
+ import org.junit.Assert.*
+ import org.junit.Rule
+ import org.junit.Test
+ import org.junit.runner.RunWith
++import java.io.DataInputStream
+ import java.io.File
++import java.io.FileOutputStream
+ import java.io.IOException
++import java.io.InputStream
+ import java.nio.file.Files
++import java.nio.file.LinkOption
++import java.nio.file.StandardCopyOption
++import java.security.MessageDigest
+ import java.util.UUID
+ import java.util.concurrent.CopyOnWriteArrayList
++import java.util.concurrent.ExecutionException
++import java.util.concurrent.FutureTask
++import java.util.concurrent.TimeUnit
++import java.util.concurrent.atomic.AtomicBoolean
++import java.util.concurrent.atomic.AtomicReference
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.flow.first
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.runBlocking
++import kotlinx.coroutines.withTimeout
+ 
+ /** Actual picker routes plus the named publication boundary used by nested photo saves. */
+ @RunWith(AndroidJUnit4::class)
+ class AndroidCollagePickerOwnershipTest {
+     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+     private val target get() = InstrumentationRegistry.getInstrumentation().targetContext
+     private val resolver get() = target.contentResolver
+     private val media = mutableListOf<Uri>()
+     @Volatile private var current = CollageDocument()
+ 
++    @Test fun savesLegacyCollageUpgradeSeedFromMountedPicker() {
++        val appId = "com.greenezone.gzphotoeditor"
++        val name = "Legacy v1 Collage"
++        assertEquals(appId, target.packageName)
++        val files = target.filesDir
++        val versionCode = target.packageManager.getPackageInfo(appId, 0).longVersionCode
++        val uid = Process.myUid()
++        val pid = Process.myPid()
++        val userSerial = target.getSystemService(UserManager::class.java)!!
++            .getSerialNumberForUser(Process.myUserHandle())
++        assertEquals(23L, versionCode)
++        assertEquals(target.applicationInfo.uid, uid)
++        check(uid > 0 && pid > 0 && userSerial >= 0) { "Unattributed old app process" }
++
++        val key = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(name.toByteArray())
++        val payloadPath = "gz_collages/$key.gzc"
++        val identityPath = "named-project-identities/collage/$key.id"
++        val payload = File(files, payloadPath)
++        val identity = File(files, identityPath)
++        val marker = File(files, "collage-legacy-upgrade-seed-v1.json")
++        val markerPart = File(files, ".collage-legacy-upgrade-seed-v1.json.part")
++        val noLinks = LinkOption.NOFOLLOW_LINKS
++        fun requireAbsent(file: File) {
++            check(Files.notExists(file.toPath(), noLinks)) { "Already occupied: " + file.name }
++        }
++        fun requireNoSaveSidecars() {
++            for (base in listOf(payload, identity)) {
++                for (suffix in listOf(".bak", ".new")) requireAbsent(File(base.path + suffix))
++            }
++            for (markerSuffix in listOf(".save-pending", ".save-previous")) {
++                for (suffix in listOf("", ".bak", ".new")) requireAbsent(File(payload.path + markerSuffix + suffix))
++            }
++        }
++        synchronized(CollageStore) {
++            // Mounting an empty collage enumerates the shelf. Admit only untouched seed storage.
++            for (dir in listOf(payload.parentFile!!, identity.parentFile!!)) {
++                if (!Files.notExists(dir.toPath(), noLinks)) {
++                    check(Files.isDirectory(dir.toPath(), noLinks) && dir.list()?.isEmpty() == true) {
++                        "Seed storage is not empty: " + dir.name
++                    }
++                }
++            }
++            requireAbsent(payload)
++            requireAbsent(identity)
++            requireAbsent(marker)
++            requireAbsent(markerPart)
++            requireNoSaveSidecars()
++        }
++
++        // Exact registered PNG bytes from the synthetic field-guide fixtures.
++        val gold = android.util.Base64.decode(
++            "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAADQklEQVR4nO3WsQ2DQBQFQWNZog1Sl0cltEFHboOUCMcOHaAL" +
++            "diY/3YtWfzr25XoASc/RA4BxBADCBADCBADCBADCBADCBADCBADCBADCBADCBADCXv8+eK/nHTt+fLb59j8AFwCkCQCECQCE" +
++            "CQCECQCECQCECQCECQCECQCECQCECQCECQCECQCECQCECQCECQCECQCECQCECQCECQCECQCECQCECQCECQCETce+XKNHAGO4" +
++            "ACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBM" +
++            "ACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBM" +
++            "ACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBM" +
++            "ACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBM" +
++            "ACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBM" +
++            "ACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBM" +
++            "ACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBM" +
++            "ACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBM" +
++            "ACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBMACBM" +
++            "ACBMACDsCzSmCm8QoFwqAAAAAElFTkSuQmCC", android.util.Base64.DEFAULT
++        )
++        val patches = android.util.Base64.decode(
++            "iVBORw0KGgoAAAANSUhEUgAAAMgAAADICAIAAAAiOjnJAAACJElEQVR4nO3UwQ2EMBAEweNE4o58SYFPyzKqimAerbl+vDYz" +
++            "uycc4797AN8kLBLCIiEsEsIiISwSwiIhLBLCIiEsEsIiISwSwiIhLBLCIiEsEsIiISwSwiIhLBLCIiEsEsIiISwSwiIhLBLC" +
++            "IiEsEsIiISwSwiIhLBLCIiEsEsIiISwSwiIhLBLCIiEsEsIiISwSwiIhLBLCIiEsEsIiISwSwiIhLBLCIiEsEsIiISwSwiIh" +
++            "LBLCIiEsEsIiISwSwiIhLBLCIiEsEsIiISwSwiIhLBLCIiEsEsIiISwSwiIhLBLCIiEsEsIiISwSwiIhLBLCIiEsEsIiISwS" +
++            "wiIhLBLCIiEsEsIiISwSwiIhLBLCIiEsEsIiISwSwiIhLBLCInHP7gUHWWvtnnAMj0VCWCSERUJYJIRFQlgkhEVCWCSERUJY" +
++            "JIRFQlgkhEVCWCSERUJYJIRFQlgkhEVCWCSERUJYJIRFQlgkhEVCWCSERUJYJIRFQlgkhEVCWCSERUJYJIRFQlgkhEVCWCSE" +
++            "RUJYJIRFQlgkhEVCWCSERUJYJIRFQlgkhEVCWCSERUJYJIRFQlgkhEVCWCSERUJYJIRFQlgkhEVCWCSERUJYJIRFQlgkhEVC" +
++            "WCSERUJYJIRFQlgkhEVCWCSERUJYJIRFQlgkhEVCWCSERUJYJIRFQlgkhEVCWCSERUJYJIRFQlgkhEVCWCSERUJYJIRFQlgk" +
++            "hEVCWCSEReIBjlwHEV0alQoAAAAASUVORK5CYII=", android.util.Base64.DEFAULT
++        )
++        fun sha256(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data)
++            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
++
++        fun readExact(input: InputStream, size: Int): ByteArray = DataInputStream(input).use { data ->
++            val result = ByteArray(size)
++            data.readFully(result)
++            check(data.read() == -1) { "Seed input grew while reading" }
++            result
++        }
++
++        val originals = listOf(gold, patches)
++        val expectedHashes = listOf(
++            "ba73187d7c0ae2075503432589e79d08ecd5270fa7c71aea22ce0e007f1e2388",
++            "21303d1422c0a025b3e4161eed3f026579821e1fa91050bbff62b9555241c972"
++        )
++        assertEquals(listOf(891, 605), originals.map { it.size })
++        assertEquals(expectedHashes, originals.map(::sha256))
++        val sourceUris = listOf("base_gold.png", "histogram_4_patches.png").mapIndexed { index, filename ->
++            val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
++                ContentValues().apply {
++                    put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-collage-legacy-$filename")
++                    put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
++                    put(MediaStore.MediaColumns.IS_PENDING, 1)
++                }))
++            checkNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(originals[index]) }
++            assertEquals(1, resolver.update(uri, ContentValues().apply {
++                put(MediaStore.MediaColumns.IS_PENDING, 0)
++            }, null, null))
++            uri
++        }
++        fun assertOriginals() {
++            sourceUris.forEachIndexed { index, uri ->
++                val bytes = readExact(checkNotNull(resolver.openInputStream(uri)), originals[index].size)
++                assertArrayEquals(originals[index], bytes)
++                assertEquals(expectedHashes[index], sha256(bytes))
++            }
++        }
++        assertOriginals()
++
++        val activity = rule.activity
++        assertEquals(files.canonicalFile, activity.filesDir.canonicalFile)
++        val main = Handler(Looper.getMainLooper())
++        fun <T> onMain(block: () -> T): T {
++            val command = FutureTask<T> { block() }
++            check(main.post(command)) { "Could not post to the seed mount" }
++            return try {
++                command.get(5, TimeUnit.SECONDS)
++            } catch (failure: ExecutionException) {
++                throw (failure.cause ?: failure)
++            } finally {
++                command.cancel(false)
++            }
++        }
++
++        val parent = SupervisorJob()
++        val scope = CoroutineScope(AndroidUiDispatcher.Main + parent)
++        val recomposer = Recomposer(scope.coroutineContext)
++        var view: ComposeView? = null
++        val pickerOpen = AtomicBoolean(true)
++        val requests = CopyOnWriteArrayList<Int>()
++        val picker = object : ActivityResultRegistryOwner {
++            override val activityResultRegistry = object : ActivityResultRegistry() {
++                override fun <I, O> onLaunch(
++                    requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
++                ) {
++                    requests += requestCode
++                    check(pickerOpen.get() && requests.size == 1 &&
++                        contract is ActivityResultContracts.PickMultipleVisualMedia) { "Unexpected seed picker" }
++                }
++            }
++        }
++        val initial = CollageWorkspaceSession()
++        val appliedDocument = AtomicReference(CollageDocument())
++        val appliedSession = AtomicReference(initial)
++        val expectedLayout = CollageLayout(
++            template = CollageTemplate.SIDE_BY_SIDE, aspect = CollageAspect.SQUARE,
++            cellMode = CollageCellMode.FIT
++        )
++        fun label(text: String) = rule.onNode(hasText(text, substring = false))
++        fun click(node: SemanticsNodeInteraction, description: String) {
++            rule.waitUntil(description, 15_000) {
++                node.isDisplayed() && !node.fetchSemanticsNode().config.contains(SemanticsProperties.Disabled)
++            }
++            node.performClick()
++        }
++        fun option(text: String) {
++            click(rule.onNodeWithTag("workspace-options"), "Seed options")
++            click(label(text), text)
++        }
++        fun assertAttached() {
++            onMain {
++                val mounted = checkNotNull(view)
++                check(!activity.isDestroyed && mounted.isAttachedToWindow &&
++                    mounted.windowToken == activity.window.decorView.windowToken)
++            }
++        }
++
++        var primary: Throwable? = null
++        val (document, saved) = try {
++            onMain {
++                scope.launch { recomposer.runRecomposeAndApplyChanges() }
++                val host = ComposeView(activity)
++                view = host
++                host.setParentCompositionContext(recomposer)
++                activity.setContentView(host)
++                host.setContent {
++                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
++                        MaterialTheme(colorScheme = darkColorScheme()) {
++                            var value by remember { mutableStateOf(CollageDocument()) }
++                            var session by remember { mutableStateOf(initial) }
++                            CollageWorkspaceScreenContent(value,
++                                onDocument = { value = it }, onBack = {}, onSwitch = {},
++                                session = session, onSession = { session = it })
++                            SideEffect {
++                                appliedDocument.set(value)
++                                appliedSession.set(session)
++                            }
++                        }
++                    }
++                }
++            }
++            rule.waitUntil("Empty Collage seed mount", 15_000) {
++                label("Use Options to add photos or open a saved project.").isDisplayed()
++            }
++            assertAttached()
++            assertEquals(CollageDocument(), appliedDocument.get())
++            option("Add photos…")
++            rule.waitUntil("One old Add photos picker", 15_000) { requests.isNotEmpty() }
++            onMain {
++                check(pickerOpen.compareAndSet(true, false))
++                val items = ClipData.newUri(resolver, "Legacy Collage input", sourceUris[0])
++                    .apply { addItem(ClipData.Item(sourceUris[1])) }
++                val result = Intent().apply { clipData = items }
++                check(picker.activityResultRegistry.dispatchResult(requests.single(), Activity.RESULT_OK, result))
++            }
++            val uris = sourceUris.map(Uri::toString)
++            rule.waitUntil("Two admitted legacy originals in order", 30_000) {
++                appliedDocument.get().photos.map { it.uri } == uris
++            }
++            click(label("Side by side"), "Legacy Side by side")
++            rule.waitUntil("Mounted Side by side", 15_000) {
++                appliedDocument.get().layout.template == CollageTemplate.SIDE_BY_SIDE
++            }
++            click(label("Aspect"), "Legacy Aspect")
++            click(label("1:1 Square"), "Legacy 1:1 Square")
++            click(label("Style"), "Legacy Style")
++            click(label("Fit whole photos"), "Legacy Fit whole photos")
++            rule.waitUntil("Mounted square Fit layout", 15_000) {
++                appliedDocument.get().layout == expectedLayout
++            }
++            val preview = rule.onNodeWithContentDescription("Photo collage preview", useUnmergedTree = true)
++            // Source quadrants are sampled well inside the fitted cells. The gold pad rejects Fill.
++            val samples = listOf(
++                Triple(.26f, .50f, Color.rgb(240, 168, 32)), Triple(.26f, .23f, Color.BLACK),
++                Triple(.62f, .38f, Color.BLACK), Triple(.85f, .38f, Color.WHITE),
++                Triple(.62f, .62f, Color.RED), Triple(.85f, .62f, Color.rgb(128, 128, 128))
++            )
++            rule.waitUntil("Old fitted preview with both original sources", 30_000) {
++                if (!preview.isDisplayed() || label(" Updating…").isDisplayed()) return@waitUntil false
++                val bitmap = preview.captureToImage().asAndroidBitmap()
++                try {
++                    val edge = minOf(bitmap.width, bitmap.height)
++                    samples.all { (x, y, expected) ->
++                        val actual = bitmap.getPixel(
++                            ((bitmap.width - edge) / 2f + x * edge).toInt(),
++                            ((bitmap.height - edge) / 2f + y * edge).toInt()
++                        )
++                        Color.alpha(actual) == 255 &&
++                            kotlin.math.abs(Color.red(actual) - Color.red(expected)) <= 8 &&
++                            kotlin.math.abs(Color.green(actual) - Color.green(expected)) <= 8 &&
++                            kotlin.math.abs(Color.blue(actual) - Color.blue(expected)) <= 8
++                    }
++                } finally {
++                    bitmap.recycle()
++                }
++            }
++            val captured = appliedDocument.get()
++            assertEquals(expectedLayout, captured.layout)
++            assertEquals(uris, captured.photos.map { it.uri })
++            check(captured.photos.all { it.edits == EditDocument() })
++            assertEquals(2, captured.photos.map { it.id }.toSet().size)
++            captured.photos.forEach { assertEquals(it.id, UUID.fromString(it.id).toString()) }
++
++            option("Save project")
++            rule.waitUntil("Old Save editable collage dialog", 15_000) {
++                label("Save editable collage").isDisplayed()
++            }
++            val field = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
++            field.performTextReplacement(name)
++            val save = rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()) and isEnabled())
++            rule.waitUntil("Exact seed name and enabled Save", 15_000) {
++                save.isDisplayed() && field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text == name
++            }
++            save.performClick()
++            rule.waitUntil("Old named save acknowledged", 30_000) {
++                val session = appliedSession.get()
++                session.savedProject?.name == name && session.savedDocument == captured &&
++                    label("Collage project saved").isDisplayed() && !label("Saving collage…").isDisplayed()
++            }
++            assertAttached()
++            val session = appliedSession.get()
++            assertEquals(initial.documentId, session.documentId)
++            assertEquals(captured, appliedDocument.get())
++            captured to checkNotNull(session.savedProject)
++        } catch (failure: Throwable) {
++            primary = failure
++            throw failure
++        } finally {
++            pickerOpen.set(false)
++            try {
++                onMain {
++                    try {
++                        val host = checkNotNull(view)
++                        (host.parent as? ViewGroup)?.removeView(host)
++                        check(!host.isAttachedToWindow) { "Legacy seed host still attached" }
++                    } finally {
++                        try { view?.disposeComposition() } finally {
++                            recomposer.cancel()
++                            parent.cancel()
++                        }
++                    }
++                }
++                runBlocking {
++                    withTimeout(15_000) {
++                        recomposer.currentState.first { it == Recomposer.State.ShutDown }
++                        parent.join()
++                    }
++                }
++            } catch (drain: Throwable) {
++                val body = primary
++                if (body == null) throw drain
++                if (drain !== body) body.addSuppressed(drain)
++            }
++        }
++
++        assertEquals(1, requests.size)
++        // Use direct raw reads only after the actual save and positive writer/reader drain.
++        fun readRaw(file: File, limit: Long): ByteArray {
++            val path = file.toPath()
++            check(Files.isRegularFile(path, noLinks)) { "Expected raw file: " + file.name }
++            val size = Files.size(path)
++            check(size in 1L..limit) { "Unexpected size for " + file.name + ": " + size }
++            return readExact(file.inputStream(), size.toInt())
++        }
++        fun utf8(bytes: ByteArray): String = bytes.toString(Charsets.UTF_8).also {
++            assertArrayEquals(bytes, it.toByteArray(Charsets.UTF_8))
++        }
++        val (payloadBytes, identityBytes) = synchronized(CollageStore) {
++            requireNoSaveSidecars()
++            val exact = readRaw(payload, 3_000_000) to readRaw(identity, 36)
++            requireNoSaveSidecars()
++            exact
++        }
++        val payloadSha = sha256(payloadBytes)
++        assertEquals(ProjectKind.COLLAGE, saved.kind)
++        assertEquals(name, saved.name)
++        assertEquals(payloadSha, saved.version)
++        assertEquals(saved.id, utf8(identityBytes))
++        assertEquals(saved.id, UUID.fromString(saved.id).toString())
++        val raw = JSONObject(utf8(payloadBytes))
++        assertEquals(1, raw.get("version"))
++        val layout = JSONObject()
++        val strings = mapOf("template" to "SIDE_BY_SIDE", "aspect" to "SQUARE",
++            "background" to "BLACK", "mode" to "FIT", "quality" to "HIGH")
++        val numbers = mapOf("gap" to .012f, "margin" to .025f, "radius" to .015f, "border" to 0f)
++        assertEquals(strings.keys + numbers.keys + setOf("version", "photos"), raw.keys().asSequence().toSet())
++        strings.forEach { (field, expected) ->
++            assertEquals(field, expected, raw.get(field))
++            layout.put(field, expected)
++        }
++        numbers.forEach { (field, expected) ->
++            check(raw.get(field) is Number) { "Non-numeric legacy layout field: " + field }
++            assertEquals(field, expected.toDouble(), raw.getDouble(field), 0.0)
++            layout.put(field, raw.get(field))
++        }
++        val photos = raw.getJSONArray("photos")
++        assertEquals(2, photos.length())
++        val receiptPhotos = JSONArray()
++        val defaultEdits = EditDocumentCodec.encode(EditDocument())
++        document.photos.forEachIndexed { index, photo ->
++            val item = photos.getJSONObject(index)
++            assertEquals(setOf("id", "uri", "edits"), item.keys().asSequence().toSet())
++            assertEquals(photo.id, item.get("id"))
++            assertEquals(sourceUris[index].toString(), item.get("uri"))
++            val edits = item.getString("edits")
++            assertEquals("version=1", edits.lineSequence().single { it.startsWith("version=") })
++            assertEquals(defaultEdits, edits)
++            receiptPhotos.put(JSONObject().put("id", photo.id).put("uri", photo.uri)
++                .put("size", originals[index].size).put("sha256", expectedHashes[index]).put("editVersion", 1))
++        }
++        assertEquals(document, CollageStore.decode(utf8(payloadBytes)))
++        assertOriginals()
++
++        val receipt = JSONObject().put("protocolVersion", 1).put("packageName", appId)
++            .put("versionCode", versionCode).put("uid", uid).put("pid", pid).put("userSerial", userSerial)
++            .put("documentVersion", 1).put("layout", layout).put("photos", receiptPhotos)
++            .put("project", JSONObject().put("name", name).put("id", saved.id).put("version", saved.version)
++                .put("payloadPath", payloadPath).put("payloadSize", payloadBytes.size).put("payloadSha256", payloadSha)
++                .put("identityPath", identityPath).put("identitySize", identityBytes.size)
++                .put("identitySha256", sha256(identityBytes)))
++            .toString().toByteArray(Charsets.UTF_8)
++        requireAbsent(marker)
++        Files.createFile(markerPart.toPath())
++        FileOutputStream(markerPart).use { output ->
++            output.write(receipt)
++            output.fd.sync()
++        }
++        assertArrayEquals(receipt, readRaw(markerPart, receipt.size.toLong()))
++        requireAbsent(marker)
++        Files.move(markerPart.toPath(), marker.toPath(), StandardCopyOption.ATOMIC_MOVE)
++    }
++
+     @Test fun oldAddPhotosResultCannotConsumeTheNextPickerOrAddTwice() = isolated { storage ->
+         val original = photo("gz-collage-picker-original.png", Color.RED)
+         val obsolete = photo("gz-collage-picker-obsolete.png", Color.GREEN)
+         val chosen = photo("gz-collage-picker-chosen.png", Color.BLUE)
