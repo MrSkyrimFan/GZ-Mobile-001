@@ -5,10 +5,15 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
+import android.view.Display
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -20,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,6 +35,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CurveChannel
@@ -46,6 +53,7 @@ import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
 import java.util.UUID
+import kotlin.math.roundToInt
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -283,6 +291,7 @@ class AndroidProInlineDockTest {
         }
     }
 
+    @Suppress("DEPRECATION")
     @Test fun compactPopulatedStripReachesSubjectBetweenEffectsAndCanvas() {
         rule.runOnIdle { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
         rule.waitUntil(5_000) {
@@ -408,6 +417,132 @@ class AndroidProInlineDockTest {
             rule.onNodeWithTag("pro-subject-status").assertDoesNotExist()
             rule.onNodeWithTag("pro-ordered-effects-open").performScrollTo().assertIsDisplayed().assertIsEnabled()
             rule.onNodeWithTag("pro-canvas").assertIsDisplayed()
+            assertArrayEquals(original, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+
+            val activity = rule.activity
+            val window = rule.runOnUiThread { activity.window }
+            val decor = rule.runOnUiThread { window.decorView }
+            val (windowToken, focusId) = rule.runOnUiThread {
+                requireNotNull(decor.windowToken) to requireNotNull(decor.windowId)
+            }
+            fun requireSameFocusedWindow() {
+                assertTrue("The original Pro Activity must still own the fixture", rule.activity === activity)
+                rule.runOnUiThread {
+                    check(activity.window === window && window.decorView === decor && !activity.isDestroyed)
+                    check(activity.lifecycle.currentState == Lifecycle.State.RESUMED &&
+                        activity.hasWindowFocus() && decor.isAttachedToWindow && decor.isShown &&
+                        decor.windowToken === windowToken && decor.windowId == focusId && focusId.isFocused &&
+                        decor.display?.displayId == Display.DEFAULT_DISPLAY) {
+                            "The original Pro Activity must have its focused window on the default display"
+                        }
+                    assertEquals(beforeSession.ownerId, session.value.ownerId)
+                    assertEquals(beforeSession.selectedLayer, session.value.selectedLayer)
+                    assertEquals(beforeDocument, document.value)
+                    assertEquals(beforeSession.contentRevision, session.value.contentRevision)
+                    assertEquals(beforeSession.sourceRevision, session.value.sourceRevision)
+                    assertEquals(beforeSession.saveTarget, session.value.saveTarget)
+                    assertEquals(beforeSession.history, session.value.history)
+                }
+            }
+            requireSameFocusedWindow()
+            scrollUntil("a fully reachable Subject for Android accessibility", toEnd = true) {
+                reachable("Subject")
+            }
+            val subject = rule.onNode(tabs and hasTestTag("pro-tool-subject") and
+                hasText("Subject", substring = false)).assertIsDisplayed().assertIsEnabled().assertIsNotSelected()
+            val subjectNode = subject.fetchSemanticsNode()
+            val viewport = strip.fetchSemanticsNode().boundsInRoot
+            val subjectTarget = subjectNode.touchBoundsInRoot.intersect(viewport)
+            val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            requireSameFocusedWindow()
+
+            fun composeHosts(view: View): List<View> = when {
+                view is ViewRootForTest && view.view === view -> listOf(view)
+                view is ViewGroup -> (0 until view.childCount).flatMap { composeHosts(view.getChildAt(it)) }
+                else -> emptyList()
+            }
+            val (expected, targetOnScreen) = rule.runOnUiThread {
+                val host = composeHosts(decor).single()
+                check(host.isAttachedToWindow && host.rootView === decor && host.windowToken === windowToken)
+                check(host.matrix.isIdentity)
+                val screen = IntArray(2).also(host::getLocationOnScreen)
+                // Compose quantizes the clipped touch target in root coordinates before exporting it.
+                // The fixture uses an unscaled host at an integer screen offset.
+                val targetBounds = Rect(subjectTarget.left.roundToInt() + screen[0],
+                    subjectTarget.top.roundToInt() + screen[1], subjectTarget.right.roundToInt() + screen[0],
+                    subjectTarget.bottom.roundToInt() + screen[1])
+                requireNotNull(host.accessibilityNodeProvider?.createAccessibilityNodeInfo(subjectNode.id)) to targetBounds
+            }
+            val nativeNodes = mutableListOf<AccessibilityNodeInfo>()
+            try {
+                check(expected.windowId >= 0)
+                val measured = Rect().also(expected::getBoundsInScreen)
+                check(!targetOnScreen.isEmpty && targetOnScreen.width() + 1 >= minimum &&
+                    targetOnScreen.height() + 1 >= minimum) { "Subject must have a fully reachable target" }
+                assertEquals("Native bounds of the measured clipped Subject target", targetOnScreen, measured)
+                fun AccessibilityNodeInfo.sameAppWindow(): Boolean =
+                    windowId == expected.windowId && packageName?.toString() == activity.packageName
+
+                rule.waitUntil("active Android accessibility root of the original Pro window", 5_000) {
+                    val root = automation.rootInActiveWindow ?: return@waitUntil false
+                    if (!root.sameAppWindow()) {
+                        root.recycle()
+                        return@waitUntil false
+                    }
+                    nativeNodes += root
+                    true
+                }
+                fun AccessibilityNodeInfo.subjectLabel(): Boolean =
+                    text?.toString() == "Subject" || contentDescription?.toString() == "Subject"
+
+                var index = 0
+                while (index < nativeNodes.size) {
+                    val parent = nativeNodes[index++]
+                    for (childIndex in 0 until parent.childCount) {
+                        val child = requireNotNull(parent.getChild(childIndex))
+                        check(child !in nativeNodes) {
+                            child.recycle()
+                            "Ambiguous Android accessibility node identity"
+                        }
+                        nativeNodes += child
+                    }
+                }
+                val targets = nativeNodes.filter { it.isVisibleToUser && it.isEnabled && it.isClickable && it.subjectLabel() }
+                assertEquals("One visible enabled Android Subject target", 1, targets.size)
+                val target = targets.single()
+                val currentSubject = subject.fetchSemanticsNode()
+                check(currentSubject.id == subjectNode.id &&
+                    currentSubject.touchBoundsInRoot.intersect(strip.fetchSemanticsNode().boundsInRoot) == subjectTarget) {
+                        "The mounted Subject target moved before Android activation"
+                    }
+                checkSelection("Effects")
+                requireSameFocusedWindow()
+                assertTrue("Refresh the same Android Subject target before ACTION_CLICK", target.refresh())
+                assertTrue("Target must be the mounted app's measured Subject node",
+                    target == expected && target.sameAppWindow() && target.subjectLabel() &&
+                        target.isVisibleToUser && target.isEnabled && target.isClickable && !target.isSelected)
+                assertEquals("Exact Android Subject screen bounds", measured, Rect().also(target::getBoundsInScreen))
+                assertTrue("Android Subject advertises ACTION_CLICK",
+                    target.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })
+                val activeRoot = requireNotNull(automation.rootInActiveWindow)
+                try {
+                    assertTrue("The exact Pro accessibility window must still be active", activeRoot.sameAppWindow())
+                } finally {
+                    activeRoot.recycle()
+                }
+                requireSameFocusedWindow()
+                assertTrue("One Android ACTION_CLICK activated Subject",
+                    target.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            } finally {
+                nativeNodes.forEach(AccessibilityNodeInfo::recycle)
+                expected.recycle()
+            }
+
+            checkSelection("Subject")
+            requireSameFocusedWindow()
+            rule.onNodeWithTag("pro-subject-panel").assertExists()
+            rule.onNodeWithTag("pro-subject-status").performScrollTo().assertIsDisplayed()
+                .assertTextEquals("Select an image layer to cut out its subject.")
             assertArrayEquals(original, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
         } finally {
             resolver.delete(uri, null, null)
