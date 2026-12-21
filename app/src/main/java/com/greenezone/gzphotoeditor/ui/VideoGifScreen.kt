@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -21,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -77,6 +80,28 @@ private data class GifVideoCaptionView(val owner: WorkspaceOperationToken, val f
 
 // A frame occurrence is stable within its exact owner and document revision, including repeated source times.
 private data class GifVideoPausedView(val owner: WorkspaceOperationToken, val frame: Int, val captionTick: Long?)
+
+// Check-only observation. The live state can only be read on the owning UI thread.
+internal val LocalVideoGifOptionsProbe = staticCompositionLocalOf<((VideoGifOptionsProbe) -> Unit)?> { null }
+
+internal data class VideoGifOptionsState(
+    val hostView: View,
+    val owner: WorkspaceOperationToken,
+    val document: GifDocument,
+    val request: PendingExport
+)
+
+internal class VideoGifOptionsProbe(private var sample: (() -> VideoGifOptionsState?)?) {
+    fun read(): VideoGifOptionsState? {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        return sample?.invoke()
+    }
+
+    fun invalidate() {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        sample = null
+    }
+}
 
 @Composable
 internal fun VideoGifScreenContent(
@@ -988,6 +1013,24 @@ internal fun VideoGifScreenContent(
         val compactHeight = maxHeight < 420.dp
         val deckHeight = maxHeight * if (compactHeight) .42f else .38f
         VideoGifWorkspaceLayout(content = {
+            val optionsObserver = LocalVideoGifOptionsProbe.current
+            if (optionsObserver != null && showMenu && chromeVisible && clip != null) {
+                val host = LocalView.current
+                val owner = remember(custody.identity.ownerId, custody.revision) { custody.token() }
+                val probe = remember(host, owner, custody, gifExport) {
+                    VideoGifOptionsProbe {
+                        val request = gifExport.request
+                        if (!host.isAttachedToWindow || !showMenu || !chromeVisible ||
+                            !custody.matches(owner) || !gifExport.active || !gifExport.committing ||
+                            request == null || request.nativeOwnerId != owner.ownerId
+                        ) null else VideoGifOptionsState(host, owner, custody.current, request)
+                    }
+                }
+                DisposableEffect(optionsObserver, probe) {
+                    optionsObserver(probe)
+                    onDispose { probe.invalidate() }
+                }
+            }
             if (chromeVisible || clip == null) EditorWorkspaceHeader(
                 workspace = WorkspaceMode.GIF,
                 commands = listOfNotNull(

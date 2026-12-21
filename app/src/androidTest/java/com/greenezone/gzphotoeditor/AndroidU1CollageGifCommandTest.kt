@@ -10,9 +10,17 @@ import android.content.Intent
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect as ScreenRect
 import android.net.Uri
+import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
+import android.view.Display
+import android.view.View
+import android.view.WindowId
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -34,15 +42,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageAspect
@@ -67,6 +79,7 @@ import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
+import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
@@ -79,16 +92,22 @@ import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.LocalVideoGifOptionsProbe
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.RegularCanvasViewportKey
+import com.greenezone.gzphotoeditor.ui.VideoGifOptionsProbe
+import com.greenezone.gzphotoeditor.ui.VideoGifOptionsState
+import java.io.DataInputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -988,12 +1007,42 @@ class AndroidU1CollageGifCommandTest {
                 val sentinel = byteArrayOf(11, 22, 33)
                 // Imported animated GIFs use the video GIF workspace.
                 val savedNotice = "GIF saved"
+                val disabledReason = "Wait for the GIF to finish copying to its destination."
+                var optionsProbe: VideoGifOptionsProbe? = null
+                val receiveProbe: (VideoGifOptionsProbe) -> Unit = { optionsProbe = it }
+
+                fun observeDisabledDelete(
+                    delete: SemanticsNodeInteraction,
+                    expected: PendingExport,
+                    raw: ByteArray,
+                    holdDeadline: Long,
+                    providerHeld: () -> Boolean
+                ): CopyDeleteSample {
+                    fun checkHeld() {
+                        check(SystemClock.elapsedRealtime() < holdDeadline && providerHeld()) {
+                            "GIF provider is no longer at the requested boundary"
+                        }
+                    }
+                    checkHeld()
+                    assertArrayEquals(raw, rawGifCopyJournal(storage))
+                    val startedAt = SystemClock.elapsedRealtimeNanos()
+                    val node = delete.fetchSemanticsNode()
+                    val first = readCopyDeleteTarget(node, { optionsProbe }, expected, imported)
+                    val nativeWindow = readNativeCopyDeleteWindow(first, disabledReason, ::checkHeld)
+                    val last = readCopyDeleteTarget(node, { optionsProbe }, expected, imported)
+                    check(first == last) { "Mounted VIDEO owner or Options row changed during Android observation" }
+                    assertArrayEquals(raw, rawGifCopyJournal(storage))
+                    checkHeld()
+                    return CopyDeleteSample(last, nativeWindow, expected.phase, startedAt, raw)
+                }
                 destination.file.writeBytes(sentinel)
                 val journal = PendingExportJournal(storage)
                 rule.setContent {
                     if (mounted.value) Workspace(storage, picker, destination.resolver) {
-                        GifMakerScreenContent(current.value, { current.value = it }, {}, {},
-                            session.value, { session.value = it })
+                        CompositionLocalProvider(LocalVideoGifOptionsProbe provides receiveProbe) {
+                            GifMakerScreenContent(current.value, { current.value = it }, {}, {},
+                                session.value, { session.value = it })
+                        }
                     }
                 }
 
@@ -1005,9 +1054,13 @@ class AndroidU1CollageGifCommandTest {
                     val stage = File(storage, "gz-gif-export/" + request.id + ".gif")
                     val stagedBytes = stage.readBytes()
                     assertTrue(stagedBytes.size > sentinel.size)
+                    // The provider's original 30-second gate cannot have started before this dispatch.
+                    val writerDeadline = SystemClock.elapsedRealtime() + 30_000
                     rule.runOnIdle { picker.deliver(picker.exportCodes.single(), destination.uri) }
                     rule.waitUntil(15_000) { destination.beforeWriterOpen.count == 0L }
+                    val preparingRaw = rawGifCopyJournal(storage)
                     val preparing = requireNotNull(journal.read(ExportWorkspace.GIF))
+                    assertArrayEquals(preparingRaw, rawGifCopyJournal(storage))
                     assertEquals(request.id, preparing.id)
                     assertEquals(PendingExportPhase.PREPARING, preparing.phase)
                     assertEquals(destination.uri.toString(), preparing.destination)
@@ -1017,16 +1070,24 @@ class AndroidU1CollageGifCommandTest {
                     rule.onNodeWithTag("workspace-options").performTouchInput { click() }
                     val delete = rule.onNodeWithTag("workspace-command-delete").performScrollTo()
                     delete.assertIsDisplayed().assertIsNotEnabled()
-                    rule.onNodeWithText("Wait for the GIF to finish copying to its destination.").assertIsDisplayed()
+                    rule.onNodeWithText(disabledReason).assertIsDisplayed()
+                    val cachedPreparing = observeDisabledDelete(delete, preparing, preparingRaw, writerDeadline) {
+                        destination.beforeWriterOpen.count == 0L && destination.releaseWriter.count == 1L &&
+                            destination.writerOpens.get() == 1 && destination.readbackOpens.get() == 0
+                    }
                     delete.performTouchInput { click() }
                     rule.onNodeWithText("Delete current work?").assertDoesNotExist()
                     rule.onNodeWithText(savedNotice).assertDoesNotExist()
                     assertEquals(imported, current.value)
                     assertArrayEquals(sentinel, destination.file.readBytes())
 
+                    val readbackDeadline = SystemClock.elapsedRealtime() + 30_000
                     destination.releaseWriter.countDown()
                     rule.waitUntil(15_000) { destination.beforeReadback.count == 0L }
+                    val enteredReadback = SystemClock.elapsedRealtimeNanos()
+                    val copyingRaw = rawGifCopyJournal(storage)
                     val copying = requireNotNull(journal.read(ExportWorkspace.GIF))
+                    assertArrayEquals(copyingRaw, rawGifCopyJournal(storage))
                     assertEquals(request.id, copying.id)
                     assertEquals(request.recipe, copying.recipe)
                     assertEquals(request.nativeOwnerId, copying.nativeOwnerId)
@@ -1035,6 +1096,22 @@ class AndroidU1CollageGifCommandTest {
                     assertArrayEquals(stagedBytes, stage.readBytes())
                     assertArrayEquals(stagedBytes, destination.file.readBytes())
                     delete.assertIsDisplayed().assertIsNotEnabled()
+                    val actualCopying = observeDisabledDelete(delete, copying, copyingRaw, readbackDeadline) {
+                        destination.beforeReadback.count == 0L && destination.releaseReadback.count == 1L &&
+                            destination.writerOpens.get() == 1 && destination.readbackOpens.get() == 1
+                    }
+                    assertEquals(PendingExportPhase.PREPARING, cachedPreparing.phase)
+                    assertTrue("The genuine PREPARING observation must precede beforeReadback",
+                        cachedPreparing.startedAt < enteredReadback)
+                    val cachedWithCopyingContext = cachedPreparing.copy(
+                        phase = copying.phase, journalBytes = copyingRaw
+                    )
+                    assertEquals("The cached row must match every current COPYING input except observation time",
+                        actualCopying, cachedWithCopyingContext.copy(startedAt = actualCopying.startedAt))
+                    assertFalse("Current COPYING authority cannot make the earlier observation fresh",
+                        cachedWithCopyingContext.isFreshCopy(enteredReadback, copyingRaw))
+                    assertTrue("Only the newly observed Android row is valid for this COPYING request",
+                        actualCopying.isFreshCopy(enteredReadback, copyingRaw))
                     delete.performTouchInput { click() }
                     rule.onNodeWithText("Delete current work?").assertDoesNotExist()
                     rule.onNodeWithText(savedNotice).assertDoesNotExist()
@@ -1057,6 +1134,256 @@ class AndroidU1CollageGifCommandTest {
             }
         } finally {
             rule.activity.contentResolver.delete(source, null, null)
+        }
+    }
+
+    private data class CopyDeleteTarget(
+        val probe: VideoGifOptionsProbe,
+        val state: VideoGifOptionsState,
+        val view: View,
+        val popup: View,
+        val windowToken: IBinder,
+        val windowFocus: WindowId,
+        val rowId: Int,
+        val rowBounds: ScreenRect,
+        val popupBounds: ScreenRect
+    )
+
+    private data class CopyDeleteSample(
+        val target: CopyDeleteTarget,
+        val windowId: Int,
+        val phase: PendingExportPhase,
+        val startedAt: Long,
+        val journalBytes: ByteArray
+    ) {
+        fun isFreshCopy(afterReadback: Long, currentJournal: ByteArray): Boolean =
+            phase == PendingExportPhase.COPYING && startedAt >= afterReadback &&
+                journalBytes.contentEquals(currentJournal)
+    }
+
+    private fun rawGifCopyJournal(storage: File): ByteArray {
+        val directory = File(storage, "pending-exports")
+        val journal = File(directory, "GIF.json")
+        val parent = Os.lstat(directory.path)
+        check(OsConstants.S_ISDIR(parent.st_mode))
+        fun requireOnlyJournal() {
+            val current = Os.lstat(directory.path)
+            check(OsConstants.S_ISDIR(current.st_mode) &&
+                current.st_dev == parent.st_dev && current.st_ino == parent.st_ino)
+            check(directory.list()?.toList() == listOf(journal.name)) {
+                "Held GIF journal has missing or additional authority"
+            }
+        }
+        requireOnlyJournal()
+        val before = Os.lstat(journal.path)
+        check(OsConstants.S_ISREG(before.st_mode) && before.st_size in 1L..12_000_000L)
+        val raw = ByteArray(before.st_size.toInt())
+        DataInputStream(Files.newInputStream(journal.toPath(), NOFOLLOW_LINKS)).use {
+            it.readFully(raw)
+            check(it.read() == -1) { "Held GIF journal size changed" }
+        }
+        val after = Os.lstat(journal.path)
+        check(OsConstants.S_ISREG(after.st_mode) && after.st_dev == before.st_dev &&
+            after.st_ino == before.st_ino && after.st_size == before.st_size)
+        requireOnlyJournal()
+        return raw
+    }
+
+    private fun readCopyDeleteTarget(
+        hint: SemanticsNode,
+        probe: () -> VideoGifOptionsProbe?,
+        expected: PendingExport,
+        imported: GifDocument
+    ): CopyDeleteTarget {
+        val activity = rule.activity
+        return rule.runOnUiThread {
+            val liveProbe = requireNotNull(probe()) { "No live VIDEO Options observer" }
+            val state = requireNotNull(liveProbe.read()) { "VIDEO Options owner is unavailable" }
+            val request = state.request
+            check(state.document == imported && state.owner.ownerId.isNotBlank() &&
+                state.owner.ownerId == expected.nativeOwnerId && request.nativeOwnerId == expected.nativeOwnerId &&
+                request.id == expected.id && request.recipe == expected.recipe &&
+                request.destination == expected.destination && request.stageKey == expected.stageKey) {
+                "VIDEO Options owner or export request changed"
+            }
+            check(state.hostView.isAttachedToWindow && state.hostView.rootView === activity.window.decorView &&
+                state.hostView.findViewTreeLifecycleOwner() === activity)
+            val root = requireNotNull(hint.root as? ViewRootForTest)
+            val view = root.view
+            val token = requireNotNull(view.windowToken)
+            val focus = requireNotNull(view.windowId)
+            check(view.isAttachedToWindow && view.isShown && view.hasWindowFocus() &&
+                focus.isFocused && view.display?.displayId == Display.DEFAULT_DISPLAY &&
+                token !== state.hostView.windowToken &&
+                view.findViewTreeLifecycleOwner() === activity && view.rootView !== state.hostView.rootView) {
+                "VIDEO Options is not the focused popup of the mounted Activity"
+            }
+            val row = root.semanticsOwner.getAllSemanticsNodes(
+                mergingEnabled = false, skipDeactivatedNodes = true
+            ).singleOrNull { hasTestTag("workspace-command-delete").matches(it) }
+            check(row != null && row.id == hint.id && !isEnabled().matches(row) &&
+                generateSequence(row.parent) { it.parent }.any { isPopup().matches(it) }) {
+                "VIDEO Options does not contain the attached disabled Delete row"
+            }
+            val offset = IntArray(2).also(view::getLocationOnScreen)
+            val bounds = row.boundsInRoot
+            val rowBounds = ScreenRect(
+                offset[0] + bounds.left.roundToInt(), offset[1] + bounds.top.roundToInt(),
+                offset[0] + bounds.right.roundToInt(), offset[1] + bounds.bottom.roundToInt()
+            )
+            val popup = view.rootView
+            val origin = IntArray(2).also(popup::getLocationOnScreen)
+            val popupBounds = ScreenRect(origin[0], origin[1],
+                origin[0] + popup.width, origin[1] + popup.height)
+            check(!rowBounds.isEmpty && popupBounds.contains(rowBounds))
+            CopyDeleteTarget(liveProbe, state, view, popup, token, focus, row.id, rowBounds, popupBounds)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun copyDeleteProviderRow(target: CopyDeleteTarget, windowId: Int): AccessibilityNodeInfo {
+        val activity = rule.activity
+        return rule.runOnUiThread {
+            val view = target.view
+            check(target.probe.read() == target.state &&
+                view.isAttachedToWindow && view.isShown && view.rootView === target.popup &&
+                view.windowToken === target.windowToken && view.windowId == target.windowFocus &&
+                view.hasWindowFocus() && target.windowFocus.isFocused &&
+                view.display?.displayId == Display.DEFAULT_DISPLAY &&
+                view.findViewTreeLifecycleOwner() === activity) {
+                "The mounted VIDEO Options changed before the Android provider join"
+            }
+            val popupNode = requireNotNull(target.popup.createAccessibilityNodeInfo()) {
+                "The focused Options popup has no Android window identity"
+            }
+            try {
+                check(popupNode.windowId == windowId) {
+                    "The focused Options view and Android root belong to different windows"
+                }
+            } finally {
+                popupNode.recycle()
+            }
+            requireNotNull(view.accessibilityNodeProvider?.createAccessibilityNodeInfo(target.rowId)) {
+                "The focused Options provider did not expose the exact Compose Delete row"
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun readNativeCopyDeleteWindow(target: CopyDeleteTarget, reason: String, checkHeld: () -> Unit): Int {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val appPackage = rule.activity.packageName
+        checkHeld()
+        val root = requireNotNull(automation.rootInActiveWindow) { "Options has no active Android root" }
+        val nodes = mutableListOf(root)
+        val parents = mutableListOf(-1)
+        var providerRow: AccessibilityNodeInfo? = null
+        fun bounds(node: AccessibilityNodeInfo) = ScreenRect().also(node::getBoundsInScreen)
+        fun sameBounds(actual: ScreenRect, expected: ScreenRect): Boolean =
+            kotlin.math.abs(actual.left - expected.left) <= 1 &&
+                kotlin.math.abs(actual.top - expected.top) <= 1 &&
+                kotlin.math.abs(actual.right - expected.right) <= 1 &&
+                kotlin.math.abs(actual.bottom - expected.bottom) <= 1
+        try {
+            val id = root.windowId
+            fun visible(node: AccessibilityNodeInfo): Boolean =
+                node.windowId == id && node.packageName?.toString() == appPackage &&
+                    node.isVisibleToUser && !bounds(node).isEmpty
+            fun active(node: AccessibilityNodeInfo): Boolean =
+                node.refresh() && visible(node) && sameBounds(bounds(node), target.popupBounds)
+            check(id >= 0 && active(root)) { "Active Android root does not match the focused Options popup" }
+            checkHeld()
+            val expected = copyDeleteProviderRow(target, id)
+            providerRow = expected
+            checkHeld()
+            fun matchesBounds(node: AccessibilityNodeInfo): Boolean =
+                visible(node) && sameBounds(bounds(node), target.rowBounds)
+            check(matchesBounds(expected)) { "The Compose provider row is outside the focused Android target" }
+            var next = 0
+            while (next < nodes.size) {
+                val index = next++
+                val node = nodes[index]
+                checkHeld()
+                check(index == 0 || node.refresh()) { "An Android Options node went stale during enumeration" }
+                if (!visible(node) || !ScreenRect.intersects(bounds(node), target.rowBounds)) continue
+                repeat(node.childCount) { childIndex ->
+                    checkHeld()
+                    val child = requireNotNull(node.getChild(childIndex)) { "Incomplete Android Options subtree" }
+                    nodes.add(child)
+                    parents.add(index)
+                    check(nodes.size <= 256) { "Options Android node sample exceeded its bound" }
+                }
+            }
+            val index = requireNotNull(nodes.indices.drop(1).filter { matchesBounds(nodes[it]) }.singleOrNull()) {
+                "There is no unique Android row at the measured Delete bounds"
+            }
+            val nativeRow = nodes[index]
+            checkHeld()
+            // Node equality joins the provider source and window identities.
+            check(nativeRow.refresh() && nativeRow == expected && matchesBounds(nativeRow)) {
+                "The measured Android row is not the current Compose Delete provider row"
+            }
+            // A disabled row can still carry the platform clickable flag.
+            check(!nativeRow.isEnabled &&
+                nativeRow.actionList.none { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
+                "The Android Delete row exposed ACTION_CLICK or became enabled during the held copy"
+            }
+            fun owned(indexInTree: Int): Boolean =
+                generateSequence(indexInTree) { parents[it].takeIf { parent -> parent >= 0 } }
+                    .any { it == index }
+            fun exactPresentations(node: AccessibilityNodeInfo, text: String): Int =
+                listOf(node.text, node.contentDescription).count { value ->
+                    when (value?.toString()) {
+                        text, "Delete, " + reason, "Delete," + reason, "Delete\n" + reason -> true
+                        else -> false
+                    }
+                }
+            fun proof(text: String): Int {
+                val witness = requireNotNull(nodes.indices.filter {
+                    owned(it) && visible(nodes[it]) && bounds(nativeRow).contains(bounds(nodes[it])) &&
+                        exactPresentations(nodes[it], text) > 0
+                }.singleOrNull()) { "Delete or its exact disabled reason is absent or ambiguous within the Android row" }
+                check(exactPresentations(nodes[witness], text) == 1) {
+                    "The Android node presents Delete or its exact reason more than once"
+                }
+                return witness
+            }
+            val label = proof("Delete")
+            val detail = proof(reason)
+            for ((witness, text) in listOf(label to "Delete", detail to reason)) {
+                checkHeld()
+                val node = nodes[witness]
+                check((node === nativeRow || node.refresh()) && visible(node) &&
+                    bounds(nativeRow).contains(bounds(node)) && exactPresentations(node, text) == 1) {
+                    "Android Delete label or reason went stale"
+                }
+                var child = witness
+                while (child != index) {
+                    checkHeld()
+                    val expectedParent = parents[child]
+                    val parent = requireNotNull(nodes[child].parent)
+                    try {
+                        check(parent == nodes[expectedParent] && parent.windowId == id) {
+                            "Android Delete label or reason no longer belongs to the row"
+                        }
+                    } finally {
+                        parent.recycle()
+                    }
+                    child = expectedParent
+                }
+            }
+            checkHeld()
+            val current = requireNotNull(automation.rootInActiveWindow)
+            try {
+                check(active(current)) { "Active Options window changed during the Android sample" }
+            } finally {
+                if (current !== root) current.recycle()
+            }
+            checkHeld()
+            return id
+        } finally {
+            providerRow?.recycle()
+            nodes.forEach { it.recycle() }
         }
     }
 
