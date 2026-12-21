@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
 import com.greenezone.gzphotoeditor.editor.RegularDevelopLook
@@ -135,6 +137,9 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
     val canApply = !busy && name == null && matches && selectedScopes.isNotEmpty()
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
+        // Apply this window's safe insets before measuring the scrollable look list.
+        modifier = Modifier.safeDrawingPadding(),
+        properties = DialogProperties(decorFitsSystemWindows = false),
         title = { Text("Develop looks") },
         text = {
             LazyColumn(
