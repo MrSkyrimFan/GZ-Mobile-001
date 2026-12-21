@@ -1,6 +1,6 @@
 # GPT-6 Pro return — December 7, 2026
 
-> **Historical December 7 return.** The precision scope, resume sequence and companion prompt below record the authorized action at that checkpoint. Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. Check the [work ledger](../WORK_LEDGER.md#current-engineering-qualification) for qualification.
+> **Historical December 7 return.** The precision scope, resume sequence and companion prompt below record the authorized action at that checkpoint. Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) for new entries and [the #251 index](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650) for carried decisions and holds and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source. Check the [work ledger](../WORK_LEDGER.md#current-engineering-qualification) for qualification.
 
 ## Disposition
 

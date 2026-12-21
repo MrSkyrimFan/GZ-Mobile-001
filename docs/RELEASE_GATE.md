@@ -6,6 +6,8 @@
 
 The ledger records the actual signed build source, JVM, build, signing, Android and independent recovery evidence. An unchanged integration promotes the tested artifact after source and build-input provenance verify. Material changes require the affected checks. Integrated pre-Video readiness and the later owner, workspace and publication gates remain open. [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
+<a name="current-pro-gate--pro-01-and-the-full-professional-scope"></a>
+
 ## Pro engineering and workspace gates
 
 The completed PRO-01 first batch has its own engineering acceptance evidence. The complete P01–P16 professional program and formal Pro workspace acceptance remain open. [November 28 owner findings](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) · [PRO-01 engineering acceptance](PRO_WORKSPACE_BLUEPRINT.md#8-pro-01-engineering-acceptance) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).
@@ -45,11 +47,11 @@ The November 26 review identified two source-confirmed defects. PR #49 implement
 - [x] U1R-V1: held inline Pro Save then Cancel has a deterministic pass or qualified correction disposition; no unsupported corruption claim.
 - [x] Corrected candidate and exact merge retain 303 inherited plus ten correction cases and meaningful assertions, full JVM/API29/API35/build/signing and the separate new-process lane, with independent review and one exact APK.
 
-The repaired Regular Open and GIF seek passed exact canonical qualification. Earlier credited phone checks retain their scope. The supplied focused v27 GIF check has owner pass credit. New Pro findings, B2/F03, RV5 and broader release obligations remain open. [Exact receipt](WORK_LEDGER.md#qualified-gif-paused-seek-repair).
+The repaired Regular Open and GIF seek passed exact canonical qualification. Earlier credited phone checks retain their scope. The supplied focused v27 GIF check has owner pass credit. The [RV5 software result](PRE_VIDEO_CHILD_EVIDENCE.md#shared-reliability-and-protected-repair-dispositions) covers the tested stage and retry transitions. Wider provider checks, Pro acceptance, B2/F03 and broader release obligations remain open. [Exact receipt](WORK_LEDGER.md#qualified-gif-paused-seek-repair).
 
 ## Latest owner evidence and U1 correction gate
 
-The [0.12.13 phone report](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md) credits unmentioned supplied instructions 1–5 as passed and protects them. O25-01–O25-06 are current exceptions/new requirements. Do not keep a blanket “phone confirmation pending” over credited checks or turn that scoped statement into device-tier, numerical performance or formal workspace acceptance.
+The [0.12.13 phone report](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md) credits unmentioned supplied instructions 1–5 as passed and protects them. O25-01–O25-06 record that build’s exceptions and requirements. The U1 results below distinguish completed engineering from pending acceptance. Do not keep a blanket “phone confirmation pending” over credited checks or turn that scoped statement into device-tier, numerical performance or formal workspace acceptance.
 
 - [x] Latest owner report received; unmentioned supplied phone checks credited with their actual scope.
 - [x] Earlier A1 25/50 exchange, owner relay and required reads completed. No new alignment questionnaire or activation hold.
@@ -60,7 +62,7 @@ The [0.12.13 phone report](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md) 
 - [x] U1-04 engineering: one four-choice Regular↔Pro surface both directions, no named Save for Bring, no Resume/Yes-No cascade, displaced drafts safe, real native repeated exchange, final linked Save from either mode and cold reopen after new-process loss.
 - [x] U1-05 engineering: exact candidate/merge JVM/API29/API35/build/signing, inherited-assertion mapping, independent review, failure receipts and exact APK identity. Owner observations are credited only at their supplied scope; the current Pro gate above remains open.
 - [ ] B2 numeric/matched-sample and F03 quantitative phone-workload closure; no new measurements supplied by the latest generic pass.
-- [ ] RV5 stage/retry recovery and the full remaining R1–R11/device/owner/release gates.
+- [ ] Wider RV5 provider and storage checks and all remaining R1–R11, device, owner and release gates.
 
 The [original U1 matrix](WORKSPACE_UX_BLUEPRINT.md#u1-acceptance--historical-qualification-contract) records the historical qualification contract. Its minimum R1.2/S06 prerequisite does not close all durable drafts or full repeated-revision/bundle scope. The owner must be able to edit native Pro layers after switching and saving at the end; an in-memory old stack or flattened-only saved derivative fails. See the [current engineering qualification](WORK_LEDGER.md#current-engineering-qualification).
 
@@ -85,7 +87,7 @@ The amended [canonical contract](PRODUCT_SPEC.md#agreed-interaction-contract--st
 
 Historical tests using removed File/More/Histogram, old Yes/No/Resume or reset-as-Delete routes must migrate only to the specifically authorized contract with a traceable assertion mapping; preserve numerical/output and unrelated safety regression checks. Do not delete failing coverage, weaken 6s/15s gates or retry unchanged application failures.
 
-A missing owner clip/settings/physical observation holds only that F03 reproduction or closure. The active ledger records the U1 qualification dependency. Do not infer F03 fixed from the small fixture or issue a 'fully fixed' claim with a known reproduced high-impact regression. If a candidate is needed to collect the outstanding phone evidence, state F03's open status and its focused purpose. One coherent wave is the delivery unit; no serial partial APKs or repeated historical phone scripts.
+A missing owner clip/settings/physical observation holds only that F03 reproduction or closure. The ledger retains the qualified U1 engineering results and their limits. Do not infer F03 fixed from the small fixture or issue a 'fully fixed' claim with a known reproduced high-impact regression. If a candidate is needed to collect the outstanding phone evidence, state F03's open status and its focused purpose. One coherent wave is the delivery unit; no serial partial APKs or repeated historical phone scripts.
 
 
 ## Retained engineering qualification — PR #70

@@ -6,7 +6,7 @@ The team’s two primary workspaces are GitHub for engineering and Lance’s One
 
 **Greenezone Software LLC** · Android photo editing · **US $3.99 one-time** purchase
 
-**Current engineering and phone status** — Follow the live exact-application record for the latest candidate and merged Android 10 and 15 results. The supplied PR #68 v28 handset observations retain their original scope. Four formal workspace approvals remain pending. [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
+**Current engineering and phone status** — Use the [current child dispositions](docs/PRE_VIDEO_CHILD_EVIDENCE.md#current-child-dispositions) for integrated software outcomes and the ledger for each Android 10 and 15 result. The integrated handset APK remains on hold. The supplied PR #68 v28 handset observations retain their original scope. Four formal workspace approvals remain pending. [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
 
 **Next engineering action** — The ledger records the active batch and remaining pre-Video work across Pro, Regular, Collage, GIF, and shared reliability. [Live execution](docs/WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 

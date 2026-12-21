@@ -20,7 +20,7 @@ A new Shape layer is visibly selected and immediately draggable, with usable uni
 
 One canonical selected-layer properties surface identifies the layer, **Blend mode** and **Layer opacity** percentage. Changing a layer's mode preserves its opacity; different layers and later implemented effect instances provide independent contributions. Remove duplicate opacity editors rather than invent opacity-per-mode state. All sixteen blend values remain. Normalize real common control anchors and outer gutters; optional context Back must not shift the selector.
 
-PR #68 qualified the first composition workflow. PR #70 qualifies the first stable-layer target slice and protects legacy files. The [current ledger](WORK_LEDGER.md#next-engineering-action--pre-video-completion) advances the continuous program, with inline Pro UI first and the image-mask target/coverage path early, while retaining all R1–R11 children and device requirements. Pro remains unfinished and unaccepted.
+PR #68 qualified the first composition workflow. PR #70 qualifies the first stable-layer target slice and protects legacy files. The [current ledger](WORK_LEDGER.md#next-engineering-action--pre-video-completion) retains all R1–R11 children and device requirements. The original sequence prioritized inline Pro controls and image masks. Preserve the [qualified Pro foundations](PRE_VIDEO_CHILD_EVIDENCE.md#current-pro-dispositions). Pro remains unfinished and unaccepted.
 
 ## Agreed interaction contract — Stage 3
 
@@ -79,6 +79,10 @@ Measure the actual 120–300-second workload with disjoint stage times and a dec
 The November 28 owner statement that GIF Maker works credits the supplied focused v27 functional phone check, alongside earlier passed controls. No new timings or matched-source/provider data were supplied, so B2's recorded numeric misses and F03 quantitative closure remain open. Do not convert absent numerical data into a performance pass or describe the credited GIF check as still pending.
 
 ## Current scope
+
+The retained PR #29 section below describes the original sticker and Subject requirements. See the [current child dispositions](PRE_VIDEO_CHILD_EVIDENCE.md#current-child-dispositions) for the tested routes and the remaining reshaping and device evidence.
+
+The 0.8 sections below preserve the earlier export list and verification steps alongside later phone reports. For supported precision, profile and alpha paths, see the [Regular child dispositions](PRE_VIDEO_CHILD_EVIDENCE.md#regular-child-dispositions). Use the [current verification rules](../AGENTS.md#batching-and-verification) for Standard, exact merge checks and signed artifact provenance.
 
 **Retained R1.1 engineering result.** [PR #43](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/43) qualifies the Regular saved-project metadata index and selected-only decode, legacy migration and rollback, and safe Pro deletion of unreadable records. The application merge is `b0f0d0e5e2d879ddddedede442ba92ef30b69a78`. See the [exact R1.1 receipt](WORK_LEDGER.md#completed-r11--bounded-saved-projects-and-pro-rv4).
 

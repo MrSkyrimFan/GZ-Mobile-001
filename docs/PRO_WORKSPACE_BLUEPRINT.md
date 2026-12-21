@@ -156,7 +156,7 @@ The single ledger orders the batches. These names identify deliverable slices in
 | --- | --- | --- |
 | **PRO-01 — coherent basic composition** | S04/S08, P01/P04/P07, targeted P06/P10 and S01/S03/S06 dependencies | Direct New Photo, consistent anchors, immediately movable/resizable/rotatable shapes, one clear independent-layer Blend/opacity workflow. Complete the exact first-batch exits below, then continue substantive Pro work without another routine owner relay. |
 | **PRO-02 — editable composition foundation** | R2/P01–P04 plus necessary R1 | Versioned stable layer/target ownership, valid canvas-only documents, groups/clipping/locks/multiselect and bounded reference compositing. Preserve legacy flat projects and native bridge custody. Build the foundation needed for masks early; do not make all unrelated R1 work a prerequisite. |
-| **PRO-03 — useful selections and editable masks** | R3/P05/P08 plus relevant P02/P03 | Deliberate content/mask/selection/channel targets; combine/revise selections; paint reveal/conceal/partial masks; overlay and mask-only inspection; refine, transform, save and export editable masks. This is the first priority inside R3 because current masking is explicitly unaccepted. |
+| **PRO-03 — useful selections and editable masks** | R3/P05/P08 plus relevant P02/P03 | Deliberate content/mask/selection/channel targets; combine/revise selections; paint reveal/conceal/partial masks; overlay and mask-only inspection; refine, transform, save and export editable masks. Masking was the first R3 priority. Preserve its [qualified software paths](PRE_VIDEO_CHILD_EVIDENCE.md#current-pro-dispositions) and outstanding physical and owner checks. |
 | **PRO-04 — precision and production tools** | Remaining R3/P06–P11, completing P07–P10 | Precise transforms/paths, full brush dynamics, source-safe retouch, ordered effects and native fidelity, followed by declared interchange/actions. Complete remaining R2 rendering/capacity exits as their dependent workloads require. |
 | **PRO-05 — Subject & Background and deformation** | R4/P12–P16 | Isolate/refine a subject, replace a background, remove a bounded object and reshape/retexture a region with editable sources, masks and transforms. No runtime AI. |
 
@@ -212,7 +212,7 @@ Retain Kotlin/Compose and existing native document codecs/controllers. Introduce
 | Render / export | Current revision output only; preview and final use the same declared geometry/mask/alpha semantics. Export fidelity checked independently, with honest limits and staged provider recovery. |
 | Capacity | Retain 12-layer/4096-edge and established schema/heap/test budgets until reference/resource/physical-tier evidence supports a change. Large-image capacity is real later work, not a raised constant. |
 
-The remaining Regular revoked-grant/changed-provider/relink slice, all-workspace/child recovery, broader RV5 provider custody and portable bundles stay required. They no longer block starting an unrelated Pro correction simply because they were formerly next. A concrete custody defect that prevents a selected Pro exit is repaired as its named dependency; independent Pro work proceeds.
+Preserve the [documented software results](PRE_VIDEO_CHILD_EVIDENCE.md#shared-reliability-and-protected-repair-dispositions) for workspace and child recovery, RV5 retry and portable bundles. The Regular revoked-grant and changed-provider work and broader physical provider and second-device checks remain open. A separate provider or device check holds only its affected outcome. A concrete custody defect that prevents a selected Pro exit is repaired as its named dependency; independent Pro work proceeds.
 
 ## 8. PRO-01 engineering acceptance
 
@@ -240,7 +240,7 @@ Keep the existing Regular Open limits, GIF 6-second sampled-motion and 15-second
 
 ## 9. Focused handset credit and current engineering autonomy
 
-The owner has now reported that the supplied v28 functions work. Credit the script at that scope; do not request it again unchanged. Pro's actual tool-use presentation remains rejected. Once resumed by Lance, engineering continues autonomously through internal batches and delivers one coherent integrated pre-Video candidate, under the [November 28 execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). The original focused script below records what was supplied; it is not a new relay gate.
+The owner has now reported that the supplied v28 functions work. Credit the script at that scope; do not request it again unchanged. Lance rejected the v28 tool presentation. The later inline controls have scoped engineering evidence and still need owner acceptance. During active engineering, continue the authorized internal batches toward one coherent integrated pre-Video candidate. For the original dispatch, see the [November 28 execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). The original focused script below records what was supplied; it is not a new relay gate.
 
 The [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) pins the delivered v28 APK, exact source/runs, hash and signature. The focused owner check covers:
 1. New Photo and consistent Options/Tools/history locations.
@@ -248,7 +248,7 @@ The [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11
 3. Two independent layers with different blend/opacity settings.
 4. Save/reopen, a short linked Regular↔Pro continuation and exported appearance.
 
-Codex performs automated/source/output/recovery qualification; Lance should not be asked to discover basic gesture failures or repeat all earlier successful checks. Keep advanced masking and other unfinished families visibly open until their later exits.
+Codex performs automated/source/output/recovery qualification; Lance should not be asked to discover basic gesture failures or repeat all earlier successful checks. Keep outstanding masking, device and family requirements visible alongside their scoped results.
 
 During active engineering, continue the next unblocked authorized Pro slice under the ledger until the integrated package reaches its engineering gates. Do not stop for approval of routine implementation choices, harmless setup corrections or every diagnostic. Escalate only a genuine owner-only scope decision, essential missing access/input without an alternative, a higher-priority restriction, or a specific material limitation; keep independent work moving.
 
