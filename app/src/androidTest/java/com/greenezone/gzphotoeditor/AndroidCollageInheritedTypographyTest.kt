@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.content.ContentValues
 import android.content.ContextWrapper
@@ -7,8 +8,14 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.view.Display
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -21,13 +28,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageCellMode
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollageLayout
@@ -51,6 +66,9 @@ import java.io.File
 import java.nio.file.Files
 import java.util.Base64
 import java.util.UUID
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -90,6 +108,9 @@ class AndroidCollageInheritedTypographyTest {
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }))
         val mounted = mutableStateOf(true)
+        var nativeEditAttempted = false
+        var routeVerified = false
+        var routeFailure: Throwable? = null
         try {
             requireNotNull(resolver.openOutputStream(source, "wt")).use { it.write(originalBytes) }
             assertEquals(1, resolver.update(source, ContentValues().apply {
@@ -123,8 +144,219 @@ class AndroidCollageInheritedTypographyTest {
             choose("collage-sections", "Photos")
             secondPhoto.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
             secondPhoto.assertIsSelected()
-            choose("collage-tile-actions", "Edit selected")
-            rule.waitUntil(24_000) { rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().size == 1 }
+            val editText = hasText("Edit selected", substring = false)
+            val editScope = hasAnyAncestor(hasTestTag("collage-tile-actions"))
+            rule.onNodeWithTag("collage-tile-actions").performScrollToNode(editText)
+            val editLabel = rule.onNode(editText and editScope, useUnmergedTree = true).assertIsDisplayed()
+                .fetchSemanticsNode()
+            val selectedPhoto = secondPhoto.fetchSemanticsNode()
+            val root = requireNotNull(editLabel.root as? ViewRootForTest) { "Edit selected has no mounted Android root" }
+            check(selectedPhoto.root === root && original.photos[0].id != original.photos[1].id &&
+                original.photos[0].uri == original.photos[1].uri)
+
+            // Share the original child-open allowance between native admission and child settlement.
+            val deadline = SystemClock.elapsedRealtime() + 24_000L
+            val (decor, token, focus) = rule.runOnUiThread {
+                val view = activity.window.decorView
+                Triple(view, requireNotNull(view.windowToken), requireNotNull(view.windowId))
+            }
+            val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            var stage = "focused Collage Activity"
+            fun requireTime() {
+                check(SystemClock.elapsedRealtime() < deadline) { "Edit selected child-open allowance expired at $stage" }
+            }
+            fun focusedAppWindow(): Int? {
+                val windows = if (Build.VERSION.SDK_INT >= 30) {
+                    automation.windowsOnAllDisplays[Display.DEFAULT_DISPLAY].orEmpty()
+                } else {
+                    automation.windows.orEmpty()
+                }
+                try {
+                    val focused = windows.filter { it.isFocused }.singleOrNull() ?: return null
+                    return focused.id.takeIf { it >= 0 && focused.isActive && focused.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                } finally {
+                    windows.forEach(AccessibilityWindowInfo::recycle)
+                }
+            }
+            fun AccessibilityNodeInfo.inWindow(id: Int) =
+                windowId == id && packageName?.toString() == activity.packageName
+
+            fun AccessibilityNodeInfo.canActivate() =
+                isVisibleToUser && isEnabled && isClickable &&
+                    actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+
+            fun screenBounds(node: AccessibilityNodeInfo) = Rect().also(node::getBoundsInScreen)
+
+            fun measuredProviderNode(id: Int): AccessibilityNodeInfo? = rule.runOnUiThread {
+                val view = root.view
+                if (activity.lifecycle.currentState != Lifecycle.State.RESUMED || !mounted.value ||
+                    !activity.hasWindowFocus() || !decor.isAttachedToWindow || !decor.isShown ||
+                    decor.windowToken !== token || decor.windowId != focus || !focus.isFocused ||
+                    decor.display?.displayId != Display.DEFAULT_DISPLAY || view.rootView !== decor ||
+                    !view.isAttachedToWindow || !view.isShown || view.windowToken !== token ||
+                    view.findViewTreeLifecycleOwner() !== activity || !view.matrix.isIdentity) return@runOnUiThread null
+                val decorInfo = decor.createAccessibilityNodeInfo() ?: return@runOnUiThread null
+                val decorId = try { decorInfo.windowId } finally { decorInfo.recycle() }
+                if (decorId != id) return@runOnUiThread null
+
+                val nodes = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false, skipDeactivatedNodes = true)
+                val photo = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true, skipDeactivatedNodes = true)
+                    .singleOrNull { it.id == selectedPhoto.id && hasText("Photo 2", substring = false).matches(it) }
+                check(shown.value == original && photo != null && isSelected().matches(photo)) {
+                    "The exact duplicate-source Photo 2 must remain selected before Edit selected"
+                }
+                val label = nodes.singleOrNull { editText.matches(it) && editScope.matches(it) } ?: return@runOnUiThread null
+                if (label.id != editLabel.id) return@runOnUiThread null
+                val deck = nodes.singleOrNull { hasTestTag("collage-tile-actions").matches(it) } ?: return@runOnUiThread null
+                val action = generateSequence(label) { it.parent }
+                    .takeWhile { it.id != deck.id }
+                    .firstOrNull { hasClickAction().matches(it) } ?: return@runOnUiThread null
+                if (!isEnabled().matches(action)) return@runOnUiThread null
+                val placed = action.layoutInfo.coordinates
+                val size = action.size
+                val minimum = (48f * view.resources.displayMetrics.density).roundToInt()
+                if (!action.layoutInfo.isPlaced || !placed.isAttached || placed.size != size ||
+                    size.width < minimum || size.height < minimum) return@runOnUiThread null
+                val origin = action.positionInRoot
+                if (origin == Offset.Unspecified || !origin.x.isFinite() || !origin.y.isFinite()) {
+                    return@runOnUiThread null
+                }
+                val width = size.width.toFloat()
+                val height = size.height.toFloat()
+                // Position and size come from the click semantics coordinator before clipping.
+                val uncut = ComposeRect(origin.x, origin.y, origin.x + width, origin.y + height)
+                if (placed.localToRoot(Offset.Zero) != uncut.topLeft ||
+                    placed.localToRoot(Offset(width, 0f)) != uncut.topRight ||
+                    placed.localToRoot(Offset(0f, height)) != uncut.bottomLeft ||
+                    placed.localToRoot(Offset(width, height)) != uncut.bottomRight) return@runOnUiThread null
+                if (action.boundsInRoot != uncut || action.touchBoundsInRoot != uncut ||
+                    uncut.intersect(deck.boundsInRoot) != uncut) return@runOnUiThread null
+
+                val coordinates = placed.findRootCoordinates()
+                if (!coordinates.isAttached) return@runOnUiThread null
+                // The provider rounds the semantics region before mapping two opposite corners.
+                val rounded = uncut.roundToIntRect()
+                val first = coordinates.localToScreen(Offset(rounded.left.toFloat(), rounded.top.toFloat()))
+                val last = coordinates.localToScreen(Offset(rounded.right.toFloat(), rounded.bottom.toFloat()))
+                if (first == Offset.Unspecified || last == Offset.Unspecified ||
+                    !first.x.isFinite() || !first.y.isFinite() || !last.x.isFinite() || !last.y.isFinite()) {
+                    return@runOnUiThread null
+                }
+                val bounds = Rect(
+                    floor(minOf(first.x, last.x)).toInt(), floor(minOf(first.y, last.y)).toInt(),
+                    ceil(maxOf(first.x, last.x)).toInt(), ceil(maxOf(first.y, last.y)).toInt()
+                )
+                val visible = Rect().also(decor::getWindowVisibleDisplayFrame)
+                if (bounds.width() < minimum || bounds.height() < minimum ||
+                    !visible.contains(bounds)) return@runOnUiThread null
+                val node = view.accessibilityNodeProvider?.createAccessibilityNodeInfo(action.id) ?: return@runOnUiThread null
+                if (node.inWindow(id) && node.canActivate() && screenBounds(node) == bounds) node else {
+                    node.recycle()
+                    null
+                }
+            }
+
+            val service = requireNotNull(automation.serviceInfo)
+            val originalFlags = service.flags
+            var primary: Throwable? = null
+            try {
+                service.flags = originalFlags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                automation.serviceInfo = service
+                var dispatched = false
+                rule.waitUntil("one native Edit selected activation and the Photo 2 child", 24_000) {
+                    requireTime()
+                    if (dispatched) {
+                        val child = rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().singleOrNull()
+                        requireTime()
+                        return@waitUntil child?.root === root
+                    }
+                    stage = "focused Collage Activity"
+                    val id = focusedAppWindow() ?: return@waitUntil false
+                    val expected = measuredProviderNode(id) ?: return@waitUntil false
+                    try {
+                        stage = "unique native Edit selected label and action"
+                        val active = automation.rootInActiveWindow ?: return@waitUntil false
+                        try {
+                            if (!active.refresh() || !active.inWindow(id)) return@waitUntil false
+                            val entries = mutableListOf(active to -1)
+                            try {
+                                var index = 0
+                                while (index < entries.size) {
+                                    val node = entries[index].first
+                                    for (childIndex in 0 until node.childCount) {
+                                        requireTime()
+                                        val child = node.getChild(childIndex) ?: return@waitUntil false
+                                        entries += child to index
+                                    }
+                                    index++
+                                }
+                                val measured = screenBounds(expected)
+                                fun AccessibilityNodeInfo.ownsVisibleEditLabel() =
+                                    inWindow(id) && isVisibleToUser &&
+                                        (text?.toString() == "Edit selected" || contentDescription?.toString() == "Edit selected")
+                                val labelIndex = entries.indices.singleOrNull { entries[it].first.ownsVisibleEditLabel() }
+                                    ?: return@waitUntil false
+                                val targetIndex = entries.indices.singleOrNull { candidate ->
+                                    val node = entries[candidate].first
+                                    node.inWindow(id) && node.canActivate() && screenBounds(node) == measured
+                                } ?: return@waitUntil false
+                                val target = entries[targetIndex].first
+                                if (target != expected) return@waitUntil false
+                                val label = entries[labelIndex].first
+                                if (!label.refresh() || !label.ownsVisibleEditLabel() ||
+                                    screenBounds(label).let { it.isEmpty || !measured.contains(it) }) return@waitUntil false
+                                var memberIndex = labelIndex
+                                while (memberIndex != targetIndex) {
+                                    requireTime()
+                                    val parentIndex = entries[memberIndex].second
+                                    if (parentIndex < 0) return@waitUntil false
+                                    val parent = entries[memberIndex].first.parent ?: return@waitUntil false
+                                    try {
+                                        if (!parent.inWindow(id) || parent != entries[parentIndex].first) return@waitUntil false
+                                    } finally {
+                                        parent.recycle()
+                                    }
+                                    memberIndex = parentIndex
+                                }
+                                if (!target.refresh() || !target.inWindow(id) || !target.canActivate() ||
+                                    screenBounds(target) != measured || focusedAppWindow() != id) return@waitUntil false
+                                val fresh = measuredProviderNode(id) ?: return@waitUntil false
+                                try {
+                                    if (fresh != target || screenBounds(fresh) != measured) return@waitUntil false
+                                } finally {
+                                    fresh.recycle()
+                                }
+                                requireTime()
+                                dispatched = true
+                                nativeEditAttempted = true
+                                stage = "Photo 2 child after native Edit selected"
+                                assertTrue("The exact Android Edit selected node must accept ACTION_CLICK",
+                                    target.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                                requireTime()
+                                false
+                            } finally {
+                                entries.drop(1).forEach { it.first.recycle() }
+                            }
+                        } finally {
+                            active.recycle()
+                        }
+                    } finally {
+                        expected.recycle()
+                    }
+                }
+            } catch (error: Throwable) {
+                primary = error
+                throw error
+            } finally {
+                try {
+                    service.flags = originalFlags
+                    automation.serviceInfo = service
+                } catch (restore: Throwable) {
+                    val failure = primary
+                    if (failure == null) throw restore
+                    if (failure !== restore) failure.addSuppressed(restore)
+                }
+            }
             choose("photo-tools", "Text")
             tap("+ Add text")
             val caption = "Narrow text"
@@ -174,11 +406,24 @@ class AndroidCollageInheritedTypographyTest {
             assertEquals(baseline, CollageStore.loadNamed(storage, baselineName))
             assertArrayEquals(baselineBytes, namedFile.readBytes())
             assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+            routeVerified = true
+        } catch (error: Throwable) {
+            routeFailure = error
+            throw error
         } finally {
-            rule.runOnIdle { mounted.value = false }
-            rule.waitForIdle()
-            resolver.delete(source, null, null)
-            folder.deleteRecursively()
+            try {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+                // A failed route after native dispatch leaves its inputs to disposable guest retirement.
+                if (!nativeEditAttempted || routeVerified) {
+                    resolver.delete(source, null, null)
+                    folder.deleteRecursively()
+                }
+            } catch (cleanup: Throwable) {
+                val failure = routeFailure
+                if (failure == null) throw cleanup
+                if (failure !== cleanup) failure.addSuppressed(cleanup)
+            }
         }
     }
 
