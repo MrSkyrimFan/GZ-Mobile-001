@@ -1,6 +1,10 @@
 # Parallel pre-Video handoff
 
+<!-- gz-workflow sha256=56a539f3efcf14328b49dbae5a7ac91999c61a7a2ff34c105c56f0b02f3a23c8 -->
+
 Lance sets the standing Sol roles and safeguards for Standard. Main Sol alone runs the Standard queue and integrates. Astra directs the active team or teams and consults the single Pro chat on demand. Use the [live coordination issue #463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463), the [active work ledger](WORK_LEDGER.md#active-batch) and the [repository instructions](../AGENTS.md) for current state.
+
+Apply the [unified workflow](WORKFLOW.md) with these role details. Route edits from any surface through Astra’s [synchronization procedure](WORKFLOW.md#one-change-across-every-surface). Verify the affected saved copies and the integrated `main` result after Standard. Record drift and the next owner action in [#463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463). The agreement defines the [below 2% target](WORKFLOW.md#recovery-and-improvement) and how to update and verify the transferable GreeneZone workflow skill.
 
 At intake, read [Standard staffing](#standard-staffing), [live #463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) and the [carried #251 assignments and holds](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650) for lane ownership and current decisions.
 
@@ -24,7 +28,7 @@ Standard is the sole workflow under [Lance’s standing direction](https://githu
 
 - Main Sol uses GPT-6.2 Sol (`gpt-6.2-sol`) at Max (`max`) for its primary and Extra High (`xhigh`) for its other two helpers. Verify and hand off Max first on return or recovery.
 - When activated, Sol 2 uses GPT-6.2 Sol (`gpt-6.2-sol`) at High (`high`) for its three helpers.
-- Astra’s scoped helpers, including the independent hourly auditor, use GPT-6.3 Astra (`gpt-6.3-astra`) at Extra High (`xhigh`). Ultra is reserved for the Codex leads. Keep the leads’ and GPT-6 Pro’s settings unchanged.
+- Astra’s scoped helpers, including the independent hourly auditor, use GPT-6.3 Astra (`gpt-6.3-astra`) at Extra High (`xhigh`). Ultra is reserved for the Codex leads. Keep the leads’ and Astra 6.3 Pro’s settings unchanged.
 - On a new spawn, use a short bare `task_name` without slashes, `fork_turns="none"`, explicit `model` and `reasoning_effort`, and a focused handoff. Use the returned qualified path to address that worker on reuse. At assignment and reuse, verify the actual thread model and effort in a dedicated Desktop call containing only that worker’s lookup. Reuse a helper only when its profile, responsibility and required independence match. At a safe boundary, preserve the exact work or evidence and hand over sole ownership before replacing a mismatch. Report unavailable or unverified settings promptly to Astra. [Owner direction](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7661125283).
 
 ## Historical starting checkpoint
@@ -99,7 +103,9 @@ Each active lead sends Astra substantive updates directly using `send_message_to
 
 Astra starts each lead’s contact clock at that lead’s verified activation or explicit project resume and anchors the hourly audit at the start or explicit resume of active oversight. Staffing changes preserve existing lead deadlines and the audit anchor. At a missed ten-minute deadline, contact the corresponding lead immediately, investigate and verify actual recovery. Use the foreground deadline and the single existing ten-minute fallback heartbeat. At each fixed active-hour boundary appoint one independent Astra helper to audit oversight, the active leads and their workers, and any active Pro consultation, including actual gaps, tests, usability, documentation and closures. Verify findings, correct assigned records, route shared records through their named writer and verify actual readback. Lead reports, CI activity, delayed wakes and late audits leave the hourly boundary in place. Project halt suspends active clocks. One evidence owner per run checks on completion or meaningful milestones, every three to five minutes by default if notifications are unavailable.
 
-## GPT-6 Pro browser turns
+<a name="gpt-6-pro-browser-turns"></a>
+
+## Astra 6.3 Pro browser turns
 
 Astra may ask the one authorized advisory conversation for a bounded difficult question, research or blueprint. [#470](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/470) holds questions, answers, Astra’s evidence checks and advisory decisions. [#463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) holds assignments, delivery status, limits and engineering handoffs. Record repository findings only when specifically assigned. Before either Sol team implements a recommendation, verify its sources and applicability. Keep private routing in the local role guide. [Permanent advisory direction](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7751317425).
 
