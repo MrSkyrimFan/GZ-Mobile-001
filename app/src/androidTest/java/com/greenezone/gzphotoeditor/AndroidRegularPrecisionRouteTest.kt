@@ -1170,6 +1170,295 @@ class AndroidRegularPrecisionRouteTest {
             fixture.remove(original)
             fixture.remove(alias)
             fixture.remove(outgoing)
+
+            run {
+                val activeFixture = WorkspaceFixture(target)
+                val source = activeFixture.createMedia("ordinary-active-source", originalBytes)
+                val exact = activeFixture.createMedia("ordinary-active-alternate", originalBytes)
+                assertNotEquals(source, exact)
+                val name = "Active ordinary draft"
+                fun mountActive(
+                    scenario: ActivityScenario<MainActivity>,
+                    pickers: EditorPickers,
+                    beforePublication: suspend () -> Unit = {}
+                ) {
+                    scenario.onActivity { activity ->
+                        val isolatedContext = activeFixture.contextFor(activity)
+                        activity.setContent {
+                            CompositionLocalProvider(
+                                LocalContext provides isolatedContext,
+                                LocalActivityResultRegistryOwner provides pickers
+                            ) {
+                                MaterialTheme(colorScheme = darkColorScheme()) {
+                                    PhotoEditorScreen(
+                                        recoverStandaloneRegular = true,
+                                        beforeNativeOpenPublication = beforePublication
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                val seedPicker = EditorPickers()
+                val (saved, activeDraft) = ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                    mountActive(scenario, seedPicker)
+                    waitText("Choose Options → New Photo to begin.")
+                    openPhoto("New Photo", seedPicker, source)
+                    val entry = awaitRegular(activeFixture.store) {
+                        it.uri == source && it.ordinaryOriginalProof == originalProof && it.precision == null
+                    }
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().size == 1
+                    }
+                    tap("Options")
+                    tap("Save project")
+                    waitText("Save editable project")
+                    val nameField = hasSetTextAction() and hasAnyAncestor(isDialog())
+                    compose.onNode(nameField).assertIsDisplayed().assertIsEnabled().performTextReplacement(name)
+                    val exactName = SemanticsMatcher.expectValue(
+                        SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString(name)
+                    )
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodes(nameField and exactName).fetchSemanticsNodes().size == 1
+                    }
+                    compose.onNode(nameField).assert(exactName)
+                    val save = hasText("Save", substring = false) and hasAnyAncestor(isDialog())
+                    compose.onNode(save).assertIsDisplayed().assertIsEnabled().performClick()
+                    waitText("Project saved on your phone")
+                    val named = requireNotNull(ProjectStore.loadNamed(activeFixture.storage, name))
+                    assertEquals(source, named.content.image)
+                    assertEquals(neutral, named.content.document)
+                    awaitRegular(activeFixture.store) {
+                        it.ownerId == entry.ownerId && it.savedRef == named.project && it.clean == neutral
+                    }
+                    compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Light", substring = false))
+                    tap("Light")
+                    awaitMountedExposure(entry.ownerId)
+                    compose.onNodeWithContentDescription("Adjust Exposure", substring = false)
+                        .assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { set ->
+                            assertTrue(set(1f))
+                        }
+                    exposureValue("+1.00")
+                    val acknowledged = awaitRegular(activeFixture.store) {
+                        it.ownerId == entry.ownerId && it.document == edited && it.viewport?.tool == "LIGHT"
+                    }
+                    assertEquals(originalProof, acknowledged.ordinaryOriginalProof)
+                    assertEquals(named.project, acknowledged.savedRef)
+                    assertEquals(neutral, acknowledged.clean)
+                    assertEquals(EditHistory(undo = listOf(neutral)), acknowledged.history)
+                    named to acknowledged
+                }
+
+                val files = activeFixture.storage.filesDir
+                val workRoot = File(files, "native-work-v1")
+                val catalogFile = File(workRoot, "catalog.json")
+                fun rawNamed(): Map<String, List<Byte>> {
+                    val directory = File(files, "gz-photo-projects-v2")
+                    return directory.walkTopDown().filter { it.isFile }
+                        .associate { it.relativeTo(directory).invariantSeparatorsPath to it.readBytes().toList() }
+                        .also { check(it.isNotEmpty()) }
+                }
+                fun rawCatalog(): Map<String, List<Byte>?> =
+                    listOf("", ".bak", ".new", ".save-pending", ".save-pending.bak", ".save-pending.new",
+                        ".save-previous", ".save-previous.bak").associateWith { suffix ->
+                        File(catalogFile.path + suffix).takeIf { it.isFile }?.readBytes()?.toList()
+                    }.also { check(it[""]?.isNotEmpty() == true) }
+
+                fun rawSource() {
+                    assertArrayEquals(changedBytes, activeFixture.read(source))
+                    assertArrayEquals(originalBytes, activeFixture.read(exact))
+                }
+
+                data class RawActive(
+                    val catalog: Map<String, List<Byte>?>,
+                    val catalogRevision: Long,
+                    val activeRevision: Long,
+                    val manifestKey: String,
+                    val manifest: List<Byte>,
+                    val records: Map<String, List<Byte>>
+                )
+                fun rawActive(): RawActive {
+                    val catalog = rawCatalog()
+                    val index = JSONObject(String(requireNotNull(catalog[""]).toByteArray(), Charsets.UTF_8))
+                    val active = index.getJSONObject("active")
+                    val key = active.getString("manifest")
+                    val contentAddress = Regex("[0-9a-f]{64}")
+                    check(key.matches(contentAddress))
+                    val manifest = File(workRoot, "manifests/$key.json").readBytes()
+                    assertEquals(key, NamedProjectIdentity.version(manifest))
+                    val manifestObject = JSONObject(String(manifest, Charsets.UTF_8))
+                    assertEquals(0, manifestObject.getJSONArray("derivatives").length())
+                    val recordList = manifestObject.getJSONArray("records")
+                    val recordKeys = List(recordList.length()) { offset ->
+                        val digest = recordList.get(offset)
+                        check(digest is String && digest.matches(contentAddress))
+                        digest
+                    }
+                    check(recordKeys.isNotEmpty() && recordKeys.toSet().size == recordKeys.size)
+                    val records = recordKeys.associateWith { digest ->
+                        val file = File(workRoot, "records/$digest.raw")
+                        check(file.isFile) { "A committed ordinary checkpoint record is absent" }
+                        val bytes = file.readBytes()
+                        assertEquals(digest, NamedProjectIdentity.version(bytes))
+                        bytes.toList()
+                    }
+                    return RawActive(catalog, index.getLong("revision"),
+                        active.getLong("revision"), key, manifest.toList(), records)
+                }
+
+                val originalAuthority = rawActive()
+                val oldNamedBytes = rawNamed()
+                val activeCatalog = runBlocking { required(activeFixture.store.recover()) }
+                val originalRef = requireNotNull(activeCatalog.active).ref
+                val originalWork = runBlocking { required(activeFixture.store.load(originalRef)).state }
+                assertEquals(activeDraft, originalWork.regular)
+                assertEquals(activeCatalog.revision, originalAuthority.catalogRevision)
+                assertEquals(originalRef.revision, originalAuthority.activeRevision)
+                assertEquals(originalAuthority, rawActive())
+                assertEquals(oldNamedBytes, rawNamed())
+                assertArrayEquals(originalBytes, activeFixture.read(source))
+                activeFixture.replaceOwnedMedia(source, changedBytes)
+                rawSource()
+                assertDecodes(activeFixture.read(source), 208)
+
+                val recoveryTitle = "Working photo needs its original"
+                val chooseExact = hasText("Choose exact original", substring = false)
+                fun awaitChoice() {
+                    waitText(recoveryTitle)
+                    compose.waitUntil(15_000) { compose.onAllNodes(chooseExact).fetchSemanticsNodes().size == 1 }
+                    compose.onNode(chooseExact).assertIsDisplayed().assertIsEnabled()
+                }
+                fun chooseActive(pickers: EditorPickers, result: Uri?) {
+                    awaitChoice()
+                    compose.onNode(chooseExact).performClick()
+                    compose.waitUntil(15_000) { pickers.originalReady }
+                    compose.runOnIdle { pickers.deliverOriginal(result) }
+                }
+                fun assertPreserved(expected: RawActive) {
+                    assertEquals(expected, rawActive())
+                    assertEquals(oldNamedBytes, rawNamed())
+                    rawSource()
+                }
+
+                suspend fun capturePublication(job: java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.Job>) {
+                    val operation = checkNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
+                    check(job.compareAndSet(null, operation))
+                }
+                fun awaitRelinkOutcome(
+                    job: java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.Job>, notice: String
+                ) {
+                    compose.waitUntil(15_000) {
+                        job.get()?.isCompleted == true &&
+                            compose.onAllNodesWithText(notice, substring = false).fetchSemanticsNodes().size == 1
+                    }
+                    check(job.get()?.isCancelled == false)
+                    compose.onNodeWithText(notice, substring = false).assertIsDisplayed()
+                }
+
+                val stalePublication = java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.Job>()
+                val pausedPickers = EditorPickers(ordinaryOriginalMime = arrayOf("image/*", "application/octet-stream"))
+                val (competing, competingAuthority) = ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                    val permission = kotlinx.coroutines.CompletableDeferred<Unit>()
+                    try {
+                        mountActive(scenario, pausedPickers) {
+                            capturePublication(stalePublication)
+                            permission.await()
+                        }
+                        awaitChoice()
+                        assertPreserved(originalAuthority)
+                        chooseActive(pausedPickers, null)
+                        awaitChoice()
+                        assertNull(stalePublication.get())
+                        assertPreserved(originalAuthority)
+                        chooseActive(pausedPickers, source)
+                        waitText("The file could not be verified as the exact original. The working photo is unchanged.")
+                        awaitChoice()
+                        assertNull(stalePublication.get())
+                        assertPreserved(originalAuthority)
+
+                        chooseActive(pausedPickers, exact)
+                        compose.waitUntil(15_000) { stalePublication.get() != null }
+                        val heldPublication = checkNotNull(stalePublication.get())
+                        check(heldPublication.isActive)
+                        assertPreserved(originalAuthority)
+                        val competingCatalog = runBlocking {
+                            val lease = required(activeFixture.store.prepare(originalWork))
+                            try {
+                                required(activeFixture.store.acknowledge(activeCatalog.revision, lease, null))
+                            } finally {
+                                activeFixture.store.release(lease)
+                            }
+                        }
+                        val competingRef = requireNotNull(competingCatalog.active).ref
+                        assertEquals(originalRef.id, competingRef.id)
+                        assertNotEquals(originalRef, competingRef)
+                        assertTrue(competingCatalog.revision > activeCatalog.revision)
+                        val competingAuthority = rawActive()
+                        assertEquals(competingCatalog.revision, competingAuthority.catalogRevision)
+                        assertEquals(competingRef.revision, competingAuthority.activeRevision)
+                        assertNotEquals(originalAuthority, competingAuthority)
+                        assertPreserved(competingAuthority)
+                        check(heldPublication.isActive)
+                        check(permission.complete(Unit))
+                        awaitRelinkOutcome(stalePublication, "This working photo changed. Reopen the editor to try again.")
+                        assertPreserved(competingAuthority)
+                        assertEquals(originalWork, runBlocking { required(activeFixture.store.load(competingRef)).state })
+                        competingCatalog to competingAuthority
+                    } finally {
+                        permission.cancel()
+                    }
+                }
+
+                val freshPublication = java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.Job>()
+                val currentPickers = EditorPickers(ordinaryOriginalMime = arrayOf("image/*", "application/octet-stream"))
+                ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                    mountActive(scenario, currentPickers) { capturePublication(freshPublication) }
+                    awaitChoice()
+                    assertPreserved(competingAuthority)
+                    chooseActive(currentPickers, exact)
+                    awaitRelinkOutcome(freshPublication, "Original relinked. Working photo restored.")
+                    val repairedAuthority = rawActive()
+                    assertNotEquals(competingAuthority, repairedAuthority)
+                    assertEquals(oldNamedBytes, rawNamed())
+                    rawSource()
+                    val recovered = awaitRegular(activeFixture.store) {
+                        it.ownerId == activeDraft.ownerId && it.uri == exact
+                    }
+                    assertEquals(activeDraft.copy(uri = exact), recovered)
+                    awaitMountedExposure(activeDraft.ownerId)
+                    exposureValue("+1.00")
+                    compose.onNodeWithContentDescription("Undo").assertIsEnabled()
+                    val repairedCatalog = runBlocking { required(activeFixture.store.recover()) }
+                    assertEquals(originalRef.id, repairedCatalog.active?.ref?.id)
+                    assertEquals(competing.drafts, repairedCatalog.drafts)
+                    assertTrue(repairedCatalog.revision > competing.revision)
+                    assertEquals(saved, ProjectStore.loadNamed(activeFixture.storage, name))
+                    assertEquals(oldNamedBytes, rawNamed())
+                    rawSource()
+
+                    tap("Options")
+                    tap("Save project")
+                    waitText("Project saved on your phone")
+                    val updatedBytes = rawNamed()
+                    assertNotEquals(oldNamedBytes, updatedBytes)
+                    rawSource()
+                    val updated = requireNotNull(ProjectStore.loadNamed(activeFixture.storage, name))
+                    assertEquals(saved.project.id, updated.project.id)
+                    assertEquals(exact, updated.content.image)
+                    assertEquals(edited, updated.content.document)
+                    awaitRegular(activeFixture.store) {
+                        it.ownerId == activeDraft.ownerId && it.uri == exact &&
+                            it.savedRef == updated.project && it.clean == edited
+                    }
+                    assertEquals(updatedBytes, rawNamed())
+                    rawSource()
+                }
+
+                // A failure can leave a late picker result or native resource release in flight.
+                // Only the completed path takes custody back from both observed relink operations.
+                check(stalePublication.get()?.isCompleted == true && freshPublication.get()?.isCompleted == true)
+                activeFixture.close()
+            }
         }
     }
 

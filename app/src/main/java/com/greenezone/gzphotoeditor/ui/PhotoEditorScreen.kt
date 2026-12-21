@@ -219,6 +219,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.security.MessageDigest
@@ -287,6 +288,20 @@ private class RegularDraftOriginalRequest(
     val departure: PhotoDeparture,
     val ownsEditor: () -> Boolean
 )
+
+private class RegularActiveOriginalRequest(
+    val ref: NativeWorkRef,
+    val catalogRevision: Long,
+    val editor: WorkspaceOperationToken
+)
+
+private enum class RegularActiveOriginalStatus(val message: String) {
+    CHOOSE("Choose the original file used by this working photo."),
+    WRONG_FILE("The file could not be verified as the exact original. The working photo is unchanged."),
+    STALE("This working photo changed. Reopen the editor to try again."),
+    UNAVAILABLE("The working photo could not be restored. Try again."),
+    LOW_MEMORY("There is not enough memory to restore the working photo.")
+}
 
 private enum class CatalogPick { PHOTO, MULTIPLE_PHOTOS, DNG, CAMERA_RAW, MULTIPLE_CAMERA_RAW }
 
@@ -705,6 +720,9 @@ fun PhotoEditorScreen(
     var stagedNamedPro by remember(context) { mutableStateOf<PreparedNamedWorkspace?>(null) }
     var inlineProSaveAcknowledgement by remember(context) { mutableStateOf<ProInlineSaveAcknowledgement?>(null) }
     var nativeOpenError by remember(context) { mutableStateOf<String?>(null) }
+    var activeOriginalRequest by remember(context) { mutableStateOf<RegularActiveOriginalRequest?>(null) }
+    var activeOriginalPicker by remember(context) { mutableStateOf<Any?>(null) }
+    var activeOriginalStatus by remember(context) { mutableStateOf(RegularActiveOriginalStatus.CHOOSE) }
     var draftOriginalRequest by remember(context) { mutableStateOf<RegularDraftOriginalRequest?>(null) }
     var draftOriginalPicker by remember(context) { mutableStateOf<Any?>(null) }
     var namedOriginalRequest by remember(context) { mutableStateOf<RegularNamedOriginalRequest?>(null) }
@@ -4252,6 +4270,157 @@ fun PhotoEditorScreen(
         }
     }
 
+    // Recovery offers a replacement only for an identified ordinary-original problem.
+    suspend fun ordinaryOriginalUnavailable(uri: Uri, failure: Exception): Boolean {
+        // An expected ProMaskSource length never exceeds its read cap.
+        if (failure is ProMaskSource.Changed || failure is ProMaskSource.TooLarge) return true
+        if (failure !is FileNotFoundException && failure !is SecurityException &&
+            failure.javaClass != IOException::class.java) return false
+        return withContext(Dispatchers.IO) {
+            val source = try {
+                resolver.openAssetFileDescriptor(uri, "r")
+            } catch (_: FileNotFoundException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            }
+            val unavailable = try {
+                source?.use { descriptor ->
+                    descriptor.createInputStream().use { input -> input.read() == -1 }
+                } ?: true
+            } catch (_: IOException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+            currentCoroutineContext().ensureActive()
+            unavailable
+        }
+    }
+
+    fun ownsActiveOriginal(request: RegularActiveOriginalRequest): Boolean {
+        val catalog = nativeCatalog ?: return false
+        return activeOriginalRequest === request && nativeReady &&
+            catalog.active?.ref == request.ref && catalog.revision == request.catalogRevision &&
+            request.editor.ownerId == photoOwnerId && request.editor.contentRevision == contentRevision &&
+            nativeActive == null && sourceUri == null && pendingDeparture == null &&
+            switchRequest == null && !switchBusy && workspaceNavigation.current == WorkspaceMode.PHOTO
+    }
+
+    suspend fun checkActiveOriginalCatalog(request: RegularActiveOriginalRequest): Boolean {
+        if (!ownsActiveOriginal(request) || activeOriginalStatus == RegularActiveOriginalStatus.STALE) return false
+        val result = nativeStore.recover()
+        if (!ownsActiveOriginal(request)) return false
+        activeOriginalStatus = when (result) {
+            is NativeWorkResult.Ok -> {
+                if (result.value.revision == request.catalogRevision && result.value.active?.ref == request.ref) {
+                    return true
+                }
+                RegularActiveOriginalStatus.STALE
+            }
+            is NativeWorkResult.Failed -> RegularActiveOriginalStatus.UNAVAILABLE
+        }
+        return false
+    }
+
+    fun restoreActiveOriginal(request: RegularActiveOriginalRequest, selectedUri: Uri) {
+        if (busy || !ownsActiveOriginal(request) || activeOriginalStatus == RegularActiveOriginalStatus.STALE) return
+        val uri = selectedUri.normalizeScheme()
+        if (uri.scheme != "content" || uri.authority.isNullOrBlank()) {
+            activeOriginalStatus = RegularActiveOriginalStatus.WRONG_FILE
+            return
+        }
+        operationBusy = true
+        scope.launch {
+            var unownedPhoto: PreparedRegularPhoto? = null
+            var stage: NativeWorkPrepared? = null
+            var grant: ProLinkGrantLeases.Lease? = null
+            try {
+                if (!checkActiveOriginalCatalog(request)) return@launch
+                val loaded = when (val result = nativeStore.load(request.ref)) {
+                    is NativeWorkResult.Ok -> result.value
+                    is NativeWorkResult.Failed -> {
+                        if (ownsActiveOriginal(request)) {
+                            activeOriginalStatus = if (result.reason == NativeWorkFailure.STALE) {
+                                RegularActiveOriginalStatus.STALE
+                            } else RegularActiveOriginalStatus.UNAVAILABLE
+                        }
+                        return@launch
+                    }
+                }
+                if (!ownsActiveOriginal(request)) return@launch
+                val regular = requireNotNull(loaded.state.regular)
+                val rebound = loaded.state.copy(regular = regular.copy(uri = uri))
+                withContext(Dispatchers.IO) { grant = holdRegularOriginalGrant(resolver, uri) }
+                if (!ownsActiveOriginal(request)) return@launch
+                val photo = try {
+                    requireNotNull(prepareNativePhoto(rebound))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    val wrongFile = ordinaryOriginalUnavailable(uri, failure)
+                    if (ownsActiveOriginal(request)) {
+                        activeOriginalStatus = if (wrongFile) RegularActiveOriginalStatus.WRONG_FILE
+                        else RegularActiveOriginalStatus.UNAVAILABLE
+                    }
+                    return@launch
+                }
+                unownedPhoto = photo
+                if (!checkActiveOriginalCatalog(request)) return@launch
+                val prepared = when (val result = nativeStore.prepare(rebound)) {
+                    is NativeWorkResult.Ok -> result.value.also { stage = it }
+                    is NativeWorkResult.Failed -> {
+                        if (ownsActiveOriginal(request)) activeOriginalStatus = RegularActiveOriginalStatus.UNAVAILABLE
+                        return@launch
+                    }
+                }
+                if (!ownsActiveOriginal(request)) return@launch
+                beforeNativeOpenPublication()
+                val failed = commitStandaloneRoot(request.ref.id, { ownsActiveOriginal(request) },
+                    write = { catalog ->
+                        if (catalog.revision != request.catalogRevision || catalog.active?.ref != request.ref) {
+                            NativeWorkResult.Failed(NativeWorkFailure.STALE)
+                        } else nativeStore.acknowledge(request.catalogRevision, prepared)
+                    },
+                    onCommitted = { catalog ->
+                        grant?.adopted()
+                        applyNativeWork(prepared.stateForInstall(), photo)
+                        unownedPhoto = null
+                        nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, prepared.state)
+                        activeOriginalRequest = null
+                        activeOriginalPicker = null
+                        notice = "Original relinked. Working photo restored."
+                    })
+                if (failed != null && ownsActiveOriginal(request)) {
+                    activeOriginalStatus = if (failed == NativeWorkFailure.STALE) RegularActiveOriginalStatus.STALE
+                    else RegularActiveOriginalStatus.UNAVAILABLE
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: OutOfMemoryError) {
+                if (ownsActiveOriginal(request)) activeOriginalStatus = RegularActiveOriginalStatus.LOW_MEMORY
+            } catch (_: Exception) {
+                if (ownsActiveOriginal(request)) activeOriginalStatus = RegularActiveOriginalStatus.UNAVAILABLE
+            } finally {
+                try {
+                    unownedPhoto?.discard()
+                } finally {
+                    try {
+                        withContext(NonCancellable) {
+                            try {
+                                stage?.let { nativeStore.release(it) }
+                            } finally {
+                                withContext(Dispatchers.IO) { grant?.close() }
+                            }
+                        }
+                    } finally {
+                        operationBusy = false
+                    }
+                }
+            }
+        }
+    }
+
     LaunchedEffect(nativeStore, needsNativeRestore) {
         if (!needsNativeRestore) return@LaunchedEffect
         var prepared: PreparedRegularPhoto? = null
@@ -4304,16 +4473,33 @@ fun PhotoEditorScreen(
                     onNativeRestoreStage?.invoke("Active record loaded")
                     val standaloneRegular = isStandaloneRegular(state)
                     preserveIndependentPro = standaloneRegular && startupProOwner != null && !startupProRetired
+                    val nativeRoute = (route ?: state.mode).workspace()
+                    val keepExportRoute = standaloneRegular && (preserveIndependentPro ||
+                        startupWorkspace == ExportWorkspace.COLLAGE || startupWorkspace == ExportWorkspace.GIF)
+                    val ordinary = state.regular?.takeIf {
+                        standaloneRegular && nativeRoute == WorkspaceMode.PHOTO &&
+                            recoveredWorkspace == WorkspaceMode.PHOTO && !keepExportRoute &&
+                            it.precision == null && it.ordinaryOriginalProof != null &&
+                            !it.sourceId.startsWith(CATALOG_SOURCE_PREFIX) && it.uri.scheme == "content" &&
+                            !it.uri.authority.isNullOrBlank() && it.uri.authority != context.packageName + ".nativework"
+                    }
                     onNativeRestoreStage?.invoke("Photo preparation started")
-                    prepared = prepareNativePhoto(state, recoveredOwner = true, onPreparationStage = onNativeRestoreStage)
+                    prepared = try {
+                        prepareNativePhoto(state, recoveredOwner = true, onPreparationStage = onNativeRestoreStage)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        if (ordinary == null || !ordinaryOriginalUnavailable(ordinary.uri, failure)) throw failure
+                        workspaceNavigation = WorkspaceNavigation(current = nativeRoute)
+                        activeOriginalRequest = RegularActiveOriginalRequest(active.ref, catalog.revision,
+                            WorkspaceOperationToken(photoOwnerId, contentRevision))
+                        return@LaunchedEffect
+                    }
                     onNativeRestoreStage?.invoke("Photo prepared")
                     applyNativeWork(state, prepared, preserveIndependentPro)
                     onNativeRestoreStage?.invoke("Work installed")
                     prepared = null
                     nativeActive = loaded.value
-                    val nativeRoute = (route ?: state.mode).workspace()
-                    val keepExportRoute = standaloneRegular && (preserveIndependentPro ||
-                        startupWorkspace == ExportWorkspace.COLLAGE || startupWorkspace == ExportWorkspace.GIF)
                     workspaceNavigation = WorkspaceNavigation(current = if (keepExportRoute) recoveredWorkspace else nativeRoute)
                 }
             }
@@ -4864,6 +5050,7 @@ fun PhotoEditorScreen(
         }
     }
 
+    val activeOriginal = activeOriginalRequest
     val draftOriginal = draftOriginalRequest
     val namedOriginal = namedOriginalRequest
     val catalogOriginal = catalogNamedOriginal
@@ -4946,6 +5133,40 @@ fun PhotoEditorScreen(
                 }
             },
             onDismiss = { if (!busy) dismissDraftOriginal(draftOriginal) }
+        )
+    } else if (activeOriginal != null) {
+        RegularExactOriginalDialog(
+            request = activeOriginal, pickerAttempt = activeOriginalPicker, busy = busy,
+            title = "Working photo needs its original",
+            mimeTypes = arrayOf("image/*", "application/octet-stream"),
+            message = activeOriginalStatus.message,
+            ownsRequest = { ownsActiveOriginal(activeOriginal) },
+            canChoose = activeOriginalStatus != RegularActiveOriginalStatus.STALE,
+            beforeLaunch = { attempt ->
+                val allowed = !busy && activeOriginalPicker === attempt &&
+                    checkActiveOriginalCatalog(activeOriginal) && !busy && activeOriginalPicker === attempt
+                if (!allowed && activeOriginalPicker === attempt) activeOriginalPicker = null
+                allowed
+            },
+            onChoose = {
+                if (ownsActiveOriginal(activeOriginal) && !busy && activeOriginalPicker == null &&
+                    activeOriginalStatus != RegularActiveOriginalStatus.STALE) {
+                    activeOriginalStatus = RegularActiveOriginalStatus.CHOOSE
+                    activeOriginalPicker = Any()
+                }
+            },
+            onResult = { attempt, uri ->
+                if (activeOriginalPicker === attempt && ownsActiveOriginal(activeOriginal)) {
+                    activeOriginalPicker = null
+                    if (uri != null) restoreActiveOriginal(activeOriginal, uri)
+                }
+            },
+            onDismiss = {
+                if (!busy && activeOriginalRequest === activeOriginal) {
+                    activeOriginalRequest = null
+                    activeOriginalPicker = null
+                }
+            }
         )
     } else nativeOpenError?.let { message ->
         AlertDialog(onDismissRequest = { nativeOpenError = null },
@@ -7106,7 +7327,9 @@ private fun RegularExactOriginalDialog(
     ownsRequest: () -> Boolean,
     onChoose: () -> Unit,
     onResult: (Any, Uri?) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    canChoose: Boolean = true,
+    beforeLaunch: suspend (Any) -> Boolean = { true }
 ) {
     val ownsDialog = ownsRequest()
     LaunchedEffect(request, ownsDialog, busy) {
@@ -7118,7 +7341,7 @@ private fun RegularExactOriginalDialog(
             title = { Text(title) },
             text = { Text(if (busy) "Verifying the original…" else message) },
             confirmButton = {
-                TextButton(onClick = onChoose, enabled = !busy && pickerAttempt == null) {
+                TextButton(onClick = onChoose, enabled = canChoose && !busy && pickerAttempt == null) {
                     Text("Choose exact original")
                 }
             },
@@ -7128,7 +7351,9 @@ private fun RegularExactOriginalDialog(
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 onResult(pickerAttempt, uri)
             }
-            LaunchedEffect(pickerAttempt) { picker.launch(mimeTypes) }
+            LaunchedEffect(pickerAttempt) {
+                if (beforeLaunch(pickerAttempt)) picker.launch(mimeTypes)
+            }
         }
     }
 }
