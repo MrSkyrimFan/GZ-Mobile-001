@@ -194,7 +194,556 @@ class AndroidExportRecoveryTest {
     }
 
     @Test fun delayedDestinationWritesTheMirroredPhotoAfterActivityRecreationOnlyOnce() {
+        data class Landscape(val width: Int, val height: Int, val density: Int, val fontScale: Float)
+        fun landscape(activity: ComponentActivity): Landscape {
+            val defaultDisplay = activity.windowManager.defaultDisplay
+            val decor = activity.window.decorView
+            val size = android.graphics.Point()
+            defaultDisplay.getRealSize(size)
+            val configuration = activity.resources.configuration
+            check(defaultDisplay.displayId == Display.DEFAULT_DISPLAY &&
+                defaultDisplay.rotation == android.view.Surface.ROTATION_90 &&
+                configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+                size.x > size.y && size.y > 0 && decor.isAttachedToWindow && decor.windowToken != null &&
+                decor.display?.displayId == Display.DEFAULT_DISPLAY && decor.width > decor.height && decor.height > 0)
+            return Landscape(size.x, size.y, configuration.densityDpi, configuration.fontScale)
+        }
+
+        val firstActivity = rule.activity
+        val stockLandscape = onExportMain(exportDeadline()) { landscape(firstActivity) }
         val taskId = rule.activity.taskId
+
+        data class DeckFrame(
+            val view: View, val token: IBinder, val focus: WindowId, val deck: Int, val tool: String,
+            val marker: Int, val text: String, val markerBounds: android.graphics.Rect,
+            val viewport: android.graphics.Rect, val screenX: Int, val screenY: Int,
+            val offset: Float, val maximum: Float
+        ) {
+            fun sameDeck(other: DeckFrame) = view === other.view && token === other.token &&
+                focus == other.focus && deck == other.deck && tool == other.tool &&
+                marker == other.marker && text == other.text && viewport == other.viewport &&
+                screenX == other.screenX && screenY == other.screenY && maximum == other.maximum
+        }
+
+        fun verifyHeldLandscapeDrag(host: DelayedExportMount, hold: HeldPngWrite, until: Long) {
+            val activity = host.activity
+            val window = activity.window
+            val decor = window.decorView
+            val density = decor.resources.displayMetrics.density
+            check(density.isFinite() && density > 0f)
+            val slop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
+            val travel = slop * 3
+            check(slop > 0)
+            val main = Handler(Looper.getMainLooper())
+            val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+
+            fun measured(markerId: Int? = null): DeckFrame {
+                remainingExport(until)
+                check(hold.isHeld && host.completed.get() == 0 && landscape(activity) == stockLandscape)
+                host.requireForeground()
+                val content = activity.findViewById<ViewGroup>(android.R.id.content)
+                val mount = (0 until content.childCount).map(content::getChildAt)
+                    .filterIsInstance<ComposeView>().single { it.isAttachedToWindow && it.isShown }
+                check(mount.childCount == 1)
+                val view = mount.getChildAt(0)
+                val root = view as ViewRootForTest
+                val token = checkNotNull(decor.windowToken)
+                val focus = checkNotNull(decor.windowId)
+                check(root.view === view && view.rootView === decor && view.windowToken === token &&
+                    view.windowId == focus && focus.isFocused && !root.hasPendingMeasureOrLayout)
+                val insets = checkNotNull(androidx.core.view.ViewCompat.getRootWindowInsets(decor))
+                val safe = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                    androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+                check(!insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()))
+                val decorInWindow = IntArray(2).also(decor::getLocationInWindow)
+                val decorOnScreen = IntArray(2).also(decor::getLocationOnScreen)
+                val screenX = decorOnScreen[0] - decorInWindow[0]
+                val screenY = decorOnScreen[1] - decorInWindow[1]
+                val windowSafe = android.graphics.Rect(
+                    decorInWindow[0] + safe.left, decorInWindow[1] + safe.top,
+                    decorInWindow[0] + decor.width - safe.right, decorInWindow[1] + decor.height - safe.bottom
+                )
+                val nodes = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false, skipDeactivatedNodes = true)
+                    .filter { it.layoutInfo.isAttached && it.layoutInfo.isPlaced }
+                val canvas = nodes.single { hasContentDescription(PHOTO_CANVAS, substring = false).matches(it) }
+                val tool = canvas.config[com.greenezone.gzphotoeditor.ui.RegularCanvasViewportKey].tool
+                check(canvas.config[SemanticsProperties.StateDescription] == "Editing controls shown")
+                check(nodes.none { isDialog().matches(it) } && nodes.any { hasText(EXPORT_WAIT).matches(it) })
+                val deck = nodes.single { hasTestTag("regular-compact-controls").matches(it) }
+                val axis = deck.config[SemanticsProperties.VerticalScrollAxisRange]
+                val offset = axis.value()
+                val maximum = axis.maxValue()
+                check(!axis.reverseScrolling && offset.isFinite() && maximum.isFinite() &&
+                    maximum < Int.MAX_VALUE.toFloat() && offset in 0f..maximum)
+
+                fun inward(bounds: androidx.compose.ui.geometry.Rect): android.graphics.Rect {
+                    check(bounds.left.isFinite() && bounds.top.isFinite() &&
+                        bounds.right.isFinite() && bounds.bottom.isFinite())
+                    return android.graphics.Rect(
+                        kotlin.math.ceil(bounds.left).toInt(), kotlin.math.ceil(bounds.top).toInt(),
+                        kotlin.math.floor(bounds.right).toInt(), kotlin.math.floor(bounds.bottom).toInt()
+                    )
+                }
+                val viewport = inward(deck.boundsInWindow)
+                check(viewport.intersect(windowSafe) && viewport.height() / density <= 400f)
+                fun verifyTranslation(node: androidx.compose.ui.semantics.SemanticsNode) {
+                    val coordinates = node.layoutInfo.coordinates
+                    check(coordinates.isAttached)
+                    val width = coordinates.size.width.toFloat()
+                    val height = coordinates.size.height.toFloat()
+                    val origin = coordinates.localToWindow(androidx.compose.ui.geometry.Offset.Zero)
+                    val screen = androidx.compose.ui.geometry.Offset(screenX.toFloat(), screenY.toFloat())
+                    check(width > 0f && height > 0f && origin.x.isFinite() && origin.y.isFinite())
+                    for (point in listOf(
+                        androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset(width, 0f),
+                        androidx.compose.ui.geometry.Offset(0f, height), androidx.compose.ui.geometry.Offset(width, height)
+                    )) {
+                        check(coordinates.localToWindow(point) == origin + point &&
+                            coordinates.localToScreen(point) == origin + point + screen)
+                    }
+                }
+                verifyTranslation(deck)
+
+                val exporting = nodes.single { hasText("Exporting locally…", substring = false).matches(it) }
+                val overlay = inward(exporting.boundsInWindow).apply {
+                    inset(-kotlin.math.ceil(54 * density).toInt(), -kotlin.math.ceil(38 * density).toInt())
+                }
+                val pointerX = viewport.left + viewport.width() / 8
+                val pointerBottom = viewport.bottom - slop - 1
+                val pointerTop = pointerBottom - travel
+                check(viewport.contains(pointerX, pointerTop) && viewport.contains(pointerX, pointerBottom) &&
+                    !android.graphics.Rect.intersects(
+                        overlay, android.graphics.Rect(pointerX, pointerTop, pointerX + 1, pointerBottom + 1)
+                    )) { "No unobscured vertical pointer path in the compact Controls deck" }
+                val marker = nodes.asSequence().filter { node ->
+                    (markerId == null || node.id == markerId) && SemanticsProperties.Text in node.config &&
+                        generateSequence(node.parent) { it.parent }.any { it.id == deck.id }
+                }.mapNotNull { node ->
+                    val label = node.config[SemanticsProperties.Text].singleOrNull()?.text
+                        ?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                    val currentBounds = node.boundsInWindow
+                    if (currentBounds.width != node.size.width.toFloat() ||
+                        currentBounds.height != node.size.height.toFloat()) return@mapNotNull null
+                    val bounds = inward(currentBounds)
+                    val swept = android.graphics.Rect(bounds).apply {
+                        if (markerId == null) top -= travel
+                    }
+                    if (bounds.width() < 8 || bounds.height() < 8 || !viewport.contains(swept) ||
+                        android.graphics.Rect.intersects(overlay, swept)) return@mapNotNull null
+                    Triple(node, label, bounds)
+                }.maxByOrNull { it.third.bottom } ?: error("No stable rendered text marker in the compact Controls deck")
+                verifyTranslation(marker.first)
+                remainingExport(until)
+                check(hold.isHeld && host.completed.get() == 0)
+                return DeckFrame(view, token, focus, deck.id, tool, marker.first.id, marker.second, marker.third,
+                    viewport, screenX, screenY, offset, maximum)
+            }
+
+            fun capture(frame: DeckFrame): Bitmap {
+                val crop = android.graphics.Rect(frame.viewport)
+                val bitmap = Bitmap.createBitmap(crop.width(), crop.height(), Bitmap.Config.ARGB_8888)
+                val completion = java.util.concurrent.CompletableFuture<Int>()
+                // null means Main has not claimed the request. True means a callback may arrive.
+                val submission = AtomicReference<Boolean?>()
+                try {
+                    onExportMain(until) {
+                        check(measured(frame.marker) == frame)
+                        check(submission.compareAndSet(null, true)) { "The PixelCopy request was already abandoned" }
+                        try {
+                            android.view.PixelCopy.request(window, crop, bitmap, { status ->
+                                completion.complete(status)
+                                Unit
+                            }, main)
+                        } catch (failure: IllegalArgumentException) {
+                            val origin = failure.stackTrace.firstOrNull()
+                            val validation = origin != null && origin.className == android.view.PixelCopy::class.java.name &&
+                                when (origin.methodName) {
+                                    "validateBitmapDest" -> failure.message in setOf(
+                                        "Bitmap cannot be null", "Bitmap is recycled", "Bitmap is immutable"
+                                    )
+                                    "request", "sourceForWindow" -> failure.message in setOf(
+                                        "source is null", "Only able to copy windows with decor views",
+                                        "Window doesn't have a backing surface!", "Surface isn't valid, source.isValid() == false",
+                                        "sourceRect is empty"
+                                    )
+                                    else -> false
+                                }
+                            if (validation) {
+                                // These platform validation throws precede renderer submission on both guest APIs.
+                                submission.set(false)
+                                completion.completeExceptionally(failure)
+                            }
+                            throw failure
+                        }
+                    }
+                    check(completion.get(remainingExport(until), TimeUnit.MILLISECONDS) == android.view.PixelCopy.SUCCESS)
+                    onExportMain(until) { check(measured(frame.marker) == frame) }
+                    remainingExport(until)
+                    return bitmap
+                } catch (failure: Throwable) {
+                    fun retireBitmap() {
+                        try {
+                            bitmap.recycle()
+                        } catch (cleanup: Throwable) {
+                            if (cleanup !== failure) failure.addSuppressed(cleanup)
+                        }
+                    }
+                    if (submission.compareAndSet(null, false) || submission.get() == false) {
+                        retireBitmap()
+                    } else {
+                        // A possibly submitted request owns the destination until its callback retires it.
+                        completion.whenComplete { _, _ -> retireBitmap() }
+                    }
+                    throw failure
+                }
+            }
+
+            host.awaitFrame(until)
+            val before = onExportMain(until) { measured() }
+            check(before.maximum - before.offset >= travel && before.viewport.height() > travel + 2 * slop)
+            val x = before.viewport.left + before.viewport.width() / 8
+            val downY = before.viewport.bottom - slop - 1
+            val upY = downY - travel
+            check(before.viewport.contains(x, downY) && before.viewport.contains(x, upY))
+            val beforeImage = capture(before)
+            try {
+                data class Pointer(
+                    val index: Int, val action: Int, val down: Long, val time: Long,
+                    val device: Int, val source: Int, val id: Int, val rawX: Float, val rawY: Float
+                ) {
+                    fun sameStream(event: android.view.MotionEvent) =
+                        event.downTime == down && event.deviceId == device && event.source == source
+
+                    fun matches(event: android.view.MotionEvent) =
+                        sameStream(event) && event.eventTime == time && event.actionMasked == action &&
+                            event.rawX == rawX && event.rawY == rawY
+                }
+                val active = AtomicBoolean(true)
+                val expected = AtomicReference<Pointer?>()
+                val issued = AtomicReference<List<Pointer>>(emptyList())
+                // null is unclaimed, true is potentially submitted, false is closed before submission.
+                val injection = AtomicReference<Boolean?>()
+                val seen = AtomicInteger()
+                val observationError = AtomicReference<Throwable?>()
+                val retired = AtomicBoolean()
+                fun recordFirst(failure: Throwable): Throwable {
+                    if (observationError.compareAndSet(null, failure)) return failure
+                    val first = requireNotNull(observationError.get())
+                    if (failure !== first) first.addSuppressed(failure)
+                    return first
+                }
+                val lifecycle = activity.lifecycle
+                fun sameOwnerGeneration(): Boolean =
+                    host.activity === activity && activity.lifecycle === lifecycle && activity.taskId == taskId &&
+                        activity.window === window && window.peekDecorView() === decor &&
+                        decor.findViewTreeLifecycleOwner() === activity
+
+                fun sameAttachedGeneration(): Boolean =
+                    sameOwnerGeneration() && lifecycle.currentState == Lifecycle.State.RESUMED &&
+                        !activity.isDestroyed && !activity.isFinishing && decor.isAttachedToWindow &&
+                        decor.windowToken === before.token && decor.windowId == before.focus &&
+                        before.view.isAttachedToWindow && before.view.rootView === decor &&
+                        before.view.windowToken === before.token && before.view.windowId == before.focus &&
+                        before.view.findViewTreeLifecycleOwner() === activity
+
+                val delegate = onExportMain(until) {
+                    check(sameAttachedGeneration())
+                    checkNotNull(window.callback)
+                }
+                class OwnedDragObserver : android.view.Window.Callback by delegate, View.OnAttachStateChangeListener {
+                    private var installed = false
+
+                    fun install() {
+                        check(sameAttachedGeneration() && window.callback === delegate)
+                        decor.addOnAttachStateChangeListener(this)
+                        try {
+                            window.callback = this
+                            installed = true
+                        } catch (failure: Throwable) {
+                            try {
+                                decor.removeOnAttachStateChangeListener(this)
+                            } catch (cleanup: Throwable) {
+                                if (cleanup !== failure) failure.addSuppressed(cleanup)
+                            }
+                            throw failure
+                        }
+                    }
+
+                    fun retire(detached: Boolean = false) {
+                        if (retired.get()) return
+                        if (!installed) {
+                            retired.set(true)
+                            return
+                        }
+                        try {
+                            check(if (detached) sameOwnerGeneration() else sameAttachedGeneration()) {
+                                "The original landscape Activity, task or Window generation changed before retirement"
+                            }
+                            check(window.callback === this) { "The original landscape callback is no longer owned" }
+                            window.callback = delegate
+                            retired.set(true)
+                        } catch (failure: Throwable) {
+                            throw recordFirst(failure)
+                        } finally {
+                            try {
+                                decor.removeOnAttachStateChangeListener(this)
+                            } catch (cleanup: Throwable) {
+                                throw recordFirst(cleanup)
+                            }
+                        }
+                    }
+
+                    override fun onViewAttachedToWindow(view: View) = Unit
+
+                    override fun onViewDetachedFromWindow(view: View) {
+                        if (view !== decor) return
+                        active.set(false)
+                        recordFirst(IllegalStateException("The owned landscape window detached during the drag"))
+                        try {
+                            retire(detached = true)
+                        } catch (failure: Throwable) {
+                            recordFirst(failure)
+                        }
+                    }
+
+                    private fun attestMove(
+                        event: android.view.MotionEvent, next: Pointer, moves: List<Pointer>, frame: DeckFrame
+                    ) {
+                        check(event.pointerCount == 1 && event.getPointerId(0) == next.id) {
+                            "The owned MOVE did not retain its one issued pointer"
+                        }
+                        val local = IntArray(2).also(decor::getLocationInWindow)
+                        val screen = IntArray(2).also(decor::getLocationOnScreen)
+                        val matrix = android.graphics.Matrix().also(decor::transformMatrixToGlobal)
+                        val coefficients = FloatArray(9).also(matrix::getValues)
+                        // The installed Decor is the top-level Window input space in this stock fixture.
+                        check(local.all { it == 0 } && screen[0] == frame.screenX && screen[1] == frame.screenY &&
+                            coefficients.contentEquals(floatArrayOf(
+                                1f, 0f, frame.screenX.toFloat(),
+                                0f, 1f, frame.screenY.toFloat(),
+                                0f, 0f, 1f
+                            )) && event.x.toDouble() + frame.screenX == event.rawX.toDouble() &&
+                            event.y.toDouble() + frame.screenY == event.rawY.toDouble()) {
+                            "The owned MOVE has no verified Window-to-display translation"
+                        }
+
+                        val observedAt = SystemClock.uptimeMillis()
+                        var previousTime = event.downTime
+                        var previousY = downY.toFloat()
+                        var match: Pointer? = null
+                        fun checkPoint(time: Long, localX: Float, localY: Float) {
+                            check(time >= previousTime && time <= observedAt && localX.isFinite() && localY.isFinite() &&
+                                localX == x.toFloat() && localY <= previousY &&
+                                localY in upY.toFloat()..downY.toFloat() &&
+                                localX >= frame.viewport.left && localX < frame.viewport.right &&
+                                localY >= frame.viewport.top && localY < frame.viewport.bottom) {
+                                "An owned MOVE point is out of order or outside the preverified unobscured Controls lane"
+                            }
+                            val rawX = localX.toDouble() + frame.screenX
+                            val rawY = localY.toDouble() + frame.screenY
+                            for (issuedMove in moves) {
+                                if (issuedMove.time == time && issuedMove.rawX.toDouble() == rawX &&
+                                    issuedMove.rawY.toDouble() == rawY && issuedMove.id == next.id) {
+                                    check(match == null) { "The owned MOVE contains more than one issued sample" }
+                                    match = issuedMove
+                                }
+                            }
+                            previousTime = time
+                            previousY = localY
+                        }
+                        for (index in 0 until event.historySize) {
+                            checkPoint(event.getHistoricalEventTime(index), event.getHistoricalX(0, index),
+                                event.getHistoricalY(0, index))
+                        }
+                        checkPoint(event.eventTime, event.x, event.y)
+                        check(match == next) { "The owned MOVE has no unique current issued sample" }
+                    }
+
+                    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+                        if (!sameAttachedGeneration() || window.callback !== this) {
+                            recordFirst(IllegalStateException("The original landscape Window generation changed during input"))
+                            return false
+                        }
+                        val snapshot = issued.get()
+                        val action = event.actionMasked
+                        // A continuation of the issued DOWN remains owned even before the next edge is issued.
+                        // A separate DOWN still needs its exact structural match to be ours.
+                        val ownedContinuation = action != android.view.MotionEvent.ACTION_DOWN &&
+                            snapshot.any { it.action == android.view.MotionEvent.ACTION_DOWN && it.sameStream(event) }
+                        val ownedMove = ownedContinuation && action == android.view.MotionEvent.ACTION_MOVE
+                        val direct = if (ownedMove) null else snapshot.singleOrNull { it.matches(event) }
+                        if (!ownedContinuation && direct == null) return delegate.dispatchTouchEvent(event)
+                        if (!active.get() || observationError.get() != null) return false
+                        return try {
+                            check(!ownedContinuation || action != android.view.MotionEvent.ACTION_CANCEL) {
+                                "The owned Regular drag was canceled by the native input stream"
+                            }
+                            val next = checkNotNull(expected.get())
+                            val current = measured(before.marker)
+                            check(current.sameDeck(before))
+                            if (next.index <= 1) check(current == before) {
+                                "Compact Controls moved before the drag's first MOVE"
+                            }
+                            if (ownedMove) {
+                                check(next.action == android.view.MotionEvent.ACTION_MOVE) {
+                                    "The owned MOVE arrived before its fixture edge was issued"
+                                }
+                                val moves = snapshot.filter {
+                                    it.action == android.view.MotionEvent.ACTION_MOVE && it.sameStream(event)
+                                }
+                                attestMove(event, next, moves, current)
+                            } else {
+                                check(direct == next && event.pointerCount == 1 && event.getPointerId(0) == next.id)
+                            }
+                            remainingExport(until)
+                            check(hold.isHeld && host.completed.get() == 0 && sameAttachedGeneration() && window.callback === this)
+                            check(seen.compareAndSet(next.index, next.index + 1))
+                            delegate.dispatchTouchEvent(event)
+                        } catch (failure: Throwable) {
+                            recordFirst(failure)
+                            false
+                        }
+                    }
+                }
+                val observer = OwnedDragObserver()
+                val motion = android.view.MotionEvent.ACTION_MOVE
+                val points = listOf(
+                    android.view.MotionEvent.ACTION_DOWN to downY, motion to (downY - travel / 2),
+                    motion to upY, android.view.MotionEvent.ACTION_UP to upY
+                )
+                val task = FutureTask<Unit> {
+                    try {
+                        val down = SystemClock.uptimeMillis()
+                        points.forEachIndexed { index, (action, y) ->
+                            observationError.get()?.let { throw it }
+                            check(active.get())
+                            onExportMain(until) {
+                                check(window.callback === observer && sameAttachedGeneration() &&
+                                    measured(before.marker).sameDeck(before))
+                            }
+                            val time = SystemClock.uptimeMillis()
+                            val event = android.view.MotionEvent.obtain(
+                                down, time, action, (x + before.screenX).toFloat(), (y + before.screenY).toFloat(), 0
+                            ).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+                            try {
+                                remainingExport(until)
+                                check(injection.compareAndSet(null, true) || injection.get() == true)
+                                check(active.get())
+                                // Android 10 preserves injected motion's device ID. Android 15 maps
+                                // this unfiltered UiAutomation route to the platform virtual device.
+                                val device = when (Build.VERSION.SDK_INT) {
+                                    29 -> event.deviceId
+                                    35 -> android.view.KeyCharacterMap.VIRTUAL_KEYBOARD
+                                    else -> error("Unsupported stock gesture attribution API")
+                                }
+                                val pointer = Pointer(
+                                    index, action, down, time, device, event.source, event.getPointerId(0), event.rawX, event.rawY
+                                )
+                                issued.set(issued.get() + pointer)
+                                expected.set(pointer)
+                                if (!automation.injectInputEvent(event, true)) {
+                                    throw recordFirst(IllegalStateException("The owned drag edge was not synchronously accepted"))
+                                }
+                                observationError.get()?.let { throw it }
+                                remainingExport(until)
+                            } catch (failure: Throwable) {
+                                throw recordFirst(failure)
+                            } finally {
+                                try {
+                                    event.recycle()
+                                } catch (cleanup: Throwable) {
+                                    throw recordFirst(cleanup)
+                                }
+                            }
+                            observationError.get()?.let { throw it }
+                            check(seen.get() == index + 1) { "The owned window did not receive the exact drag edge" }
+                            if (action == motion) host.awaitFrame(until)
+                        }
+                    } catch (failure: Throwable) {
+                        throw recordFirst(failure)
+                    }
+                    Unit
+                }
+                try {
+                    onExportMain(until) {
+                        check(active.get() && window.callback === delegate && measured(before.marker) == before)
+                        observer.install()
+                    }
+                    Thread(task, "GzHeldLandscapeDeckDrag").apply { isDaemon = true; start() }
+                    try {
+                        task.get(remainingExport(until), TimeUnit.MILLISECONDS)
+                    } catch (failure: ExecutionException) {
+                        throw failure.cause ?: failure
+                    }
+                    var previous: DeckFrame? = null
+                    var after: DeckFrame
+                    do {
+                        host.awaitFrame(until)
+                        after = onExportMain(until) {
+                            check(window.callback === observer && seen.get() == points.size)
+                            observationError.get()?.let { throw it }
+                            measured(before.marker).also { check(it.sameDeck(before) && it.offset >= before.offset) }
+                        }
+                        val settled = previous == after && after.offset > before.offset
+                        previous = after
+                        if (settled) break
+                    } while (remainingExport(until) > 0L)
+                    val displacement = before.markerBounds.top - after.markerBounds.top
+                    check(displacement > 0 && after.offset - before.offset == displacement.toFloat() &&
+                        before.markerBounds.left == after.markerBounds.left &&
+                        before.markerBounds.width() == after.markerBounds.width() &&
+                        before.markerBounds.height() == after.markerBounds.height())
+                    val afterImage = capture(after)
+                    try {
+                        fun difference(a: Int, b: Int) = maxOf(
+                            kotlin.math.abs(Color.red(a) - Color.red(b)),
+                            kotlin.math.abs(Color.green(a) - Color.green(b)),
+                            kotlin.math.abs(Color.blue(a) - Color.blue(b))
+                        )
+                        var displacedPixels = 0
+                        for (winY in before.markerBounds.top until before.markerBounds.bottom) {
+                            for (winX in before.markerBounds.left until before.markerBounds.right) {
+                                val pixelX = winX - before.viewport.left
+                                val oldY = winY - before.viewport.top
+                                val newY = oldY - displacement
+                                val originalPixel = beforeImage.getPixel(pixelX, oldY)
+                                if (difference(originalPixel, beforeImage.getPixel(pixelX, newY)) >= 40 &&
+                                    difference(originalPixel, afterImage.getPixel(pixelX, newY)) <= 8 &&
+                                    difference(originalPixel, afterImage.getPixel(pixelX, oldY)) >= 24) displacedPixels++
+                            }
+                        }
+                        check(displacedPixels >= 12) { "The captured window did not render the measured deck movement" }
+                    } finally {
+                        afterImage.recycle()
+                    }
+                    onExportMain(until) {
+                        observationError.get()?.let { throw it }
+                        check(window.callback === observer && measured(before.marker) == after)
+                        observer.retire()
+                    }
+                } catch (failure: Throwable) {
+                    throw recordFirst(failure)
+                } finally {
+                    active.set(false)
+                    val definitelyUnsubmitted = injection.compareAndSet(null, false)
+                    task.cancel(false)
+                    if (!retired.get() && definitelyUnsubmitted) {
+                        if (!main.post {
+                                try {
+                                    observer.retire()
+                                } catch (failure: Throwable) {
+                                    recordFirst(failure)
+                                }
+                            }) {
+                            recordFirst(IllegalStateException("Could not retire the unsubmitted drag observer on Main"))
+                        }
+                    }
+                    // After a possible submission, only the proven success path or owned Window detachment retires it.
+                }
+            } finally {
+                beforeImage.recycle()
+            }
+        }
         val owned = OwnedDelayedExport()
         withDelayedExport(owned) { registry, source, destination, duplicateDestination ->
             val host = owned.current()
@@ -204,6 +753,9 @@ class AndroidExportRecoveryTest {
             val requestCode = checkNotNull(owned.recreatedRequestCode)
             val original = readExportBytes(source)
             val exportUntil = exportDeadline()
+            onExportMain(exportUntil) {
+                check(host.activity !== firstActivity && landscape(host.activity) == stockLandscape)
+            }
             val recovery = host.awaitRecoveryDialog(exportUntil)
             val beforeDismiss = owned.photoJournal.picking(requestCode)
             beforeDismiss.requirePicking(expected)
@@ -255,6 +807,7 @@ class AndroidExportRecoveryTest {
                     hold.isHeld && ready && canvasState == "Editing controls shown" &&
                         hasText(EXPORT_WAIT) && EMPTY_REGULAR !in texts && !hasDialog
                 }
+                verifyHeldLandscapeDrag(host, hold, exportUntil)
                 val writing = requireNotNull(journal.read(ExportWorkspace.PHOTO))
                 assertEquals(pending.id, writing.id)
                 assertEquals(pending.nativeOwnerId ?: pending.id, writing.nativeOwnerId ?: writing.id)
