@@ -1,13 +1,22 @@
 package com.greenezone.gzphotoeditor.ui
 
 import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,10 +29,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.GifVerifiedVideo
@@ -275,47 +294,145 @@ internal fun GifSavedProjectsDialog(
     val interactive = enabled && !working
     val pending = deleteTarget
     if (pending == null) {
-        AlertDialog(
-            onDismissRequest = { if (interactive) onDismiss() },
-            title = { Text("Saved GIF projects") },
-            text = {
-                Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
-                    if (deleteFailed) Text("Could not delete this GIF project.", color = EditorMuted)
-                    if (names.isEmpty()) Text("No saved GIF projects yet.", color = EditorMuted)
-                    if (onOpenLinked != null) TextButton(enabled = interactive, onClick = onOpenLinked) {
-                        Text("Open linked GIF project…", color = EditorMint)
-                    }
-                    names.forEach { name ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(
-                                modifier = Modifier.weight(1f),
-                                enabled = interactive,
-                                onClick = { onOpen(name) }
-                            ) { Text(name, color = EditorMint) }
-                            TextButton(
-                                modifier = Modifier.semantics { contentDescription = "Delete $name" },
-                                enabled = interactive,
-                                onClick = {
-                                    deleteFailed = false
-                                    working = true
-                                    scope.launch {
-                                        try {
-                                            deleteTarget = onIdentifyDelete(name)
-                                            deleteFailed = deleteTarget == null
-                                        } finally {
-                                            working = false
-                                        }
-                                    }
-                                }
-                            ) { Text("Delete saved project", color = EditorMuted) }
+        @Composable
+        fun ShelfEntries() {
+            if (deleteFailed) Text("Could not delete this GIF project.", color = EditorMuted)
+            if (names.isEmpty()) Text("No saved GIF projects yet.", color = EditorMuted)
+            if (onOpenLinked != null) TextButton(enabled = interactive, onClick = onOpenLinked) {
+                Text("Open linked GIF project…", color = EditorMint)
+            }
+        }
+
+        @Composable
+        fun OpenProject(
+            name: String, modifier: Modifier, separateName: Boolean = false, nameStyle: TextStyle? = null
+        ) {
+            val label = if (separateName) modifier.semantics { contentDescription = "Open $name" }
+                else modifier
+            TextButton(
+                modifier = label, enabled = interactive, onClick = { onOpen(name) },
+                contentPadding = ButtonDefaults.TextButtonContentPadding
+            ) {
+                Text(if (separateName) "Open" else name, color = EditorMint, style = nameStyle ?: LocalTextStyle.current)
+            }
+        }
+
+        @Composable
+        fun DeleteProject(name: String, modifier: Modifier = Modifier) {
+            TextButton(
+                modifier = modifier.semantics { contentDescription = "Delete $name" },
+                enabled = interactive,
+                onClick = {
+                    deleteFailed = false
+                    working = true
+                    scope.launch {
+                        try {
+                            deleteTarget = onIdentifyDelete(name)
+                            deleteFailed = deleteTarget == null
+                        } finally {
+                            working = false
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(enabled = interactive, onClick = onDismiss) { Text("Close") }
+            ) { Text("Delete saved project", color = EditorMuted) }
+        }
+
+        @Composable
+        fun CloseShelf(modifier: Modifier = Modifier) {
+            TextButton(modifier = modifier, enabled = interactive, onClick = onDismiss) { Text("Close") }
+        }
+
+        val configuration = LocalConfiguration.current
+        val density = LocalDensity.current
+        val hasLegacyNames = remember(names) { names.any { GifStore.projectName(it) != it } }
+        val compact = configuration.screenWidthDp in 1..320 ||
+            configuration.screenHeightDp in 1 until 420 || density.fontScale > 1f || hasLegacyNames
+        if (compact) {
+            Dialog(
+                onDismissRequest = { if (interactive) onDismiss() },
+                properties = DialogProperties(decorFitsSystemWindows = false)
+            ) {
+                BoxWithConstraints(Modifier.safeDrawingPadding()) {
+                    val bodyPadding = 16.dp
+                    val targetSize = 48.dp
+                    val buttonPadding = ButtonDefaults.TextButtonContentPadding
+                    val layoutDirection = LocalLayoutDirection.current
+                    val textMeasurer = rememberTextMeasurer()
+                    val nameStyle = MaterialTheme.typography.labelLarge
+                    val textWidth = with(density) {
+                        constraints.maxWidth - 2 * bodyPadding.roundToPx() -
+                            buttonPadding.calculateLeftPadding(layoutDirection).roundToPx() -
+                            buttonPadding.calculateRightPadding(layoutDirection).roundToPx()
+                    }
+                    val verticalButtonPadding = with(density) {
+                        buttonPadding.calculateTopPadding().roundToPx() +
+                            buttonPadding.calculateBottomPadding().roundToPx()
+                    }
+                    val minTargetHeight = with(density) { targetSize.roundToPx() }
+                    val minButtonHeight = with(density) { ButtonDefaults.MinHeight.roundToPx() }
+                    val viewportHeight = constraints.maxHeight
+                    val canMeasureName = constraints.hasBoundedWidth && constraints.hasBoundedHeight && textWidth > 0
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = AlertDialogDefaults.shape,
+                        color = AlertDialogDefaults.containerColor,
+                        tonalElevation = AlertDialogDefaults.TonalElevation
+                    ) {
+                        // The heading and Close scroll with the list, leaving the safe viewport for each action.
+                        Column(
+                            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bodyPadding),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "Saved GIF projects",
+                                modifier = Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = AlertDialogDefaults.titleContentColor
+                            )
+                            ShelfEntries()
+                            names.forEach { name ->
+                                val separateName = !canMeasureName || maxOf(
+                                    minTargetHeight, minButtonHeight,
+                                    textMeasurer.measure(
+                                        text = AnnotatedString(name),
+                                        style = nameStyle,
+                                        constraints = Constraints(maxWidth = textWidth)
+                                    ).size.height + verticalButtonPadding
+                                ) > viewportHeight
+                                Column(
+                                    Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (separateName) Text(name, color = EditorWhite, style = nameStyle)
+                                    OpenProject(
+                                        name, Modifier.fillMaxWidth().heightIn(min = targetSize), separateName, nameStyle
+                                    )
+                                    DeleteProject(name, Modifier.align(Alignment.End).heightIn(min = targetSize))
+                                }
+                            }
+                            CloseShelf(Modifier.align(Alignment.End))
+                        }
+                    }
+                }
             }
-        )
+        } else {
+            AlertDialog(
+                onDismissRequest = { if (interactive) onDismiss() },
+                title = { Text("Saved GIF projects") },
+                text = {
+                    Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+                        ShelfEntries()
+                        names.forEach { name ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                OpenProject(name, Modifier.weight(1f))
+                                DeleteProject(name)
+                            }
+                        }
+                    }
+                },
+                confirmButton = { CloseShelf() }
+            )
+        }
     } else {
         AlertDialog(
             onDismissRequest = { if (interactive) deleteTarget = null },
