@@ -1,6 +1,6 @@
 # Completed November 25 successor handoff — historical custody
 
-> **Historical checkpoint.** The [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md) retains the earlier hold. The original commands and evidence below describe their dated revision. Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #251](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251) for the live queue and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source.
+> **Historical checkpoint.** The [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md) retains the earlier hold. The original commands and evidence below describe their dated revision. Follow Lance’s latest direction through [Astra’s operating role](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md#operating-roles) for authorization. See [issue #463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) for new entries and [the #251 index](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650) for carried decisions and holds and [main](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/main) for current repository source.
 
 Date: November 25, 2026, America/Denver. This is the current custody and resume route. It supplements the single work ledger and roadmap; it does not create a competing plan.
 

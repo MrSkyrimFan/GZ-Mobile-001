@@ -1404,6 +1404,8 @@ Full R2/R3/R4 professional layers/groups/compositing, selections/channels/editab
 
 <a id="u1-review-correction-and-qualification-hold"></a>
 
+<a name="next-engineering-action--u1-review-follow-up"></a>
+
 ## Historical U1 review correction and qualification hold
 
 These entries preserve the failed and bounded qualification attempts. The [current exact release disposition](#qualified-gif-paused-seek-repair) governs the corrected APK.
@@ -1716,6 +1718,8 @@ An additional independent review of the revised checkpoint identified a selectio
 [Checkpoint diagnostic 45748642589](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45748642589) passed Verify and both separate seed/force-stop/reopen lanes with the same application checkpoint logic and retained edit/selection assertions. The diagnostic API35 observed a captured checkpoint lose ownership when selection changed, followed by the restarted checkpoint publishing revision 9 to the exact newly named Pro root. The diagnostic log instrumentation stays on the disposable branch. Full candidate and merge run the same required assertions without the diagnostic log lines.
 
 <a name="qualified-u1-workflow"></a>
+
+<a name="next-engineering-action--u1-coherent-workspace-workflow"></a>
 
 ## Completed U1 — coherent workspace workflow
 

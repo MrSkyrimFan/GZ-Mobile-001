@@ -4,7 +4,7 @@
 
 ## Owner direction and resume
 
-The owner reports the supplied v28 functions work and rejects Pro's different/confusing tool UI. Pro must use Regular's actual inline strip/deck pattern with its own capabilities. Regular's “done” is conditional on the full photographic inventory; the source audit confirms missing RAW/high-bit/color/catalog/batch and other scope. Earlier scoped GIF and supplied phone passes remain protected.
+Lance credited the supplied v28 functions and rejected that build’s Pro navigation. Preserve the [qualified inline Pro strip and deck](PRE_VIDEO_CHILD_EVIDENCE.md#current-pro-dispositions). Regular still requires the full photographic inventory. The November audit records the original gaps. The [Regular child dispositions](PRE_VIDEO_CHILD_EVIDENCE.md#regular-child-dispositions) distinguish supported precision, RAW, color, Catalog and Batch workflows from the remaining camera, HDR and optics work. Earlier scoped GIF and supplied phone passes remain protected.
 
 For the current program, use [AGENTS](../AGENTS.md), [owner scope directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md), [completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md), [complete audit](coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md), [primary research](coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md), [November 28 execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md), then PRODUCT_SPEC, WORKSPACE_UX_BLUEPRINT, PRO_WORKSPACE_BLUEPRINT, the single roadmap/matrix/ledger and release gates. Reconcile actual applicable project-local instructions to these committed directions; do not claim unseen local edits.
 
@@ -12,7 +12,7 @@ The qualification record pins the exact application revisions, Android results a
 
 The December 6 resume is a historical event. The [work ledger](WORK_LEDGER.md#active-batch) records exact progress toward one integrated owner delivery, and [issue #463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) records the live queue. All 77 families and every required child remain in scope. [Retained December 6 checkpoint](WORK_LEDGER.md#december-6-safe-halt).
 
-B2/F03 quantitative workload evidence, RV5, wider source/recovery/device requirements and formal gates remain. Four explicit locks precede Video; all-five acceptance precedes final English/Spanish onboarding; finished app and website precede Console; public publication needs explicit approval. Website work is not authorized here.
+The [RV5 software evidence](PRE_VIDEO_CHILD_EVIDENCE.md#shared-reliability-and-protected-repair-dispositions) covers transactional retry and retained stage bytes. B2/F03 workload measurements, wider source, recovery, provider and device evidence and formal gates remain open. Four explicit locks precede Video; all-five acceptance precedes final English/Spanish onboarding; finished app and website precede Console; public publication needs explicit approval. Website work is not authorized here.
 
 A1/U1/PRO-01/stable-ID dispatches and older handoffs remain historical evidence. Do not restart frozen roadmap intake, old scheduling diagnostics or passed repairs absent a specific changed dependency. New source/handoffs stay in this repository without local source mirrors or handoff copies; preserve original intake and delivered artifacts.
 
