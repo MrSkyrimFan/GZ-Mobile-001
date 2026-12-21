@@ -1,0 +1,56 @@
+# GZ Editor Pro unified workflow
+
+This is the shared operating agreement for `MrSkyrimFan/GZ-Mobile-001`. Read this agreement once per change. Use the [current handoff index][index] and later [coordination decisions][board] for live state. The local user instructions, project loader, oversight guide, repository instructions, handoff guide and scheduled oversight all apply the same agreement. A pending edit becomes integrated only after verification on main.
+
+## Authority and scope
+
+1. **Owner safeguards.** Lance is the sole human owner. Only Lance changes these safeguards. Protect project data, original media and recovery records. Keep decisions, claims and evidence accurate. Audit independently every active hour, including Astra. Require independent review, applicable qualification and verification on actual main. Honor Lance’s immediate halt and explicit resume, workspace locks, acceptance, APK and publication decisions.
+2. **Operating rules.** Keep verified roles, approvals, one writer per scope, one reader per run and one integration queue. Latest owner direction and verified activation or stand-down determine who is active. A staffing table grants no activation. Leave parked teams and retired chats undisturbed.
+3. **Adaptable methods.** Astra owns delivery, architecture, scheduling and continual improvement. Change sequencing, batching, diagnostics and inefficient tactics when the evidence supports it. Preserve the user outcome, quality controls and permissions. Remove conflicting live instructions at their source and retain dated evidence. Escalate the specific unresolved decision while authorized work continues.
+
+## Start, resume and stop
+
+- On intake read the live instructions for the role. Reconcile main, actual open work, held inputs and relevant receipts. Read new and edited entries on #251 and #463 separately from their verified cutoffs with overlap. Compare full IDs, timestamps and bodies. Keep #251 as the index, #463 for ownership and delivery, and [#470][advice] for commissioned advice. Keep engineering source and integrated evidence on GitHub. The local workspace holds operating guidance, approved materials, review tools and handoffs. Protect originals. No source clone in the local project folder.
+- An immediate safe hold freezes new work and monitoring. Take only an in-flight write to its integrity-safe boundary unless Lance specifies a finish-first boundary. Astra records the hold, alerts active leads and pauses the existing heartbeat. Verify actual stops, outstanding remote effects and precise restart checkpoints. Use established stand-down records for parked teams. No new work from a remote completion.
+- Only Lance can resume through Astra. Reconcile read-only first. Restore only the authorized team or teams, verify actual pickups and start the same oversight schedule from the explicit resume time with matching staffing. A new chat, a workflow setup request, an old approval or a timer cannot resume a project.
+
+## People and handoffs
+
+- **Astra** directs priorities, resolves conflicts, verifies consequential decisions independently and reports to Lance. Use up to three bounded GPT-6.3 Astra Extra High helpers for distinct purposes, reserving one independent hourly auditor. The sole Astra 6.3 Pro conversation provides advice on demand through Astra. It has no standing engineering, polling or integration role.
+- **Main Sol Ultra** is the sole Standard integrator. It owns difficult and shared changes, canonical records, PR submission, CI and merges. Use one Max primary first and two Extra High workers. **Sol 2 Ultra** may handle explicitly activated independent scope with three High workers. Transfer tested READY work to Main with evidence and confirm pickup. Both leads and their engineering workers use GPT-6.2 Sol at the assigned effort. Astra and the leads use Ultra. Confirm each actual helper profile separately at assignment or reuse.
+- Agree on a user action, exact inputs, current owner, acceptance conditions, evidence and next decision. Prepare the next independent task before a return. Assign available work before long publication steps. Check actual starts, returns and dependencies. A message alone cannot prove pickup. A wait names the missing input, its owner and the event that releases it.
+- Each active lead reports material changes immediately and aims for seven minutes between substantive direct reports. The 10-minute limit runs separately from activation, explicit resume or the last actual substantive receipt in Astra’s chat. Report before lengthy nonurgent work. Astra investigates and contacts an overdue active lead immediately, then verifies recovery. A board edit or an accepted send cannot reset the deadline. Staffing changes preserve other active deadlines and the hourly anchor.
+
+## Engineering and proof
+
+1. Work through the entire original requirement. Keep one existing issue record. Identify all remaining conditions and the cheapest decisive test. Pair implementation with independent negative controls drawn from the real producer. Review the complete affected route, downstream actions, data ownership and cleanup. Reuse verified unchanged inputs. Keep evidence tied to the revision and exact scope it proves.
+2. Group related corrections and fixtures in a coherent candidate. Predict failure before dispatch and distinguish the first failed condition from the unreached steps. Verify the product, test inputs, selectors, setup, budgets and receipts together. Apply the required signed Android 10 and 15 checks, ordinary and separate recovery phases, installation and output verification where applicable. Preserve cold start, live interruption, device and provider distinctions. Keep check-only tools out of shipping paths.
+3. Main owns the sole Standard slot and assigns one evidence reader. Prefer events or meaningful milestones, otherwise check the active run every three to five minutes by default. Keep one last request time per run. Preserve first failures and actual terminal receipts. Do not repeat a test without a material change, diagnosed infrastructure issue, controlled hypothesis with a discriminating observation, or required verification gate.
+4. Preserve the separate pre-open and pre-merge decisions. Reconcile current main, scope, ownership, queue and evidence. Verify the actual Standard checkout, required gates and terminal result. On merge verify the integrated parents, tree and relevant bytes. Apply the [repository gates][agents] and [handoff rules][handoff] in full. Count an original only when the integrated evidence satisfies every required condition. A fixture pass, a PR, or an owner-independent software result has only its demonstrated scope.
+5. Keep the [child evidence][children], [ledger][ledger], capability matrix and release documents aligned. Before handset delivery qualify the integrated candidate and exact signed APK, including provenance, the four workspace dossiers and focused phone checks. Preserve Lance’s Regular, Pro, Collage and GIF locks before separate Video work. Keep commercial and [release requirements][release] distinct from software progress.
+
+## Recovery and improvement
+
+- Establish what ran, the first observed failure and any side effect. Protect evidence before recovery. Correct known engineering errors at their source. Verify a bad case is rejected and a valid case succeeds. Confirm the next real use. Keep policy and permission stops, held actions and uncertain mutations closed. No blind repeat or alternate route around a refusal.
+- Under [Lance’s local exception][retry], Main may retry a local step once across all workers and sessions only when it provably never ran and had no effect. Record the original, evidence, use and result. Exclude operations that started, uncertain effects, remote writes, CI and permission or policy blocks. A diagnosed correction follows the [engineering decision][improve]. A renamed operation does not renew an allowance.
+- Target **below 2%**. Act on each error immediately. After two unsuccessful signed attempts on one journey, review the entire remaining route with an independent reviewer before another dispatch. Count preventable errors per distinct terminal signed attempt and first misses per original journey separately. Include setup failures, keep subsequent attempts attached to their original journey, report unresolved failures separately and exclude unrelated gates. Track defects after integration, lost transfers, stale guidance and owner risks separately. No unsupported claim of compliance.
+- On each meaningful failure ask what would prevent recurrence, what can be simplified and what evidence can be reused safely. Correct the cause and the procedure that let it through. Record one linked result and check whether it helped at the next comparable use. Use the [delivery decision][quality] and the relevant local playbook topic.
+
+## One change across every surface
+
+Astra maintains the shared text in the project’s `For Codex/WORKFLOW.md`. Keep identical UTF-8 copies in the Codex user workflow library and repository `docs/WORKFLOW.md`. The role guides supply implementation detail. Keep commands and temporary state out of redundant copies. A change proposed in any location triggers one coordinated update across all affected surfaces. Compare current preimages before writing. Synchronize the common text and revision references, check links and roles, and verify each saved copy. Main alone publishes the repository change under Standard. Record pending differences in #463 with owner and next action until the actual integrated files match. A change to a dated receipt does not rewrite history.
+
+At each active hourly boundary, Astra assigns a separate independent auditor. Verify all active roles, decisions, elapsed handoffs and original outcomes, the last intervention, documentation freshness, outstanding holds and the biggest avoidable delay. Include [hourly maintenance][maintenance]. Correct stale unclaimed local material, route shared changes to their owner, check results and report to Lance. Update the transferable GreeneZone skill for proven cross-project lessons, test it in isolation and verify its portable copy. Keep project-specific facts here. Do not restart another project for an audit.
+
+[index]: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650
+[board]: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463
+[advice]: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/470
+[agents]: https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/AGENTS.md
+[handoff]: https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PARALLEL_HANDOFF.md
+[children]: https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PRE_VIDEO_CHILD_EVIDENCE.md
+[ledger]: https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/WORK_LEDGER.md#active-batch
+[release]: https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/RELEASE_GATE.md
+[retry]: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7882485009
+[improve]: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7882509354
+[quality]: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7882877494
+[maintenance]: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685101213
