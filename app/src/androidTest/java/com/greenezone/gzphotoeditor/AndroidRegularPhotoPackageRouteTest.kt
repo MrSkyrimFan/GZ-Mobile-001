@@ -1,20 +1,30 @@
 package com.greenezone.gzphotoeditor
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Color
 import android.net.Uri
+import android.os.SystemClock
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -46,23 +56,38 @@ import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import com.greenezone.gzphotoeditor.editor.TextFont
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeRegularViewport
+import com.greenezone.gzphotoeditor.editor.NativeWorkCatalog
+import com.greenezone.gzphotoeditor.editor.NativeWorkLoaded
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
+import com.greenezone.gzphotoeditor.ui.RegularCanvasViewportKey
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONException
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -999,7 +1024,20 @@ class AndroidRegularPhotoPackageRouteTest {
         val changedBytes = raster(Color.GREEN)
         val currentBytes = raster(Color.BLUE)
 
-        RegularDngWorkspace(context).use { fixture ->
+        val activeHold = AtomicReference<OrdinaryAliasPublicationHold?>()
+        val watchFresh = java.util.concurrent.atomic.AtomicBoolean(false)
+        val freshJob = AtomicReference<Job?>()
+        val fixture = RegularDngWorkspace(context, beforeNativeOpenPublication = {
+            val held = activeHold.get()
+            if (held != null) held.pause()
+            else if (watchFresh.get()) {
+                val job = checkNotNull(currentCoroutineContext()[Job])
+                check(freshJob.compareAndSet(null, job)) { "More than one fresh alias Open reached publication" }
+            }
+        })
+        var safeToRetire = true
+        var primaryFailure: Throwable? = null
+        try {
             val original = fixture.png("named-original", originalBytes)
             val alias = fixture.png("named-original-alias", originalBytes)
             val currentUri = fixture.png("named-current-photo", currentBytes)
@@ -1007,15 +1045,21 @@ class AndroidRegularPhotoPackageRouteTest {
 
             fixture.withEditor(compose) { editor ->
                 editor.openOrdinary(original)
-                val opened = editor.awaitRegular { it.uri == original }
+                val opened = awaitAliasRegular(editor, "initial ordinary original") {
+                    if (it.uri == original) null else "original URI differs"
+                }
                 assertNull(opened.precision)
                 val tools = compose.onNodeWithTag("photo-tools")
                 compose.waitUntil(15_000) { tools.isDisplayed() }
                 tools.performScrollToNode(hasText("Light", substring = false))
                 compose.onNodeWithText("Light", substring = false).assertIsDisplayed().assertIsEnabled().performClick()
                 editor.setExposure(-1f, "-1.00")
-                val edited = editor.awaitRegular {
-                    it.ownerId == opened.ownerId && it.document.grade.exposure == -1f
+                val edited = awaitAliasRegular(editor, "original edit checkpoint") {
+                    when {
+                        it.ownerId != opened.ownerId -> "original edit owner differs"
+                        it.document.grade.exposure != -1f -> "expected exposure=-1 observed=${it.document.grade.exposure}"
+                        else -> null
+                    }
                 }
                 editor.saveProject(name, scrollToCommand = true)
                 val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
@@ -1028,8 +1072,13 @@ class AndroidRegularPhotoPackageRouteTest {
                 val record = generation.readBytes()
                 assertEquals(NativeWorkFiles.digest(record), named.project.version)
                 assertNotEquals(proof.sha256, named.project.version)
-                editor.awaitRegular {
-                    it.ownerId == opened.ownerId && it.savedRef == named.project && it.clean == edited.document
+                awaitAliasRegular(editor, "initial named Save checkpoint") {
+                    when {
+                        it.ownerId != opened.ownerId -> "named Save owner differs"
+                        it.savedRef != named.project -> "named Save reference differs"
+                        it.clean != edited.document -> "named Save clean recipe differs"
+                        else -> null
+                    }
                 }
 
                 fun assertNamedUnchanged() {
@@ -1040,19 +1089,33 @@ class AndroidRegularPhotoPackageRouteTest {
 
                 editor.openProject(name, restoredPhoto = true)
                 editor.waitText("Project restored")
-                val normallyReopened = editor.awaitRegular {
-                    it.ownerId != opened.ownerId && it.uri == original && it.savedRef == named.project &&
-                        it.document == edited.document && it.clean == edited.document
+                val normallyReopened = awaitAliasRegular(editor, "initial direct named reopen") {
+                    when {
+                        it.ownerId == opened.ownerId -> "direct reopen owner is unchanged"
+                        it.uri != original -> "direct reopen original URI differs"
+                        it.savedRef != named.project -> "direct reopen named reference differs"
+                        it.document != edited.document -> "direct reopen Current differs"
+                        it.clean != edited.document -> "direct reopen clean recipe differs"
+                        else -> null
+                    }
                 }
 
                 editor.openOrdinary(currentUri, scrollToCommand = true)
-                val current = editor.awaitRegular { it.ownerId != normallyReopened.ownerId && it.uri == currentUri }
+                val current = awaitAliasRegular(editor, "independent receiving photo") {
+                    when {
+                        it.ownerId == normallyReopened.ownerId -> "prior original owner still active"
+                        it.uri != currentUri -> "receiving photo URI differs"
+                        else -> null
+                    }
+                }
                 assertArrayEquals(originalBytes, fixture.read(original))
                 replace(original, changedBytes)
                 assertArrayEquals(changedBytes, fixture.read(original))
 
                 fun assertCurrentPreserved() {
-                    assertEquals(current, editor.awaitRegular { it.uri == currentUri })
+                    assertEquals(current, awaitAliasRegular(editor, "preserved receiving photo") {
+                        if (it.uri == currentUri) null else "receiving URI changed after the refusal"
+                    })
                     assertArrayEquals(currentBytes, fixture.read(currentUri))
                     assertArrayEquals(changedBytes, fixture.read(original))
                     assertArrayEquals(originalBytes, fixture.read(alias))
@@ -1075,8 +1138,13 @@ class AndroidRegularPhotoPackageRouteTest {
 
                 editor.chooseNamedProjectOriginal(alias)
                 editor.waitText("Original relinked. Saved project opened.")
-                val reopened = editor.awaitRegular {
-                    it.ownerId != current.ownerId && it.uri == alias && it.savedRef == named.project
+                val reopened = awaitAliasRegular(editor, "original successful alias without a version change") {
+                    when {
+                        it.ownerId == current.ownerId -> "successful alias did not replace the receiver owner"
+                        it.uri != alias -> "successful alias URI differs"
+                        it.savedRef != named.project -> "successful alias changed the saved reference"
+                        else -> null
+                    }
                 }
                 assertNull(reopened.precision)
                 assertEquals(edited.document, reopened.document)
@@ -1085,7 +1153,514 @@ class AndroidRegularPhotoPackageRouteTest {
                 assertArrayEquals(originalBytes, fixture.read(reopened.uri))
                 assertArrayEquals(changedBytes, fixture.read(original))
                 assertArrayEquals(currentBytes, fixture.read(currentUri))
+
+                // The earlier successful alias never rewrites the named locator. Undo one receiver edit
+                // to keep a clean document with real Redo history before attempting the same named Open.
+                tools.performScrollToNode(hasText("Light", substring = false))
+                compose.onNodeWithText("Light", substring = false).assertIsDisplayed().assertIsEnabled().performClick()
+                editor.setExposure(.5f, "+0.50")
+                val moved = awaitAliasRegular(editor, "receiver edit before the held alias") {
+                    when {
+                        it.ownerId != reopened.ownerId -> "receiver edit owner differs"
+                        it.uri != alias -> "receiver edit source URI differs"
+                        it.document.grade.exposure != .5f -> "expected exposure=.5 observed=${it.document.grade.exposure}"
+                        else -> null
+                    }
+                }
+                editor.undo()
+                val receiverCutoff = aliasCutoff()
+                val hostRoot = tools.assertIsDisplayed().fetchSemanticsNode().root as ViewRootForTest
+                val host = hostRoot.view
+                val activity = requireNotNull(aliasActivity(host.context))
+                val window = activity.window
+                val receiverToken = compose.runOnIdle {
+                    assertTrue("Receiver Compose view has its actual Activity Window", host.rootView === window.decorView)
+                    assertTrue("Receiver window is focused", host.hasWindowFocus())
+                    requireNotNull(host.windowToken)
+                }
+                fun receiverWindowFailure(requireFocus: Boolean): String? = compose.runOnIdle {
+                    when {
+                        activity.isDestroyed || activity.window !== window -> "receiver Activity Window changed"
+                        !host.isAttachedToWindow || host.rootView !== window.decorView -> "receiver root detached or replaced"
+                        host.windowToken !== receiverToken -> "receiver window token changed"
+                        requireFocus && !host.hasWindowFocus() -> "receiver host is not window-focused"
+                        else -> null
+                    }
+                }
+                fun mountedAliasDialog(cutoff: Long, phase: String, selector: SemanticsMatcher,
+                    expectedId: Int? = null): Int {
+                    var matchedId: Int? = null
+                    awaitAliasCondition(cutoff, phase) {
+                        activeHold.get()?.throwReleaseExpiry()
+                        val matches = compose.onAllNodes(selector).fetchSemanticsNodes()
+                        if (matches.size != 1) {
+                            "matching dialog count expected=1 observed=${matches.size}"
+                        } else {
+                            val node = matches.single()
+                            val view = (node.root as? ViewRootForTest)?.view
+                            val windowFailure = receiverWindowFailure(requireFocus = false)
+                            if (windowFailure != null) windowFailure else compose.runOnIdle {
+                                when {
+                                    expectedId != null && node.id != expectedId -> "named original dialog was replaced"
+                                    view == null -> "dialog has no Android Compose root"
+                                    aliasActivity(view.context) !== activity -> "dialog belongs to another Activity"
+                                    !view.isAttachedToWindow || view.windowToken == null -> "dialog window is detached"
+                                    view.windowToken === receiverToken -> "dialog has no separate attached window"
+                                    !view.hasWindowFocus() -> "dialog window is not focused"
+                                    !node.layoutInfo.isAttached || !node.layoutInfo.isPlaced ||
+                                        node.boundsInWindow.isEmpty -> "dialog has no attached visible bounds"
+                                    else -> {
+                                        matchedId = node.id
+                                        null
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    return requireNotNull(matchedId)
+                }
+                val expectedLight = NativeRegularViewport("LIGHT", 1f, 0f, 0f)
+                fun mountedViewportRefusal(expected: NativeRegularViewport,
+                    observedCanvas: (Int) -> String? = { null }): String? {
+                    val canvas = compose.onAllNodesWithContentDescription(
+                        "Photo editing canvas. Tap to hide or show tools.", substring = false
+                    ).fetchSemanticsNodes()
+                    if (canvas.size != 1) return "receiver canvas count expected=1 observed=${canvas.size}"
+                    val node = canvas.single()
+                    return compose.runOnIdle {
+                        val viewport = node.config.getOrNull(RegularCanvasViewportKey)
+                        when {
+                            activity.isDestroyed || activity.window !== window || host.windowToken !== receiverToken ->
+                                "receiver Activity Window changed"
+                            node.root !== hostRoot || !host.isAttachedToWindow || host.rootView !== window.decorView ->
+                                "receiver canvas belongs to a different root"
+                            !host.hasWindowFocus() -> "receiver canvas window is not focused"
+                            !node.layoutInfo.isAttached || !node.layoutInfo.isPlaced || node.boundsInWindow.isEmpty ->
+                                "receiver canvas is detached, unplaced or empty"
+                            viewport == null -> "mounted receiver viewport absent"
+                            viewport != expected -> "mounted viewport expected=$expected observed=$viewport"
+                            else -> observedCanvas(node.id)
+                        }
+                    }
+                }
+
+                val catalogFile = NativeWorkFiles(fixture.storage).catalog
+                val transactionSuffixes = listOf(".bak", ".new", ".save-pending", ".save-pending.bak",
+                    ".save-pending.new", ".save-previous", ".save-previous.bak", ".save-previous.new")
+                fun rawCatalog(): ByteArray? {
+                    if (!Files.isRegularFile(catalogFile.toPath(), NOFOLLOW_LINKS)) return null
+                    if (transactionSuffixes.any { Files.exists(File(catalogFile.path + it).toPath(), NOFOLLOW_LINKS) })
+                        return null
+                    return try {
+                        catalogFile.readBytes().takeIf { it.isNotEmpty() }
+                    } catch (_: FileNotFoundException) {
+                        null
+                    }
+                }
+                fun observeReceiver(mounted: (() -> String?)? = null,
+                    refused: (String) -> Unit): AliasReceiverReceipt? {
+                    fun miss(reason: String): AliasReceiverReceipt? {
+                        refused(reason)
+                        return null
+                    }
+                    val first = rawCatalog() ?: return miss("no first settled raw catalog")
+                    mounted?.invoke()?.let { return miss("leading mounted sample: $it") }
+                    val catalog = when (val recovered = runBlocking { fixture.store.recover() }) {
+                        is NativeWorkResult.Ok -> recovered.value
+                        is NativeWorkResult.Failed -> return miss("receiver catalog recovery: ${recovered.reason}")
+                    }
+                    val ref = catalog.active?.ref ?: return miss("receiver catalog has no active root")
+                    val loaded = when (val active = runBlocking { fixture.store.load(ref) }) {
+                        is NativeWorkResult.Ok -> active.value
+                        is NativeWorkResult.Failed -> return miss("receiver root at revision ${ref.revision}: ${active.reason}")
+                    }
+                    mounted?.invoke()?.let { return miss("closing mounted sample: $it") }
+                    val last = rawCatalog() ?: return miss("no final settled raw catalog")
+                    if (!first.contentEquals(last)) return miss("native catalog changed during the root sample")
+                    val raw = try {
+                        JSONObject(first.toString(Charsets.UTF_8))
+                    } catch (_: JSONException) {
+                        return miss("stable raw native catalog is not a JSON object")
+                    }
+                    val active = raw.optJSONObject("active") ?: return miss("raw native catalog has no active row")
+                    if (raw.optLong("revision", -1L) != catalog.revision)
+                        return miss("raw and recovered catalog revisions differ")
+                    if (active.optString("id") != ref.id || active.optLong("revision", -1L) != ref.revision ||
+                        loaded.ref != ref) return miss("raw, recovered and loaded root references differ")
+                    if (loaded.state.regular == null) return miss("the coherent native root has no Regular state")
+                    return AliasReceiverReceipt(catalog, first, loaded)
+                }
+
+                var baseline: AliasReceiverReceipt? = null
+                awaitAliasCondition(receiverCutoff, "coherent Light receiver Undo and Redo checkpoint") {
+                    mountedViewportRefusal(expectedLight)?.let { return@awaitAliasCondition it }
+                    var refusal = "no coherent receiver root"
+                    val sample = observeReceiver { refusal = it } ?: return@awaitAliasCondition refusal
+                    val receiver = requireNotNull(sample.root.state.regular)
+                    val difference = when {
+                        receiver.ownerId != reopened.ownerId -> "receiver owner differs"
+                        receiver.uri != alias -> "receiver original URI differs"
+                        receiver.savedRef != named.project -> "receiver named reference differs"
+                        receiver.document != edited.document -> "receiver Current after Undo differs"
+                        receiver.clean != edited.document -> "receiver clean recipe differs"
+                        receiver.history != EditHistory(redo = listOf(moved.document)) -> "receiver Undo/Redo records differ"
+                        receiver.viewport == null -> "durable receiver viewport is not settled"
+                        receiver.viewport != expectedLight ->
+                            "durable viewport expected=$expectedLight observed=${receiver.viewport}"
+                        else -> mountedViewportRefusal(expectedLight)
+                    }
+                    if (difference == null) baseline = sample
+                    difference
+                }
+                val before = requireNotNull(baseline)
+                val receiver = requireNotNull(before.root.state.regular)
+                fun assertHeldReceiver(cutoff: Long) {
+                    awaitAliasCondition(cutoff, "the original coherent receiver and raw catalog remain intact") {
+                        activeHold.get()?.throwReleaseExpiry()
+                        var refusal = "no coherent held receiver root"
+                        val sample = observeReceiver { refusal = it } ?: return@awaitAliasCondition refusal
+                        check(sample.catalog == before.catalog) {
+                            "Receiver catalog changed; expected revision=${before.catalog.revision} " +
+                                "observed=${sample.catalog.revision}"
+                        }
+                        check(sample.rawCatalog.contentEquals(before.rawCatalog)) { "Receiver raw catalog bytes changed" }
+                        check(sample.root == before.root) {
+                            val current = requireNotNull(sample.root.state.regular)
+                            "Receiver state changed; revision expected=${receiver.contentRevision} " +
+                                "observed=${current.contentRevision}; viewport expected=${receiver.viewport} " +
+                                "observed=${current.viewport}; history match=${receiver.history == current.history}"
+                        }
+                        null
+                    }
+                }
+
+                editor.openProject(name, restoredPhoto = true)
+                editor.waitText(needsOriginal)
+                assertNamedUnchanged()
+                assertArrayEquals(originalBytes, fixture.read(alias))
+                val hold = OrdinaryAliasPublicationHold(aliasCutoff())
+                val originalDialog = isDialog() and hasAnyDescendant(hasText(needsOriginal, substring = false))
+                val originalDialogId = mountedAliasDialog(hold.cutoff, "the named original chooser before alias delivery",
+                    originalDialog)
+                check(activeHold.compareAndSet(null, hold))
+                safeToRetire = false
+                var attemptFailure: Throwable? = null
+                try {
+                    editor.chooseNamedProjectOriginal(alias)
+                    val heldJob = hold.awaitEntry()
+                    assertFalse("The verified alias must remain held before publication", heldJob.isCompleted)
+                    mountedAliasDialog(hold.cutoff, "the same named original chooser during held verification",
+                        originalDialog, expectedId = originalDialogId)
+                    assertHeldReceiver(hold.cutoff)
+                    val newEdit = edited.document.copy(grade = edited.document.grade.copy(exposure = 1f))
+                    check(heldJob.isActive) {
+                        "The held alias Open is inactive after the final receiver read"
+                    }
+                    aliasRemaining(hold.cutoff, "start same-ID named Save after the final receiver read")
+                    val saved = ProjectStore.saveNamed(
+                        fixture.storage, ProjectSaveIntent.Update(named.project), alias, newEdit,
+                        ordinaryOriginalProof = proof
+                    )
+                    check(saved is ProjectSaveResult.Saved) { "The real same-ID named save failed: $saved" }
+                    val latest = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                    assertEquals(saved.project, latest.project)
+                    assertEquals(named.project.id, latest.project.id)
+                    assertEquals(named.project.name, latest.project.name)
+                    assertNotEquals(named.project.version, latest.project.version)
+                    assertNull(ProjectStore.loadNamed(fixture.storage, named.project))
+                    assertNull(latest.content.linkedWork)
+                    assertEquals(alias, latest.content.image)
+                    assertEquals(newEdit, latest.content.document)
+                    assertEquals(proof, latest.content.ordinaryOriginalProof)
+                    val newGeneration = requireNotNull(regularProjectPayloadFile(fixture.storage, name))
+                    val newBytes = newGeneration.readBytes()
+                    assertEquals(latest.project.version, NativeWorkFiles.digest(newBytes))
+                    assertFalse("The successful save must publish a different named payload", record.contentEquals(newBytes))
+                    assertHeldReceiver(hold.cutoff)
+                    assertArrayEquals(originalBytes, fixture.read(alias))
+                    assertArrayEquals(changedBytes, fixture.read(original))
+                    assertArrayEquals(currentBytes, fixture.read(currentUri))
+                    assertFalse("The original alias must be live until the verified cutover", heldJob.isCompleted)
+                    hold.allowVerifiedRelease()
+
+                    val refusalCutoff = aliasCutoff()
+                    val title = hasText("Could not open the work", substring = false)
+                    val stale = hasText("This saved project changed. Open it again. Your photo is unchanged.",
+                        substring = false)
+                    val dialog = isDialog() and hasAnyDescendant(title) and hasAnyDescendant(stale)
+                    val refusalId = mountedAliasDialog(refusalCutoff,
+                        "the stale named alias refusal in the receiving Activity", dialog)
+                    hold.join(heldJob, refusalCutoff, "held stale alias Open retirement")
+                    hold.throwReleaseExpiry()
+                    assertHeldReceiver(refusalCutoff)
+                    assertEquals(latest, ProjectStore.loadNamed(fixture.storage, name))
+                    assertEquals(newGeneration, regularProjectPayloadFile(fixture.storage, name))
+                    assertArrayEquals(newBytes, newGeneration.readBytes())
+                    assertArrayEquals(originalBytes, fixture.read(alias))
+                    assertArrayEquals(changedBytes, fixture.read(original))
+                    assertArrayEquals(currentBytes, fixture.read(currentUri))
+                    val matchedDialog = dialog and SemanticsMatcher("same focused stale named Open dialog") {
+                        it.id == refusalId
+                    }
+                    compose.onNode(hasText("OK", substring = false) and isEnabled() and hasAnyAncestor(matchedDialog))
+                        .assertIsDisplayed().performClick()
+                    compose.onNode(matchedDialog).assertDoesNotExist()
+                    awaitAliasCondition(refusalCutoff, "receiver focus after dismissing stale named Open") {
+                        receiverWindowFailure(requireFocus = true)
+                    }
+                    assertHeldReceiver(refusalCutoff)
+                    check(activeHold.compareAndSet(hold, null)) { "Unexpected alias hook owner before fresh Open" }
+                    // The newer ordinary payload saved the already verified alias as its locator.
+                    check(watchFresh.compareAndSet(false, true))
+                    editor.openProject(name, restoredPhoto = true)
+                    editor.waitText("Project restored")
+                    val freshCutoff = aliasCutoff()
+                    val freshDefault = NativeRegularViewport("LOOKS", 1f, 0f, 0f)
+                    var firstFresh: AliasFreshReceipt? = null
+                    awaitAliasCondition(freshCutoff, "fresh coherent Open of the newer ordinary named generation") {
+                        val selectedJob = freshJob.get() ?: return@awaitAliasCondition "fresh publication job not captured"
+                        var canvasId: Int? = null
+                        var refusal = "fresh Open has no coherent Regular root"
+                        val sample = observeReceiver(mounted = {
+                            mountedViewportRefusal(freshDefault) { id ->
+                                val leading = canvasId
+                                if (leading != null && leading != id) "fresh mounted canvas changed during the catalog read"
+                                else {
+                                    canvasId = id
+                                    null
+                                }
+                            }
+                        }) { refusal = it } ?: return@awaitAliasCondition refusal
+                        val fresh = requireNotNull(sample.root.state.regular)
+                        val difference = when {
+                            fresh.ownerId == receiver.ownerId -> "fresh Open has not mounted a new owner"
+                            fresh.uri != alias -> "fresh Open did not use the saved verified alias"
+                            fresh.savedRef != latest.project -> "fresh Open named version differs"
+                            fresh.document != newEdit -> "fresh Open Current differs"
+                            fresh.clean != newEdit -> "fresh Open clean recipe differs"
+                            fresh.precision != null -> "fresh ordinary photo acquired a precision identity"
+                            fresh.ordinaryOriginalProof != proof -> "fresh ordinary source proof differs"
+                            fresh.history != EditHistory() -> "fresh named history is not empty"
+                            fresh.viewport != null && fresh.viewport != freshDefault ->
+                                "fresh durable viewport is not the default Looks view"
+                            freshJob.get() !== selectedJob -> "fresh publication job changed during observation"
+                            else -> null
+                        }
+                        if (difference != null) return@awaitAliasCondition difference
+                        val current = AliasFreshReceipt(sample, requireNotNull(canvasId), selectedJob)
+                        val first = firstFresh
+                        if (first == null) {
+                            firstFresh = current
+                            return@awaitAliasCondition "one matching fresh Looks generation; awaiting confirmation"
+                        }
+                        check(sameFreshAliasReceipt(first, current)) {
+                            "Fresh mounted canvas, publication job or coherent catalog/root generation changed"
+                        }
+                        null
+                    }
+                    val completedFresh = requireNotNull(firstFresh).job
+                    check(freshJob.get() === completedFresh) { "Fresh Open publication job changed before retirement" }
+                    hold.join(completedFresh, aliasCutoff(), "fresh named Open retirement")
+                    safeToRetire = true
+                    assertNull(receiverWindowFailure(requireFocus = true))
+                    compose.onNodeWithText(needsOriginal, substring = false).assertDoesNotExist()
+                    assertEquals(latest, ProjectStore.loadNamed(fixture.storage, name))
+                    assertEquals(newGeneration, regularProjectPayloadFile(fixture.storage, name))
+                    assertArrayEquals(newBytes, newGeneration.readBytes())
+                    assertArrayEquals(originalBytes, fixture.read(alias))
+                    assertArrayEquals(changedBytes, fixture.read(original))
+                    assertArrayEquals(currentBytes, fixture.read(currentUri))
+                } catch (problem: Throwable) {
+                    attemptFailure = problem
+                    throw problem
+                } finally {
+                    if (!safeToRetire) {
+                        // A late hook must still see rejection. Keep the invocation's sources if its job is unknown.
+                        hold.abort()
+                        val observedJob = if (watchFresh.get()) freshJob.get() else hold.enteredJob.get()
+                        val releaseFailure = hold.recordedReleaseExpiry()
+                        val firstFailure = attemptFailure
+                        if (releaseFailure != null && firstFailure != null && firstFailure !== releaseFailure &&
+                            firstFailure.cause !== releaseFailure) firstFailure.addSuppressed(releaseFailure)
+                        if (observedJob == null) firstFailure?.addSuppressed(IllegalStateException(
+                            "failure cleanup has no captured selected Open job; inputs retained"))
+                        observedJob?.let { job ->
+                            try {
+                                hold.join(job, aliasCutoff(), "failure cleanup selected Open retirement")
+                                safeToRetire = true
+                            } catch (cleanup: Throwable) {
+                                val originalFailure = attemptFailure
+                                if (originalFailure == null) throw cleanup
+                                if (originalFailure !== cleanup) originalFailure.addSuppressed(cleanup)
+                            }
+                        }
+                    }
+                }
             }
+        } catch (problem: Throwable) {
+            primaryFailure = problem
+            throw problem
+        } finally {
+            if (safeToRetire) {
+                try {
+                    fixture.close()
+                } catch (cleanup: Throwable) {
+                    val originalFailure = primaryFailure
+                    if (originalFailure == null) throw cleanup
+                    if (originalFailure !== cleanup) originalFailure.addSuppressed(cleanup)
+                }
+            }
+        }
+    }
+
+    private data class AliasReceiverReceipt(
+        val catalog: NativeWorkCatalog,
+        val rawCatalog: ByteArray,
+        val root: NativeWorkLoaded
+    )
+
+    private data class AliasFreshReceipt(val durable: AliasReceiverReceipt, val canvasId: Int, val job: Job)
+
+    private fun sameFreshAliasReceipt(first: AliasFreshReceipt, latest: AliasFreshReceipt): Boolean =
+        first.canvasId == latest.canvasId && first.job === latest.job &&
+            first.durable.catalog == latest.durable.catalog &&
+            first.durable.rawCatalog.contentEquals(latest.durable.rawCatalog) &&
+            first.durable.root == latest.durable.root
+
+    private fun aliasActivity(context: Context): MainActivity? =
+        generateSequence(context) { current ->
+            (current as? ContextWrapper)?.baseContext?.takeUnless { it === current }
+        }.filterIsInstance<MainActivity>().firstOrNull()
+
+    private fun aliasCutoff(): Long = SystemClock.elapsedRealtime() + 15_000L
+
+    private fun aliasRemaining(cutoff: Long, phase: String): Long =
+        (cutoff - SystemClock.elapsedRealtime()).also {
+            check(it > 0L) { "Timed out during $phase" }
+        }
+
+    private fun awaitAliasRegular(editor: RegularDngEditor, phase: String,
+        observe: (NativeRegularState) -> String?): NativeRegularState {
+        val cutoff = aliasCutoff()
+        var first = "no active Regular sample"
+        var last = first
+        try {
+            val result = editor.awaitRegular { state ->
+                val refusal = observe(state)
+                if (refusal != null) {
+                    if (first == "no active Regular sample") first = refusal
+                    last = refusal
+                }
+                check(SystemClock.elapsedRealtime() < cutoff) { "$phase expired; first=$first; last=$last" }
+                refusal == null
+            }
+            aliasRemaining(cutoff, phase)
+            return result
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("$phase did not settle; first=$first; last=$last", timeout)
+        }
+    }
+
+    private fun awaitAliasCondition(cutoff: Long, phase: String, observe: () -> String?) {
+        var first = "no observation"
+        var last = "no observation"
+        try {
+            compose.waitUntil(phase, aliasRemaining(cutoff, phase)) {
+                val refusal = observe()
+                if (refusal != null) {
+                    if (first == "no observation") first = refusal
+                    last = refusal
+                }
+                check(SystemClock.elapsedRealtime() < cutoff) { "$phase expired; first=$first; last=$last" }
+                refusal == null
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("$phase did not settle; first=$first; last=$last", timeout)
+        }
+    }
+
+    private class AliasWaitExpiry(message: String) : AssertionError(message)
+
+    private suspend fun <T : Any> awaitAliasSuspension(
+        cutoff: Long, phase: String, observe: () -> String, wait: suspend () -> T
+    ): T {
+        currentCoroutineContext().ensureActive()
+        val first = observe()
+        val remaining = cutoff - SystemClock.elapsedRealtime()
+        // Only this wait's own timeout becomes null. Outer cancellation must still propagate.
+        val result = if (remaining > 0L) withTimeoutOrNull(remaining) { wait() } else null
+        currentCoroutineContext().ensureActive()
+        val latest = observe()
+        currentCoroutineContext().ensureActive()
+        if (result == null || SystemClock.elapsedRealtime() >= cutoff) {
+            currentCoroutineContext().ensureActive()
+            throw AliasWaitExpiry("$phase expired; remaining at entry=${remaining}ms; first=$first latest=$latest")
+        }
+        return result
+    }
+
+    private enum class AliasRelease { VERIFIED, DECLINED }
+
+    private inner class OrdinaryAliasPublicationHold(val cutoff: Long) {
+        val enteredJob = AtomicReference<Job?>()
+        private val entered = CompletableDeferred<Job>()
+        private val release = CompletableDeferred<AliasRelease>()
+        private val decision = AtomicReference<AliasRelease?>()
+        private val releaseExpiry = AtomicReference<AliasWaitExpiry?>()
+
+        private fun jobState(job: Job?): String = if (job == null) "no captured job"
+            else "active=${job.isActive} cancelled=${job.isCancelled} completed=${job.isCompleted}"
+
+        suspend fun pause() {
+            val job = checkNotNull(currentCoroutineContext()[Job])
+            check(enteredJob.compareAndSet(null, job)) { "More than one ordinary Open reached the alias hold" }
+            check(entered.complete(job))
+            val answer = try {
+                awaitAliasSuspension(cutoff, "held ordinary alias release", {
+                    "decision=${decision.get() ?: "none"} delivered=${release.isCompleted} ${jobState(job)}"
+                }) { release.await() }
+            } catch (expiry: AliasWaitExpiry) {
+                currentCoroutineContext().ensureActive()
+                releaseExpiry.compareAndSet(null, expiry)
+                throw CancellationException("Held ordinary alias release expired before publication").apply {
+                    initCause(expiry)
+                }
+            }
+            if (answer == AliasRelease.DECLINED)
+                throw CancellationException("Ordinary alias proof explicitly declined publication")
+        }
+
+        fun awaitEntry(): Job = runBlocking {
+            val job = awaitAliasSuspension(cutoff, "verified alias prepublication entry", {
+                "entry signaled=${entered.isCompleted} ${jobState(enteredJob.get())}"
+            }) { entered.await() }
+            throwReleaseExpiry()
+            check(job === enteredJob.get() && job.isActive) {
+                "Prepublication entry did not return the exact active job; ${jobState(job)}"
+            }
+            job
+        }
+
+        fun allowVerifiedRelease() {
+            throwReleaseExpiry()
+            aliasRemaining(cutoff, "allow the exact held alias to reach publication")
+            check(decision.compareAndSet(null, AliasRelease.VERIFIED)) { "Ordinary alias release was already decided" }
+            check(release.complete(AliasRelease.VERIFIED))
+        }
+
+        fun abort() {
+            if (decision.compareAndSet(null, AliasRelease.DECLINED)) release.complete(AliasRelease.DECLINED)
+        }
+
+        fun recordedReleaseExpiry(): AliasWaitExpiry? = releaseExpiry.get()
+
+        fun throwReleaseExpiry() {
+            recordedReleaseExpiry()?.let { throw it }
+        }
+
+        fun join(job: Job, cutoff: Long, phase: String) = runBlocking {
+            awaitAliasSuspension(cutoff, phase, { jobState(job) }) { job.join() }
+            check(job.isCompleted) { "$phase did not complete the chosen job" }
         }
     }
 
