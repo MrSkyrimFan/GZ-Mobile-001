@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -54,6 +55,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -8093,22 +8096,35 @@ internal fun ProWorkspaceScreenContent(
     val hasWork = documentEstablished || resetDocument != null || document != ProDocument() ||
         history.undo.isNotEmpty() || history.redo.isNotEmpty()
     val operationUnavailable = "Finish the current operation first."
-    // The original BoxWithConstraints used a SubcomposeLayout for the entire
-    // Pro workspace. Its disposable nested slot table could fail during Android
-    // activity teardown after rapid layer/brush changes. The workspace needs
-    // no subcomposition: a normal Box and configuration-aware panel bound
-    // preserve usable canvas space without a nested composition lifecycle.
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    // Size the landscape controls in the regular frame composition. The workspace
+    // owner and activity callbacks retain the same lifetime as the other Pro layouts.
+    val configuration = LocalConfiguration.current
+    val screenHeight = configuration.screenHeightDp.dp
     val panelHeight = screenHeight * if (screenHeight < 420.dp) .25f else .36f
+    val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val progress = when {
         exporting -> "Exporting locally…"
         busy -> "Opening images…"
         rendering && (!pristine || showingFinishedOutput) && preview == null -> "Preparing preview…"
         else -> null
     }
+    val addRowContent = if (section == ProSection.LAYERS && !showAdd && !(showLayerProperties && active != null)) {
+        ProAddRowContent(
+            properties = active != null && grouping == null,
+            linkedPreview = document.linkedFinishes.isNotEmpty(),
+            showingPreview = document.linkedFinishes.isNotEmpty() && finishedOutput
+        )
+    } else null
     ProWorkspaceFrame(
         chrome = chrome,
         progress = progress,
+        landscape = landscape,
+        panelHeight = panelHeight,
+        stripVisible = chrome && hasWork && expanded,
+        ownerId = ownerId,
+        workId = saveTarget.workId,
+        activePeer = if (section == ProSection.BLEND) ProSection.LAYERS else section,
+        addRowContent = addRowContent,
         header = {
             if (chrome) {
                 EditorWorkspaceHeader(
@@ -8565,11 +8581,11 @@ internal fun ProWorkspaceScreenContent(
                     } else emptyList())
             }
         },
-        deck = {
+        deck = { insideStrip, addMeasurements ->
             if (chrome) {
                 if (hasWork && expanded) {
                     key(section, showLayerProperties, showAdd, showSavedSelections, showSavedColorRanges, showRefinement) {
-                        ProActiveToolDeck(panelHeight, shownGroupFilter ?: effectMaskEditor) {
+                        ProActiveToolDeck(panelHeight, landscape, shownGroupFilter ?: effectMaskEditor, insideStrip) {
                             if (section == ProSection.LAYERS) ProToolDeckContent {
                                 if (showAdd) {
                                     Text("Add a layer", color = EditorWhite,
@@ -8651,10 +8667,12 @@ internal fun ProWorkspaceScreenContent(
                                         onOpacityDone = ::finishSlider
                                     )
                                 } else {
-                                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.fillMaxWidth().then(addMeasurements?.row ?: Modifier)
+                                        .horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
                                         TextButton(onClick = ::openLayerCreation,
-                                            enabled = available && document.layers.size < ProMath.MAX_LAYERS) {
+                                            enabled = available && document.layers.size < ProMath.MAX_LAYERS,
+                                            modifier = addMeasurements?.action ?: Modifier) {
                                             Text("+ Add layer", color = EditorMint)
                                         }
                                         if (active != null && grouping == null) {
@@ -11175,27 +11193,88 @@ private fun ProLayerTopologyActions(
 
 @Composable
 private fun ProActiveToolDeck(
-    panelHeight: Dp, scrollOwner: Any?, content: @Composable ColumnScope.() -> Unit
+    panelHeight: Dp,
+    landscape: Boolean,
+    scrollOwner: Any?,
+    insideStrip: (@Composable () -> Unit)?,
+    content: @Composable ColumnScope.() -> Unit
 ) {
     // Replacing the effect stack with a selected mask must start that deck at its own top.
     val scrollState = key(scrollOwner) { rememberScrollState() }
+    val gap = 4.dp
     Column(Modifier.fillMaxWidth()
         .layout { measurable, constraints ->
-            val deckConstraints = if (constraints.hasBoundedHeight) {
-                val availableHeight = constraints.maxHeight
-                val actionHeight = 48.dp.roundToPx()
-                val canvasHeight = (availableHeight - actionHeight)
-                    .coerceIn(1, 32.dp.roundToPx())
-                val deckHeight = maxOf(56.dp.roundToPx(), (availableHeight * .67f).toInt())
-                    .coerceAtMost(availableHeight - canvasHeight)
-                    .coerceAtLeast(constraints.minHeight)
-                constraints.copy(maxHeight = deckHeight)
-            } else constraints
-            val deck = measurable.measure(deckConstraints)
+            val preferredHeight = panelHeight.roundToPx()
+            val maxHeight = if (constraints.hasBoundedHeight) {
+                proToolDeckMaxHeight(
+                    parentHeight = constraints.maxHeight,
+                    parentMinHeight = constraints.minHeight,
+                    parentWidth = constraints.maxWidth,
+                    preferredHeight = preferredHeight,
+                    minAction = 48.dp.roundToPx(),
+                    oneRow = 56.dp.roundToPx(),
+                    canvasReserve = 32.dp.roundToPx(),
+                    narrowWidth = 320.dp.roundToPx(),
+                    landscape = landscape,
+                    insideStrip = insideStrip != null
+                )
+            } else {
+                preferredHeight.coerceAtLeast(constraints.minHeight)
+            }
+            val deck = measurable.measure(constraints.copy(maxHeight = maxHeight))
             layout(deck.width, deck.height) { deck.placeRelative(0, 0) }
         }
-        .heightIn(max = panelHeight)
         .background(EditorSurface).testTag("pro-active-deck")
         .verticalScroll(scrollState).padding(bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+        verticalArrangement = if (insideStrip == null) Arrangement.spacedBy(gap) else Arrangement.Top
+    ) {
+        if (insideStrip == null) {
+            content()
+        } else {
+            Box(
+                Modifier.fillMaxWidth().drawWithContent {
+                    drawContent()
+                    if (scrollState.maxValue != Int.MAX_VALUE && scrollState.canScrollForward) {
+                        // The cue uses the non-interactive gap below the strip.
+                        val startY = size.height - gap.toPx() + 1.dp.toPx()
+                        val endY = size.height - 1.dp.toPx()
+                        val half = gap.toPx()
+                        val stroke = 1.dp.toPx()
+                        drawLine(EditorMint, Offset(center.x - half, startY), Offset(center.x, endY), stroke)
+                        drawLine(EditorMint, Offset(center.x, endY), Offset(center.x + half, startY), stroke)
+                    }
+                }.padding(bottom = gap)
+            ) {
+                insideStrip()
+            }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+        }
+    }
+}
+
+internal fun proToolDeckMaxHeight(
+    parentHeight: Int,
+    parentMinHeight: Int,
+    parentWidth: Int,
+    preferredHeight: Int,
+    minAction: Int,
+    oneRow: Int,
+    canvasReserve: Int,
+    narrowWidth: Int,
+    landscape: Boolean,
+    insideStrip: Boolean = false
+): Int {
+    val reservedCanvas = (parentHeight - minAction).coerceIn(1, canvasReserve)
+    val parentLimit = maxOf(oneRow, (parentHeight * .67f).toInt())
+        .coerceAtMost(parentHeight - reservedCanvas)
+        .coerceAtLeast(parentMinHeight)
+    if (insideStrip) return parentLimit
+    // The configuration preference can be shorter than the deck's row budget at large text.
+    // Recover only the space the measured parent can give while preserving its canvas reserve.
+    val preferredLimit = if (landscape && parentWidth in minAction..narrowWidth && parentLimit >= minAction) {
+        maxOf(preferredHeight, minOf(oneRow, parentLimit))
+    } else {
+        preferredHeight
+    }
+    return parentLimit.coerceAtMost(preferredLimit).coerceAtLeast(parentMinHeight)
 }
