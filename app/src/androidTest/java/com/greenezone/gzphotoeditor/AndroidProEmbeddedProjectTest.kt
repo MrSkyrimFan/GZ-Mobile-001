@@ -45,6 +45,7 @@ import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.isCheckpointReadyFor
 import com.greenezone.gzphotoeditor.ui.nativeOwnerKey
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -56,6 +57,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -655,6 +657,350 @@ class AndroidProEmbeddedProjectTest {
         }
     }
 
+    @Test fun mountedLinkedExportKeepsLegacyManagedOraRecipeAndHistory() {
+        val target = context
+        val journal = PendingExportJournal(target.filesDir)
+        val journalFile = File(target.filesDir, "pending-exports/PRO.json")
+        val transfer = ProOraExportTransfer(target)
+        assertRawExportClear()
+        assertNull(journal.read(ExportWorkspace.PRO))
+
+        val red = png { _, _ -> Color.RED }
+        val blue = png { _, _ -> Color.BLUE }
+        val longest = maxOf(red.size, blue.size)
+        val original = padPngBeforeEnd(red, longest - red.size)
+        val redoOriginal = padPngBeforeEnd(blue, longest - blue.size)
+        assertPortableSourcePixel(original, Color.RED)
+        assertPortableSourcePixel(redoOriginal, Color.BLUE)
+        fun identity(bytes: ByteArray) = ProMaskSourceRef(
+            linkedDigest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) },
+            bytes.size.toLong(), size
+        )
+        val originalIdentity = identity(original)
+        val redoIdentity = identity(redoOriginal)
+        assertEquals(originalIdentity.bytes, redoIdentity.bytes)
+        assertNotEquals(originalIdentity.sha256, redoIdentity.sha256)
+        val assets = ProOraSourceStore(target).stage(listOf(
+            ProOraImportAsset("data/current.png", ProOraPngCodec.inspect(original, {}), originalIdentity),
+            ProOraImportAsset("data/redo.png", ProOraPngCodec.inspect(redoOriginal, {}), redoIdentity)
+        )) {}
+        val owned = mutableListOf<Uri>()
+        val host = PackageMount(observeWaits = true)
+        var custody: LinkedExportCustody? = null
+        var failure: Throwable? = null
+        try {
+            val source = assets.uris.getValue("data/current.png")
+            val redoSource = assets.uris.getValue("data/redo.png")
+            assertTrue(ProOraSourceStore.requireSource(target, source))
+            assertEquals(target.packageName + ".nativework", source.authority)
+            assertEquals("ora-sources", source.pathSegments.first())
+            assertTrue(ProOraSourceStore.requireSource(target, redoSource))
+            assertEquals(originalIdentity.sha256 + ".png", source.lastPathSegment)
+            assertEquals(redoIdentity.sha256 + ".png", redoSource.lastPathSegment)
+            assertNotEquals(source, redoSource)
+            fun assertOriginals() {
+                assertArrayEquals("Current and Reset original", original, read(source))
+                assertArrayEquals("Redo-only original", redoOriginal, read(redoSource))
+            }
+            assertOriginals()
+
+            val layer = image(source, lowerId)
+            assertNull(layer.originalIdentity)
+            val reset = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = size)
+            val edited = layer.copy(x = .375f, opacity = .625f)
+            val current = reset.copy(layers = listOf(edited))
+            val later = current.copy(layers = listOf(edited.copy(uri = redoSource.toString(), opacity = .5f)))
+            val history = ProHistory(
+                undo = listOf(ProHistoryEntry(reset, reset)),
+                redo = listOf(ProHistoryEntry(later, reset))
+            )
+            val work = Work(current, reset)
+            work.session.value = work.session.value.copy(selectedLayer = 0, entryDocument = reset, history = history)
+            val destination = media(owned, "managed-recipe.gzprolink", "application/octet-stream", byteArrayOf())
+            val review = hasTestTag("pro-linked-project-review")
+            val linked = LinkedExportCustody(File(target.filesDir, "ora-exports-v1"), current, reset,
+                setOf(source.toString(), redoSource.toString()), originalIdentity)
+            custody = linked
+            var mountedBeforeExport: ProWorkspaceSession? = null
+            var stagedBytes: ByteArray? = null
+            val picker = LinkedExportPicker(destination) {
+                val pending = requireNotNull(journal.read(ExportWorkspace.PRO)) { "Missing linked PICKING journal" }
+                val stage = linked.acknowledgeRequest(pending)
+                val before = requireNotNull(mountedBeforeExport)
+                assertEquals(PendingExportPhase.PICKING, pending.phase)
+                assertNull(pending.destination)
+                assertSame(current, work.document.value)
+                assertEquals(before, work.session.value)
+                assertOriginals()
+                assertArrayEquals("Destination was empty at delivery", byteArrayOf(), read(destination))
+
+                val raw = JSONObject(rawBytes(journalFile, 65_536).toString(Charsets.UTF_8))
+                assertEquals("PRO", raw.getString("workspace"))
+                assertEquals("PICKING", raw.getString("phase"))
+                assertEquals(pending.id, raw.getString("id"))
+                assertEquals(before.nativeOwnerKey(), raw.getString("nativeOwnerId"))
+                assertEquals(pending.recipe, raw.getString("recipe"))
+                assertFalse(raw.has("destination"))
+
+                stagedBytes = rawBytes(transfer.verify(stage), 65_536)
+            }
+            mount(work, host, linkedPicker = picker)
+            val (mountedDocument, before) = host.awaitCheckpoint(work) { _, session -> session.settledContext != null }
+            assertSame(current, mountedDocument)
+            assertEquals(reset, before.resetDocument)
+            assertEquals(reset, before.entryDocument)
+            assertEquals(history, before.history)
+            assertEquals(0, before.selectedLayer)
+            mountedBeforeExport = before
+
+            val exportLabel = "Export linked Pro file…"
+            val command = hasText(exportLabel, substring = false)
+            host.touch("Options")
+            host.awaitExactEnabled("enabled linked export in the mounted Options menu", command)
+            linked.arm(before.nativeOwnerKey())
+            touch(exportLabel, scroll = true)
+            host.waitText("Export linked Pro project")
+            rule.onNode(review).assertIsDisplayed()
+            assertRawExportClear()
+            val reviewStage = linked.acknowledgeReview()
+            val choose = hasText("Choose destination…", substring = false) and hasAnyAncestor(review)
+            rule.onNode(choose).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            host.waitText("Linked Pro project file exported. Original media unchanged.")
+            rule.onNode(review).assertDoesNotExist()
+            val (remainingDocument, after) = host.awaitCheckpoint(work)
+            assertSame(current, remainingDocument)
+            assertEquals(before, after)
+            rule.runOnUiThread {
+                assertEquals("Linked Create Document launches", 1, picker.launches)
+                assertEquals("Linked Create Document deliveries", 1, picker.deliveries)
+                assertEquals(0, work.packages)
+                assertEquals(0, work.opens)
+            }
+            assertRawExportClear()
+            assertNull(journal.read(ExportWorkspace.PRO))
+            assertTrue("Linked stage retired before fixture cleanup",
+                Files.notExists(linked.file(reviewStage).toPath(), LinkOption.NOFOLLOW_LINKS))
+            assertOriginals()
+
+            val archive = read(destination)
+            assertArrayEquals("Provider content matches the checked stage", requireNotNull(stagedBytes), archive)
+            assertManagedLinkRecipe(archive, current, reset, originalIdentity)
+
+            val plan = archive.inputStream().use { LinkedProProjectFile.read(target, it) {} }
+            val slot = plan.slots.single()
+            assertEquals(originalIdentity, slot.source)
+            val mismatched = runCatching {
+                plan.resolve(target, mapOf(slot.key to redoSource)) {}.use { }
+            }.exceptionOrNull()
+            assertTrue("The resolver rejected the same-length blue original as changed",
+                mismatched is ProMaskSource.Changed)
+            plan.resolve(target, mapOf(slot.key to source)) {}.use { verified ->
+                assertEquals(lowerId, verified.selectedLayerId)
+                assertEquals(current.copy(layers = listOf(edited.copy(originalIdentity = originalIdentity))),
+                    verified.project.document)
+                assertEquals(reset.copy(layers = listOf(layer.copy(originalIdentity = originalIdentity))),
+                    verified.project.resetDocument)
+            }
+            assertOriginals()
+            fun refuses(label: String, invalid: ByteArray) {
+                val rejection = runCatching {
+                    assertManagedLinkRecipe(invalid, current, reset, originalIdentity)
+                }.exceptionOrNull()
+                assertTrue("Expected refusal at " + label + ", got " + rejection,
+                    rejection is AssertionError && rejection.message.orEmpty().startsWith(label))
+            }
+            refuses("Linked signature", "GZPRO-EMBEDDED-1\n".toByteArray(Charsets.US_ASCII) +
+                archive.copyOfRange("GZPRO-LINKED-1\n".length, archive.size) + original)
+            refuses("Recipe-only frame", archive + original)
+            refuses("Original digest", linkedControlArchive(current, reset, redoIdentity))
+            refuses("Reset recipe", linkedControlArchive(current, reset.copy(layers = listOf(
+                layer.copy(opacity = .875f)
+            )), originalIdentity))
+        } catch (problem: Throwable) {
+            failure = problem
+        } finally {
+            fun cleanup(action: () -> Unit) {
+                try { action() } catch (problem: Throwable) {
+                    val first = failure
+                    if (first == null) failure = problem else if (problem !== first) first.addSuppressed(problem)
+                }
+            }
+            cleanup {
+                host.drain()
+                val linked = custody
+                if (linked == null) assertRawExportClear() else linked.retire(journal, transfer)
+                cleanup { assets.discardUnadopted() }
+                owned.forEach { uri -> cleanup { assertEquals(1, resolver.delete(uri, null, null)) } }
+            }
+        }
+        failure?.let { throw it }
+    }
+
+    private inner class LinkedExportCustody(
+        private val directory: File,
+        private val current: ProDocument,
+        private val reset: ProDocument,
+        private val sources: Set<String>,
+        private val original: ProMaskSourceRef
+    ) {
+        private val format = ProLayeredFormat.LINKED_PRO
+        private var owner: String? = null
+        private var beforeNames: Set<String>? = null
+        private var stage: ProOraExportStage? = null
+        private var requestId: String? = null
+
+        private fun files(): List<File> {
+            if (Files.notExists(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) return emptyList()
+            check(Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS))
+            return requireNotNull(directory.listFiles()).toList()
+        }
+
+        fun arm(nativeOwner: String) {
+            check(owner == null)
+            beforeNames = files().mapTo(mutableSetOf()) { it.name }
+            owner = nativeOwner
+        }
+
+        private fun findStage(): ProOraExportStage? {
+            val baseline = beforeNames ?: return null
+            val suffix = "." + format.extension
+            val matches = files().mapNotNull { candidate ->
+                if (candidate.name in baseline || !candidate.name.endsWith(suffix)) return@mapNotNull null
+                val id = candidate.name.removeSuffix(suffix)
+                if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id) return@mapNotNull null
+                if (!NativeWorkFiles.regular(candidate) || candidate.length() !in 1L..65_536L) return@mapNotNull null
+                val archive = rawBytes(candidate, 65_536)
+                // The full recipe includes the fresh native placement UUID generated by image().
+                if (runCatching { assertManagedLinkRecipe(archive, current, reset, original) }.isFailure) {
+                    return@mapNotNull null
+                }
+                val sha = linkedDigest(archive).joinToString("") { "%02x".format(it.toInt() and 255) }
+                ProOraExportStage(id, archive.size.toLong(), sha, format)
+            }
+            check(matches.size <= 1) { "Ambiguous invocation-owned linked export stages" }
+            return matches.singleOrNull()
+        }
+
+        fun file(stage: ProOraExportStage) = File(directory, stage.id + "." + stage.format.extension)
+
+        fun acknowledgeReview(): ProOraExportStage =
+            requireNotNull(findStage()) { "The mounted linked review has no exact invocation-owned stage" }
+                .also { stage = it }
+
+        private fun matchesRequest(pending: PendingExport, expected: ProOraExportStage, knownId: String?): Boolean {
+            if (owner == null || pending.nativeOwnerId != owner) return false
+            if (knownId != null && pending.id != knownId) return false
+            if (pending.mime != format.mime || pending.filename != format.filename) return false
+            val recipe = ProOraPreparedExport.decode(pending) ?: return false
+            return recipe.stage == expected && recipe.primary == current && recipe.reset == reset &&
+                recipe.protectedSourceUris == sources
+        }
+
+        fun acknowledgeRequest(pending: PendingExport): ProOraExportStage {
+            val expected = requireNotNull(stage)
+            check(matchesRequest(pending, expected, requestId)) { "Linked request does not own this reviewed stage" }
+            requestId = pending.id
+            // The exact record is recoverable even if the callback fails before storing its ID.
+            assertTrue(matchesRequest(pending, expected, null))
+            assertFalse(matchesRequest(pending.copy(nativeOwnerId = null), expected, null))
+            assertFalse(matchesRequest(pending.copy(id = UUID.randomUUID().toString()), expected, requestId))
+            return expected
+        }
+
+        fun retire(journal: PendingExportJournal, transfer: ProOraExportTransfer) {
+            val expected = stage ?: findStage()
+            val verified = expected?.takeUnless { Files.notExists(file(it).toPath(), LinkOption.NOFOLLOW_LINKS) }
+                ?.also { transfer.verify(it) }
+            val pending = journal.read(ExportWorkspace.PRO)
+            if (pending != null) {
+                check(verified != null && matchesRequest(pending, verified, requestId)) {
+                    "Retained the unverified pending linked export and its files"
+                }
+                assertTrue(journal.discard(pending))
+            }
+            assertRawExportClear()
+            if (verified != null) {
+                transfer.discard(verified)
+                assertTrue("Owned linked stage retirement after drain",
+                    Files.notExists(file(verified).toPath(), LinkOption.NOFOLLOW_LINKS))
+            }
+        }
+    }
+
+    private fun assertManagedLinkRecipe(
+        archive: ByteArray, current: ProDocument, reset: ProDocument, expected: ProMaskSourceRef
+    ) {
+        val magic = "GZPRO-LINKED-1\n".toByteArray(Charsets.US_ASCII)
+        DataInputStream(ByteArrayInputStream(archive)).use { input ->
+            assertArrayEquals("Linked signature", magic, ByteArray(magic.size).also { input.readFully(it) })
+            val count = input.readInt()
+            assertEquals("Recipe-only frame", archive.size - magic.size - 4 - 32, count)
+            assertTrue("Nonempty metadata", count > 0)
+            val digest = ByteArray(32).also { input.readFully(it) }
+            val metadata = ByteArray(count).also { input.readFully(it) }
+            assertArrayEquals("Manifest SHA-256", digest, linkedDigest(metadata))
+            assertEquals("No appended original media", -1, input.read())
+
+            DataInputStream(ByteArrayInputStream(metadata)).use { body ->
+                val projectBytes = body.readInt()
+                assertTrue("Native recipe length", projectBytes in 1 until count)
+                val native = ByteArray(projectBytes).also { body.readFully(it) }
+                assertEquals("Selected layer", lowerId, body.readUTF())
+                assertEquals("Exactly one exported original", 1, body.readInt())
+                val sha = ByteArray(32).also { body.readFully(it) }
+                    .joinToString("") { "%02x".format(it.toInt() and 255) }
+                assertEquals("Original digest", expected.sha256, sha)
+                assertEquals("Original byte count", expected.bytes, body.readLong())
+                assertEquals("Original width", size.width, body.readInt())
+                assertEquals("Original height", size.height, body.readInt())
+                assertEquals("No artwork payload", 0, body.readInt())
+                assertEquals("Manifest ends at the recipe", -1, body.read())
+
+                val decoded = requireNotNull(ProStore.decodeProject(native.toString(Charsets.UTF_8)))
+                assertNull(decoded.linkedWork)
+                val expectedCurrent = linkedSlot(current, expected)
+                val expectedReset = linkedSlot(reset, expected)
+                assertEquals("Current recipe", expectedCurrent, decoded.document)
+                assertEquals("Reset recipe", expectedReset, decoded.resetDocument)
+                assertArrayEquals("No unrecognized native fields",
+                    ProStore.encodeProject(expectedCurrent, expectedReset), native)
+            }
+        }
+    }
+
+    // Reframe a plausible wrong recipe, keeping its manifest length and digest valid.
+    private fun linkedControlArchive(current: ProDocument, reset: ProDocument, source: ProMaskSourceRef): ByteArray {
+        val native = ProStore.encodeProject(linkedSlot(current, source), linkedSlot(reset, source))
+        val metadata = ByteArrayOutputStream().also { bytes ->
+            DataOutputStream(bytes).use { output ->
+                output.writeInt(native.size)
+                output.write(native)
+                output.writeUTF(lowerId)
+                output.writeInt(1)
+                output.write(source.sha256.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+                output.writeLong(source.bytes)
+                output.writeInt(size.width)
+                output.writeInt(size.height)
+                output.writeInt(0)
+            }
+        }.toByteArray()
+        return ByteArrayOutputStream().also { bytes ->
+            DataOutputStream(bytes).use { output ->
+                output.write("GZPRO-LINKED-1\n".toByteArray(Charsets.US_ASCII))
+                output.writeInt(metadata.size)
+                output.write(linkedDigest(metadata))
+                output.write(metadata)
+            }
+        }.toByteArray()
+    }
+
+    private fun linkedSlot(document: ProDocument, source: ProMaskSourceRef) =
+        document.copy(layers = listOf(document.layers.single().copy(
+            uri = "content://pro-embedded-source.invalid/original/" + source.sha256
+        )))
+
+    private fun linkedDigest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
+
     private fun padPngBeforeEnd(bytes: ByteArray, paddingBytes: Int): ByteArray {
         val headerSize = 12
         val iendOffset = bytes.size - headerSize
@@ -960,7 +1306,12 @@ class AndroidProEmbeddedProjectTest {
         assertEquals(128f, Color.blue(blended).toFloat(), 1f)
     }
 
-    private fun mount(work: Work, owned: PackageMount? = null) {
+    private class LinkedExportPicker(val destination: Uri, val beforeDelivery: () -> Unit) {
+        var launches = 0
+        var deliveries = 0
+    }
+
+    private fun mount(work: Work, owned: PackageMount? = null, linkedPicker: LinkedExportPicker? = null) {
         val picker = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
                 override fun <I, O> onLaunch(
@@ -968,6 +1319,22 @@ class AndroidProEmbeddedProjectTest {
                 ) {
                     if (owned != null) check(owned.acceptsDelivery) { "The package mount has retired." }
                     val intent = contract.createIntent(context, input)
+                    if (linkedPicker != null) {
+                        check(contract is ActivityResultContracts.StartActivityForResult) {
+                            "The linked export fixture accepts only its own Create Document contract."
+                        }
+                        assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
+                        assertTrue(intent.hasCategory(Intent.CATEGORY_OPENABLE))
+                        assertEquals("application/vnd.greenezone.pro+gzprolink", intent.type)
+                        assertEquals("GZEditorPro_Pro.gzprolink", intent.getStringExtra(Intent.EXTRA_TITLE))
+                        assertEquals("First linked Create Document launch", 0, linkedPicker.launches)
+                        linkedPicker.launches++
+                        linkedPicker.beforeDelivery()
+                        assertTrue("Registry accepted the linked Create Document result",
+                            dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(linkedPicker.destination)))
+                        linkedPicker.deliveries++
+                        return
+                    }
                     val result = when (contract) {
                         is ActivityResultContracts.OpenDocument -> {
                             assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
@@ -1007,7 +1374,15 @@ class AndroidProEmbeddedProjectTest {
         if (owned == null) rule.setContent(content) else owned.setContent(content)
     }
 
-    private inner class PackageMount(private val requiredActivity: ComponentActivity? = null) {
+    private inner class PackageMount(
+        private val requiredActivity: ComponentActivity? = null,
+        private val observeWaits: Boolean = false
+    ) {
+        private var unmetWait = "No condition sample was observed."
+
+        private fun expectWait(condition: String, expected: Any, observed: Any) {
+            if (observeWaits) unmetWait = "$condition expected=$expected observed=$observed"
+        }
         private val ownerJob = Job()
         private val allowContent = mutableStateOf(true)
         private var view: ComposeView? = null
@@ -1022,6 +1397,7 @@ class AndroidProEmbeddedProjectTest {
         fun setContent(content: @Composable () -> Unit) {
             val ready = CountDownLatch(1)
             val attachedFrame = AtomicBoolean(false)
+            val frameRefusal = java.util.concurrent.atomic.AtomicReference<String?>()
             rule.activityRule.scenario.onActivity { activity ->
                 check(requiredActivity == null || activity === requiredActivity) {
                     "The package remount requires the original Activity instance."
@@ -1042,8 +1418,14 @@ class AndroidProEmbeddedProjectTest {
                                 parent.children.any { it === effectJob }
                             }
                             withFrameNanos {
-                                attachedFrame.set(ownedEffect && composeView.isAttachedToWindow &&
-                                    Looper.myLooper() == Looper.getMainLooper())
+                                val refusal = when {
+                                    !ownedEffect -> "Owned frame effect expected=true observed=false"
+                                    !composeView.isAttachedToWindow -> "Frame view attached expected=true observed=false"
+                                    Looper.myLooper() != Looper.getMainLooper() -> "Frame on main thread expected=true observed=false"
+                                    else -> null
+                                }
+                                frameRefusal.set(refusal)
+                                attachedFrame.set(refusal == null)
                                 ready.countDown()
                             }
                         }
@@ -1061,8 +1443,11 @@ class AndroidProEmbeddedProjectTest {
                 attachedActivity = activity
                 checkAttached()
             }
-            check(ready.await(15, TimeUnit.SECONDS) && attachedFrame.get()) {
-                "The package mount did not render an attached frame on its owned recomposer."
+            val sampled = ready.await(15, TimeUnit.SECONDS)
+            check(sampled && attachedFrame.get()) {
+                if (!observeWaits) "The package mount did not render an attached frame on its owned recomposer."
+                else if (!sampled) "Owned linked export frame sampled expected=true observed=false"
+                else requireNotNull(frameRefusal.get())
             }
             rule.runOnUiThread { checkAttached() }
         }
@@ -1082,18 +1467,43 @@ class AndroidProEmbeddedProjectTest {
         fun await(label: String, condition: () -> Boolean) {
             check(Looper.myLooper() != Looper.getMainLooper())
             val deadline = SystemClock.elapsedRealtime() + 20_000L
-            rule.waitUntil(label, 20_000) {
-                rule.runOnUiThread {
-                    checkAttached()
-                    Snapshot.sendApplyNotifications()
+            expectWait("Condition sampled", true, false)
+            try {
+                rule.waitUntil(label, 20_000) {
+                    rule.runOnUiThread {
+                        checkAttached()
+                        Snapshot.sendApplyNotifications()
+                    }
+                    val remaining = deadline - SystemClock.elapsedRealtime()
+                    check(remaining > 0) {
+                        if (observeWaits) "$label: $unmetWait" else "Timed out waiting for $label."
+                    }
+                    val owned = checkNotNull(recomposer)
+                    expectWait("Owned recomposer idle", true, false)
+                    runBlocking { withTimeout(remaining) { owned.awaitIdle() } }
+                    condition()
                 }
-                val remaining = deadline - SystemClock.elapsedRealtime()
-                check(remaining > 0) { "Timed out waiting for $label." }
-                val owned = checkNotNull(recomposer)
-                runBlocking { withTimeout(remaining) { owned.awaitIdle() } }
-                condition()
+            } catch (error: Throwable) {
+                if (observeWaits && (error is ComposeTimeoutException || error is TimeoutCancellationException)) {
+                    throw AssertionError("$label: $unmetWait", error)
+                }
+                throw error
             }
             rule.runOnUiThread { checkAttached() }
+        }
+
+        fun awaitExactEnabled(label: String, command: SemanticsMatcher) {
+            await(label) {
+                val matches = rule.onAllNodes(command).fetchSemanticsNodes()
+                if (matches.size != 1) {
+                    expectWait("Exact command count", 1, matches.size)
+                    false
+                } else {
+                    val enabled = isEnabled().matches(matches.single())
+                    expectWait("Exact command enabled", true, enabled)
+                    enabled
+                }
+            }
         }
 
         fun awaitCheckpoint(
@@ -1105,8 +1515,14 @@ class AndroidProEmbeddedProjectTest {
                 rule.runOnUiThread {
                     val document = work.document.value
                     val session = work.session.value
-                    if (!session.isCheckpointReadyFor(document) || !condition(document, session)) false
-                    else {
+                    if (!session.isCheckpointReadyFor(document)) {
+                        if (session.checkpointBinding == null) expectWait("Checkpoint binding present", true, false)
+                        else expectWait("Checkpoint binding matches current document and session", true, false)
+                        false
+                    } else if (!condition(document, session)) {
+                        expectWait("Settled context present", true, session.settledContext != null)
+                        false
+                    } else {
                         checkpoint = document to session
                         true
                     }
@@ -1122,14 +1538,22 @@ class AndroidProEmbeddedProjectTest {
 
         fun waitText(value: String, substring: Boolean = false) {
             await(value) {
-                rule.onAllNodesWithText(value, substring = substring).fetchSemanticsNodes().isNotEmpty()
+                val matches = rule.onAllNodesWithText(value, substring = substring).fetchSemanticsNodes().size
+                expectWait("Text match count", "at least 1", matches)
+                matches > 0
             }
         }
 
         fun touch(label: String, scroll: Boolean = false) {
             await("enabled $label") {
-                rule.onAllNodes(hasText(label, substring = false) and isEnabled())
-                    .fetchSemanticsNodes().size == 1
+                val text = hasText(label, substring = false)
+                if (!observeWaits) rule.onAllNodes(text and isEnabled()).fetchSemanticsNodes().size == 1
+                else {
+                    val matches = rule.onAllNodes(text).fetchSemanticsNodes()
+                    val enabled = matches.count { isEnabled().matches(it) }
+                    expectWait("Enabled exact command count", 1, "$enabled (exact labels=${matches.size})")
+                    enabled == 1
+                }
             }
             this@AndroidProEmbeddedProjectTest.touch(label, scroll)
         }
@@ -1149,12 +1573,22 @@ class AndroidProEmbeddedProjectTest {
                     try { recomposer?.cancel() } finally { ownerJob.cancel() }
                 }
             }
-            runBlocking {
-                withTimeout(15_000L) {
-                    val owned = recomposer
-                    if (owned != null) owned.currentState.first { it == Recomposer.State.ShutDown }
-                    ownerJob.join()
+            try {
+                runBlocking {
+                    withTimeout(15_000L) {
+                        val owned = recomposer
+                        expectWait("Recomposer shutdown sampled", true, false)
+                        if (owned != null) owned.currentState.first {
+                            expectWait("Recomposer state", Recomposer.State.ShutDown, it)
+                            it == Recomposer.State.ShutDown
+                        }
+                        expectWait("Owner job joined", true, false)
+                        ownerJob.join()
+                    }
                 }
+            } catch (error: TimeoutCancellationException) {
+                if (observeWaits) throw AssertionError("Drain the owned linked export host: $unmetWait", error)
+                throw error
             }
             drained = true
         }
