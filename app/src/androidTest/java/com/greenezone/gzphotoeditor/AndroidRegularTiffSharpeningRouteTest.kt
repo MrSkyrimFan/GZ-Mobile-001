@@ -5,11 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -20,6 +23,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isDialog
@@ -95,6 +99,7 @@ import com.greenezone.gzphotoeditor.editor.NativeProContextTool
 import com.greenezone.gzphotoeditor.editor.NativeProContextViewport
 import com.greenezone.gzphotoeditor.editor.NativeProViewContext
 import com.greenezone.gzphotoeditor.editor.NativeProViewTarget
+import com.greenezone.gzphotoeditor.editor.NativeProState
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkCodec
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
@@ -1305,6 +1310,366 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(standalone, ProStore.loadNamed(fixture.storage, proName))
                 }
             }
+        }
+    }
+
+    @Test fun standaloneTypedTiffRelinksCurrentAndResetThroughNamedReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val profile = RegularWorkingProfile.DISPLAY_P3
+        val profileBytes = PrecisionWorkingProfiles.bytes(profile.space)
+        val size = ProPixelSize(WIDTH, HEIGHT)
+        val projectName = "Standalone Relink " + java.util.UUID.randomUUID().toString().take(8)
+        val redoName = "Renamed TIFF layer"
+        fun image(changed: Boolean): ByteArray = ByteArrayOutputStream().also { output ->
+            PrecisionTiff16.writeLinearRgb(WIDTH, HEIGHT, output, profile.space, profileBytes, hasAlpha = true) { y, row ->
+                for (x in 0 until WIDTH) {
+                    val start = x * 4
+                    row[start] = if (changed && x == 128 && y == 32) .68f else .30f + x * .0001f
+                    row[start + 1] = .21f
+                    row[start + 2] = .14f
+                    row[start + 3] = when {
+                        y == 32 && x == 128 -> .5f
+                        y == 32 && x == 129 -> 0f
+                        else -> 1f
+                    }
+                }
+            }
+        }.toByteArray()
+
+        val original = image(changed = false)
+        val wrong = image(changed = true)
+        assertEquals("The negative TIFF has the same byte length", original.size, wrong.size)
+        val originalSamples = Tiff(original)
+        val wrongSamples = Tiff(wrong)
+        assertNotEquals(originalSamples.channel(128, 32, 0), wrongSamples.channel(128, 32, 0))
+        for (channel in 1..3) assertEquals(originalSamples.channel(128, 32, channel), wrongSamples.channel(128, 32, channel))
+        val identity = RegularPrecisionSource.Identity(NativeWorkFiles.digest(original), original.size.toLong(), WIDTH, HEIGHT)
+        val wrongIdentity = RegularPrecisionSource.Identity(NativeWorkFiles.digest(wrong), wrong.size.toLong(), WIDTH, HEIGHT)
+        assertNotEquals(identity.sha256, wrongIdentity.sha256)
+        val typed = ProPrecisionBridge.photoRef(identity, profile, sourceFormat = RegularPrecisionFormat.TIFF16)
+
+        fun exactText(value: String): SemanticsMatcher = hasText(value, substring = false)
+        fun tap(label: String, scope: SemanticsMatcher? = null) {
+            val text = exactText(label)
+            val target = if (scope == null) text else text and hasAnyAncestor(scope)
+            val count = compose.onAllNodes(target).fetchSemanticsNodes().size
+            check(count == 1) { "$label in its active surface expected=1 observed=$count" }
+            val node = compose.onNode(target)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled()
+            assertTrue("$label must expose the real click action",
+                SemanticsActions.OnClick in node.fetchSemanticsNode().config)
+            node.performTouchInput { click(center) }
+        }
+        fun awaitVisible(label: String, target: SemanticsMatcher = exactText(label)) {
+            val cutoff = SystemClock.elapsedRealtime() + 15_000L
+            var latest = "no label sample"
+            try {
+                compose.waitUntil(label, 15_000) {
+                    val matches = compose.onAllNodes(target).fetchSemanticsNodes()
+                    val settled = matches.size == 1 && matches.single().layoutInfo.isAttached &&
+                        matches.single().layoutInfo.isPlaced && !matches.single().boundsInWindow.isEmpty
+                    latest = if (matches.size != 1) "label count expected=1 observed=${matches.size}"
+                        else if (!settled) "matching label is detached, unplaced or clipped" else "label is placed"
+                    check(SystemClock.elapsedRealtime() < cutoff) { "$label expired; last=$latest" }
+                    settled
+                }
+            } catch (timeout: ComposeTimeoutException) {
+                throw AssertionError("$label timed out; last=$latest", timeout)
+            }
+        }
+        fun openProOptions() {
+            compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+        }
+        fun openNamedPro() {
+            openProOptions()
+            tap("Open project…")
+            val shelf = isDialog() and hasAnyDescendant(exactText("Saved Pro projects"))
+            awaitVisible("named standalone Pro row", exactText(projectName) and hasAnyAncestor(shelf))
+            tap(projectName, shelf)
+        }
+
+        val deck = hasTestTag("pro-active-deck")
+        val fixture = RegularDngWorkspace(context)
+        var completed = false
+        try {
+            val source = fixture.tiff("standalone-pro-typed-registered", original)
+            val alternate = fixture.tiff("standalone-pro-typed-exact-alternate", original)
+            val wrongAlternate = fixture.tiff("standalone-pro-typed-wrong-alternate", wrong)
+            assertEquals(3, setOf(source, alternate, wrongAlternate).size)
+            val layer = ProImageGeometry.recordImport(ProLayer(source.toString(), name = "Original photo",
+                layerId = java.util.UUID.randomUUID().toString(), precisionPng16 = typed), size)
+            val canvas = ProDocument(layers = listOf(layer), background = ProBackground.TRANSPARENT,
+                sourceAspectRatio = size.aspect, canvasSize = size)
+            val seeded = canvas.copy(sourceCanvasSetup = ProCanvasSetup.from(canvas))
+            assertTrue(ProStore.save(fixture.storage, projectName, seeded, seeded))
+            val old = requireNotNull(ProStore.loadNamed(fixture.storage, projectName))
+            assertEquals(projectName, old.project.name)
+            assertEquals(old.content.document, old.content.resetDocument)
+            assertEquals(typed, old.content.document.layers.single().precisionPng16)
+            assertEquals(source.toString(), old.content.document.layers.single().uri)
+            assertNull(old.content.linkedWork)
+            val stem = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(old.project.name.toByteArray(Charsets.UTF_8))
+            val record = File(fixture.storage.filesDir, "gz_pro_projects/$stem.gzpro")
+            val sidecar = File(fixture.storage.filesDir, "named-project-identities/pro/$stem.id")
+            val oldRecord = record.readBytes()
+            val idBytes = sidecar.readBytes()
+            assertEquals(old.project.version, NativeWorkFiles.digest(oldRecord))
+            assertEquals(old.project.id, idBytes.toString(Charsets.UTF_8))
+
+            fun assertMedia() {
+                assertArrayEquals(original, fixture.read(source))
+                assertArrayEquals(original, fixture.read(alternate))
+                assertArrayEquals(wrong, fixture.read(wrongAlternate))
+            }
+            fun assertUnsavedRecord() {
+                assertArrayEquals(oldRecord, record.readBytes())
+                assertArrayEquals(idBytes, sidecar.readBytes())
+                assertEquals(old, ProStore.loadNamed(fixture.storage, projectName))
+            }
+
+            // This TIFF must be a valid alternate source on its own terms, so wrong-byte refusal
+            // cannot be explained by invalid TIFF structure or an incompatible working profile.
+            ProPrecisionBridge.open(fixture.storage.contentResolver, wrongAlternate, wrongIdentity, profile,
+                RegularPrecisionFormat.TIFF16) {}
+            assertMedia()
+
+            fixture.withEditor(compose) { editor ->
+                val workspace = compose.onNode(hasContentDescription("Choose editing workspace", substring = false) and isEnabled())
+                awaitVisible("mounted workspace picker for standalone Pro",
+                    hasContentDescription("Choose editing workspace", substring = false))
+                workspace.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                tap("Photo editing Pro")
+                awaitVisible("Photo Pro ▾")
+                openNamedPro()
+                val opened = awaitStandaloneTypedPro(editor, "standalone named TIFF initial Open") {
+                    when {
+                        it.saveTarget.savedRef != old.project -> "initial saved reference differs"
+                        it.document != old.content.document -> "initial Current differs"
+                        it.reset != old.content.resetDocument -> "initial Reset differs"
+                        else -> null
+                    }
+                }
+                fun assertStandalone(owner: String) = runBlocking {
+                    val recovered = fixture.store.recover()
+                    check(recovered is NativeWorkResult.Ok) { "Standalone Pro catalog unreadable: $recovered" }
+                    assertEquals(NativeWorkMode.PRO, recovered.value.route)
+                    val loaded = fixture.store.load(requireNotNull(recovered.value.active).ref)
+                    check(loaded is NativeWorkResult.Ok) { "Standalone Pro root unreadable: $loaded" }
+                    assertEquals(NativeWorkMode.PRO, loaded.value.state.mode)
+                    assertEquals(owner, loaded.value.state.pro?.ownerId)
+                    assertNull("No Regular companion may supply the alternate-source result", loaded.value.state.regular)
+                    assertNull("A linked root cannot qualify the standalone action", loaded.value.state.link)
+                }
+                assertStandalone(opened.ownerId)
+
+                val mountedLayer = opened.document.layers.single()
+                val placement = requireNotNull(mountedLayer.nativePlacementId)
+                val openedEntry = ProHistoryEntry(opened.document, opened.reset, opened.selectedLayer, opened.saveTarget)
+                assertTrue("The named Open retained the preceding empty canvas",
+                    opened.history.undo.lastOrNull()?.document?.layers?.isEmpty() == true)
+                assertTrue("The named Open cleared Redo", opened.history.redo.isEmpty())
+                val opacified = opened.document.copy(layers = listOf(mountedLayer.copy(opacity = .5f)))
+                compose.openProTool("Blend")
+                compose.onNodeWithTag("pro-layer-opacity").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
+                awaitStandaloneTypedPro(editor, "the mounted opacity edit before relink") {
+                    when {
+                        it.ownerId != opened.ownerId -> "opacity edit owner differs"
+                        it.document != opacified -> "opacity Current differs"
+                        it.reset != opened.reset -> "opacity altered Reset"
+                        else -> null
+                    }
+                }
+
+                compose.openProTool("Layers")
+                tap("Rename", deck)
+                val renameDialog = isDialog() and hasAnyDescendant(exactText("Rename layer"))
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(renameDialog)).assertIsDisplayed()
+                    .performTextReplacement(redoName)
+                tap("Save", renameDialog)
+                val renamed = opacified.copy(layers = listOf(opacified.layers.single().copy(name = redoName)))
+                awaitStandaloneTypedPro(editor, "the mounted rename before Undo") {
+                    when {
+                        it.ownerId != opened.ownerId -> "rename owner differs"
+                        it.document != renamed -> "rename Current differs"
+                        it.reset != opened.reset -> "rename altered Reset"
+                        else -> null
+                    }
+                }
+
+                fun historyRefusal(
+                    branch: String, expected: List<ProHistoryEntry>, actual: List<ProHistoryEntry>
+                ): String? {
+                    if (actual.size != expected.size) return "$branch entry count expected=" +
+                        expected.size + " observed=" + actual.size
+                    val index = expected.indices.firstOrNull { expected[it] != actual[it] } ?: return null
+                    val wanted = expected[index]
+                    val observed = actual[index]
+                    val field = when {
+                        observed.document != wanted.document -> "Current"
+                        observed.resetDocument != wanted.resetDocument -> "Reset"
+                        else -> "selection or saved target"
+                    }
+                    return "$branch entry at index $index differs in $field"
+                }
+
+                // Undoing Rename retains the named Open predecessor and the pre-opacity entry.
+                val undoBeforeRelink = opened.history.undo + openedEntry
+                val redoBeforeRelink = listOf(openedEntry.copy(document = renamed))
+                editor.undo()
+                val before = awaitStandaloneTypedPro(editor, "both real history branches before relink") {
+                    when {
+                        it.ownerId != opened.ownerId -> "Undo owner differs"
+                        it.saveTarget != opened.saveTarget -> "Undo saved target differs"
+                        it.selectedLayer != opened.selectedLayer -> "Undo selected layer differs"
+                        it.document != opacified -> "Undo did not restore opacity Current"
+                        it.reset != opened.reset -> "Undo Reset differs"
+                        else -> historyRefusal("Undo", undoBeforeRelink, it.history.undo)
+                            ?: historyRefusal("Redo", redoBeforeRelink, it.history.redo)
+                    }
+                }
+                assertUnsavedRecord()
+
+                tap("Relink original…", deck)
+                editor.deliverTiffRelink(wrongAlternate)
+                awaitVisible("Could not verify and relink the original. Current work kept.")
+                val refused = awaitStandaloneTypedPro(editor, "refused TIFF preserves the ordinary Pro owner") {
+                    if (it.ownerId == before.ownerId) null else "wrong alternate changed owner"
+                }
+                assertEquals(before.saveTarget, refused.saveTarget)
+                assertEquals(before.contentRevision, refused.contentRevision)
+                assertEquals(before.sourceRevision, refused.sourceRevision)
+                assertEquals(before.selectedLayer, refused.selectedLayer)
+                assertEquals(before.document, refused.document)
+                assertEquals(before.reset, refused.reset)
+                assertEquals(before.history.undo, refused.history.undo)
+                assertEquals(before.history.redo, refused.history.redo)
+                assertUnsavedRecord()
+                assertMedia()
+                assertStandalone(before.ownerId)
+                editor.assertLaunchCounts(dng = 0, ordinary = 0, destination = 0, tiff = 1)
+
+                val originalUri = source.toString()
+                val alternateUri = alternate.toString()
+                fun rebindOnlyOriginal(document: ProDocument): ProDocument {
+                    val layers = document.layers.map { layer ->
+                        if (layer.nativePlacementId == placement && layer.uri == originalUri &&
+                            layer.precisionPng16 == typed) layer.copy(uri = alternateUri)
+                        else layer
+                    }
+                    return if (layers == document.layers) document else document.copy(layers = layers)
+                }
+                fun rebindHistory(entry: ProHistoryEntry): ProHistoryEntry {
+                    val current = rebindOnlyOriginal(entry.document)
+                    val reset = entry.resetDocument?.let(::rebindOnlyOriginal)
+                    return if (current === entry.document && reset === entry.resetDocument) entry
+                    else entry.copy(document = current, resetDocument = reset)
+                }
+                val expectedCurrent = rebindOnlyOriginal(before.document)
+                val expectedReset = rebindOnlyOriginal(requireNotNull(before.reset))
+                assertEquals(alternateUri, expectedCurrent.layers.single().uri)
+                assertEquals(alternateUri, expectedReset.layers.single().uri)
+                assertNotEquals(expectedCurrent, expectedReset)
+                val expectedUndo = undoBeforeRelink.map(::rebindHistory)
+                val expectedRedo = redoBeforeRelink.map(::rebindHistory)
+                tap("Relink original…", deck)
+                editor.deliverTiffRelink(alternate)
+                awaitVisible("Original relinked. Layer edits preserved.")
+                val rebound = awaitStandaloneTypedPro(editor, "exact TIFF alternate rebinds Current and Reset") {
+                    when {
+                        it.ownerId != before.ownerId -> "exact alternate changed owner"
+                        it.saveTarget != before.saveTarget -> "exact alternate changed the target"
+                        it.contentRevision != before.contentRevision -> "exact alternate changed the edit revision"
+                        it.sourceRevision != before.sourceRevision + 1 -> "expected one new source revision"
+                        it.selectedLayer != before.selectedLayer -> "exact alternate changed selected placement"
+                        it.document != expectedCurrent -> "exact alternate Current or placement differs"
+                        it.reset != expectedReset -> "exact alternate Reset or placement differs"
+                        else -> historyRefusal("Relinked Undo", expectedUndo, it.history.undo)
+                            ?: historyRefusal("Relinked Redo", expectedRedo, it.history.redo)
+                    }
+                }
+                assertMedia()
+                assertUnsavedRecord()
+                assertStandalone(rebound.ownerId)
+                editor.assertLaunchCounts(dng = 0, ordinary = 0, destination = 0, tiff = 2)
+
+                openProOptions()
+                tap("Save project")
+                awaitVisible("Editable Pro project saved")
+                val saved = requireNotNull(ProStore.loadNamed(fixture.storage, projectName))
+                assertEquals(old.project.id, saved.project.id)
+                assertEquals(old.project.name, saved.project.name)
+                assertNotEquals(old.project.version, saved.project.version)
+                val updatedRecord = record.readBytes()
+                assertFalse(oldRecord.contentEquals(updatedRecord))
+                assertEquals(saved.project.version, NativeWorkFiles.digest(updatedRecord))
+                assertArrayEquals(idBytes, sidecar.readBytes())
+                assertNull(saved.content.linkedWork)
+                assertEquals(expectedCurrent, saved.content.document)
+                assertEquals(expectedReset, saved.content.resetDocument)
+                val published = awaitStandaloneTypedPro(editor, "inline same-ID native Save acknowledgment") {
+                    when {
+                        it.ownerId != rebound.ownerId -> "Save changed the mounted owner"
+                        it.saveTarget.savedRef != saved.project -> "Save did not acknowledge the exact newer version"
+                        it.document != expectedCurrent -> "saved mounted Current differs"
+                        it.reset != expectedReset -> "saved mounted Reset differs"
+                        else -> null
+                    }
+                }
+
+                openNamedPro()
+                awaitVisible("Pro project opened")
+                val reopened = awaitStandaloneTypedPro(editor, "fresh named Open of the verified alternate") {
+                    when {
+                        it.ownerId == published.ownerId -> "the pre-Open owner is still mounted"
+                        it.saveTarget.savedRef != saved.project -> "named reopen selected a different version"
+                        it.document != expectedCurrent -> "reopened Current differs"
+                        it.reset != expectedReset -> "reopened Reset differs"
+                        else -> null
+                    }
+                }
+                assertStandalone(reopened.ownerId)
+                assertEquals(saved, ProStore.loadNamed(fixture.storage, projectName))
+                assertArrayEquals(updatedRecord, record.readBytes())
+                assertArrayEquals(idBytes, sidecar.readBytes())
+                assertMedia()
+                editor.assertLaunchCounts(dng = 0, ordinary = 0, destination = 0, tiff = 2)
+            }
+            completed = true
+        } finally {
+            // A failed observation does not prove that a native reader has released the inputs.
+            if (completed) fixture.close()
+        }
+    }
+
+    private fun awaitStandaloneTypedPro(
+        editor: RegularDngEditor, phase: String, refusal: (NativeProState) -> String?
+    ): NativeProState {
+        val deadline = SystemClock.elapsedRealtime() + 15_000L
+        var first: String? = null
+        var latest: String? = null
+        try {
+            val work = editor.awaitPro { state ->
+                refusal(state)?.let {
+                    if (first == null) first = it
+                    latest = it
+                    check(SystemClock.elapsedRealtime() < deadline) {
+                        "$phase expired; first=$first latest=$latest"
+                    }
+                    return@awaitPro false
+                }
+                check(SystemClock.elapsedRealtime() < deadline) {
+                    "$phase matched after its deadline; first=$first latest=$latest"
+                }
+                true
+            }
+            check(SystemClock.elapsedRealtime() < deadline) { "$phase returned after its deadline" }
+            return work
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("$phase timed out; first=${first ?: "no Pro sample"} latest=${latest ?: "no Pro sample"}", timeout)
         }
     }
 
