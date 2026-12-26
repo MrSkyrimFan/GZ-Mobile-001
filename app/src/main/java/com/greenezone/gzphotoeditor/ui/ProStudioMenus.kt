@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor.ui
 
 import android.content.ContentResolver
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.OperationCanceledException
@@ -32,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -54,6 +58,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -145,13 +150,33 @@ internal fun ProLayerList(
     onVisibility: (Int) -> Unit,
     thumbnailWorkKey: Any? = null
 ) {
+    val density = LocalDensity.current
+    val narrowLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+        density.fontScale >= 2f
+    val measuredWidth = if (narrowLandscape) remember { mutableIntStateOf(0) } else null
+    val minimumAction = with(density) { 48.dp.roundToPx() }
+    val compactInset = with(density) { 4.dp.roundToPx() }
+    val narrowWidth = with(density) { 320.dp.roundToPx() }
+    val compactWidth = measuredWidth?.let {
+        compactProLayerRowWidth(it.intValue, minimumAction, compactInset, narrowWidth)
+    }
+    val compact = compactWidth != null
+    val observeWidth = measuredWidth?.let { measurement ->
+        Modifier.onSizeChanged { measurement.intValue = it.width }
+    } ?: Modifier
+    val visibilityWidth = compactWidth?.let { with(density) { (it - minimumAction).toDp() } }
+    val visibilitySize = if (visibilityWidth != null) {
+        Modifier.widthIn(min = 48.dp, max = visibilityWidth)
+    } else Modifier.widthIn(min = 48.dp)
     val duplicateNames = remember(document.layers) {
         document.layers.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
     }
-    Column(Modifier.fillMaxWidth().testTag("pro-layer-list").selectableGroup().padding(horizontal = 10.dp)) {
+    Column(Modifier.fillMaxWidth().then(observeWidth).testTag("pro-layer-list").selectableGroup()
+        .padding(horizontal = if (compact) 4.dp else 10.dp)) {
         document.layers.indices.reversed().forEach { index ->
             val layer = document.layers[index]
-            val targetName = if (layer.name in duplicateNames) "${layer.name}, layer ${index + 1}" else layer.name
+            val duplicate = layer.name in duplicateNames
+            val targetName = if (duplicate) "${layer.name}, layer ${index + 1}" else layer.name
             key(layer.layerId, layer.nativePlacementId, index.takeIf {
                 layer.layerId == null && layer.nativePlacementId == null
             }) {
@@ -161,39 +186,68 @@ internal fun ProLayerList(
                         Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-layer-" + index)
                             .selectable(isSelected, enabled = enabled, role = Role.RadioButton,
                                 onClick = { onSelect(index) })
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                            .padding(horizontal = if (compact) 2.dp else 6.dp, vertical = if (compact) 4.dp else 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ProLayerThumbnail(layer, enabled, thumbnailWorkKey)
+                        if (!compact) ProLayerThumbnail(layer, enabled, thumbnailWorkKey)
                         Column(Modifier.weight(1f)) {
-                            Text(targetName, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                fontWeight = FontWeight.SemiBold, color = if (isSelected) EditorMint else EditorWhite)
-                            Text(
-                                listOfNotNull(layer.kind.label, "Mask".takeIf { layer.mask != null || layer.paintedMask != null },
-                                    layer.blend.label, "${(100 * layer.opacity).toInt()}%").joinToString(" · "),
-                                fontSize = 11.sp, color = EditorMuted
-                            )
+                            val titleColor = if (isSelected) EditorMint else EditorWhite
+                            if (compact) {
+                                Text(AnnotatedString(targetName), fontWeight = FontWeight.SemiBold, color = titleColor)
+                            } else {
+                                Text(targetName, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    fontWeight = FontWeight.SemiBold, color = titleColor)
+                                ProLayerListDetails(layer)
+                            }
                         }
                     }
                     TextButton(
                         onClick = { onVisibility(index) },
                         enabled = enabled,
-                        modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
+                        modifier = Modifier.heightIn(min = 48.dp).then(visibilitySize)
                             .testTag("pro-layer-visibility-" + index)
                             .semantics {
                                 contentDescription = (if (layer.visible) "Hide " else "Show ") + targetName
                                 stateDescription = if (layer.visible) "Layer visibility on" else "Layer visibility off"
                             },
-                        contentPadding = PaddingValues(horizontal = 8.dp)
+                        contentPadding = PaddingValues(horizontal = if (compact) 2.dp else 8.dp)
                     ) {
-                        Text(if (layer.visible) "Visible" else "Hidden", color = EditorMuted)
+                        val visibilityLabel = if (layer.visible) "Visible" else "Hidden"
+                        if (compact) {
+                            Text(AnnotatedString(visibilityLabel), color = EditorMuted)
+                        } else {
+                            Text(visibilityLabel, color = EditorMuted)
+                        }
+                    }
+                }
+                if (compact) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        ProLayerThumbnail(layer, enabled, thumbnailWorkKey)
+                        ProLayerListDetails(layer, Modifier.weight(1f), ordinal = if (duplicate) index + 1 else null)
                     }
                 }
                 HorizontalDivider()
             }
         }
     }
+}
+
+private fun compactProLayerRowWidth(width: Int, minimumAction: Int, inset: Int, narrowWidth: Int): Int? {
+    val rowWidth = width - 2 * inset
+    return rowWidth.takeIf { width <= narrowWidth && it >= 2 * minimumAction }
+}
+
+@Composable
+private fun ProLayerListDetails(layer: ProLayer, modifier: Modifier = Modifier, ordinal: Int? = null) {
+    Text(
+        listOfNotNull(ordinal?.let { "Layer $it" }, layer.kind.label,
+            "Mask".takeIf { layer.mask != null || layer.paintedMask != null },
+            layer.blend.label, "${(100 * layer.opacity).toInt()}%").joinToString(" · "),
+        modifier = modifier, fontSize = 11.sp, color = EditorMuted
+    )
 }
 
 @Composable
