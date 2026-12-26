@@ -9,7 +9,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -31,6 +33,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -39,16 +42,26 @@ import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProLiquifyMode
 import com.greenezone.gzphotoeditor.editor.ProLiquifyRaster
 import com.greenezone.gzphotoeditor.editor.ProLiquifyRegion
+import com.greenezone.gzphotoeditor.editor.ProMaskPoint
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.ui.ProCanvasFrame
 import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.OutputStream
+import java.nio.file.DirectoryIteratorException
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
+import java.util.Base64
+import java.util.UUID
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -1014,6 +1027,291 @@ class AndroidProLiquifyGestureTest {
         assertArrayEquals(original, bytes(work.photo))
     }
 
+    @Test fun photographedShoulderReshapeAndFollowingFabricSurviveNamedOpen() {
+        val original = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("p16/met-marie-spartali-271520.jpg").use { it.readBytes() }
+        val size = ProPixelSize(436, 624)
+        val sha = MessageDigest.getInstance("SHA-256").digest(original)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        assertEquals(55_812, original.size)
+        assertEquals("092936d2b6fae4e0d5b5639b95a6699364fd189c0cbda4e2213fef0a6d7ff878", sha)
+        val reference = requireNotNull(BitmapFactory.decodeByteArray(original, 0, original.size))
+        val sourcePixels = try {
+            assertEquals(size.width, reference.width)
+            assertEquals(size.height, reference.height)
+            IntArray(size.width * size.height).also {
+                reference.getPixels(it, 0, size.width, 0, 0, size.width, size.height)
+            }
+        } finally {
+            reference.recycle()
+        }
+        val warpArea = ProLiquifyRegion(262, 282, 395, 475)
+        val fabricArea = ProLiquifyRegion(278, 386, 388, 474)
+        fun sourceTouch(start: Offset, end: Offset? = null) {
+            val viewport = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+            canvas.performTouchInput {
+                val frame = ProCanvasFrame(width.toFloat(), height.toFloat(), size.width, size.height, viewport)
+                val from = frame.screen(start.x, start.y)
+                if (end == null) click(from)
+                else swipe(from, frame.screen(end.x, end.y), durationMillis = 350)
+            }
+        }
+        fun verifyStrokeEndpoints(points: List<ProMaskPoint>, start: Offset, end: Offset) {
+            assertTrue("Expected a moving brush stroke; recorded point count=" + points.size, points.size >= 2)
+            for ((actual, target) in listOf(points.first() to start, points.last() to end)) {
+                assertEquals("Recorded source stroke x", target.x, actual.x * size.width, 1f)
+                assertEquals("Recorded source stroke y", target.y, actual.y * size.height, 1f)
+            }
+        }
+        fun chooseArea(area: ProLiquifyRegion) {
+            tag("pro-liquify-area-open")
+            waitPhotographText("Tap the first corner on the photo.")
+            sourceTouch(Offset(area.left.toFloat(), area.top.toFloat()))
+            waitPhotographText("Tap the opposite corner on the photo.")
+            sourceTouch(Offset(area.right.toFloat(), area.bottom.toFloat()))
+            waitPhotographText("Liquify will reshape inside the outlined area.")
+        }
+        fun progress(id: String, value: Float) {
+            rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+        }
+
+        withWork(sourceJpeg = original) { work, owned ->
+            option("New Photo")
+            awaitPhotograph("Mounted photograph source") {
+                val document = snapshot(work).document
+                val layer = document.layers.singleOrNull()
+                when {
+                    layer == null -> "Expected one editable photo layer; observed no unique layer"
+                    layer.uri != work.photo.toString() -> "Expected exact original URI; observed a different URI"
+                    layer.sourceSize != size -> "Expected original size " + size + "; observed " + layer.sourceSize
+                    document.canvasSize != size -> "Expected full photographic canvas " + size + "; observed " + document.canvasSize
+                    else -> null
+                }
+            }
+            assertArrayEquals(original, bytes(work.photo))
+            awaitPhotograph("Editable Pro canvas") {
+                val count = rule.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+                    .fetchSemanticsNodes().size
+                if (count == 1) null else "Expected one editable canvas; observed " + count
+            }
+            rule.openProTool("Subject")
+            tag("pro-liquify-open")
+            chooseArea(warpArea)
+            tag("pro-liquify-mode-freeze")
+            progress("pro-liquify-radius", .045f)
+            val freezeStart = Offset(342f, 325f)
+            val freezeEnd = Offset(367f, 325f)
+            sourceTouch(freezeStart, freezeEnd)
+            awaitPhotographicStrokes(work, 1)
+            val protected = snapshot(work)
+            val freeze = protected.record.strokes.single()
+            assertEquals(ProLiquifyMode.FREEZE, freeze.mode)
+            assertEquals(.045f, freeze.radius, .001f)
+            verifyStrokeEndpoints(freeze.points, freezeStart, freezeEnd)
+            assertEquals(size, protected.record.source.size)
+            assertEquals(original.size.toLong(), protected.record.source.bytes)
+            assertEquals(sha, protected.record.source.sha256)
+
+            tag("pro-liquify-mode-push")
+            progress("pro-liquify-radius", .17f)
+            val pushStart = Offset(329f, 373f)
+            val pushEnd = Offset(370f, 373f)
+            sourceTouch(pushStart, pushEnd)
+            awaitPhotographicStrokes(work, 2)
+            val warped = snapshot(work)
+            val push = warped.record.strokes.last()
+            assertEquals(freeze, warped.record.strokes.first())
+            assertEquals(ProLiquifyMode.PUSH, push.mode)
+            assertEquals(.17f, push.radius, .001f)
+            assertEquals(100, push.strength)
+            assertEquals(warpArea, push.region)
+            verifyStrokeEndpoints(push.points, pushStart, pushEnd)
+            assertEquals(protected.document, warped.session.history.undo.last().document)
+            assertEquals(protected.session.history.undo.size + 1, warped.session.history.undo.size)
+
+            chooseArea(fabricArea)
+            assertEquals(warped.document, snapshot(work).document)
+            openRetexture()
+            tag("pro-retexture-fill-area")
+            progress("pro-retexture-scale", 9f)
+            progress("pro-retexture-relief", 70f)
+            rule.onNodeWithTag("pro-retexture-follow-liquify").assertIsNotSelected()
+            tag("pro-retexture-follow-liquify")
+            rule.onNodeWithTag("pro-retexture-follow-liquify").assertIsSelected()
+            waitPhotographText("Texture preview ready.")
+            assertEquals(warped.document, snapshot(work).document)
+            tag("pro-retexture-apply")
+            awaitPhotograph("Editable source-following fabric") {
+                val material = snapshot(work).document.layers.singleOrNull()?.liquify?.material
+                when {
+                    material == null -> "Expected an editable material record; observed none"
+                    material.baseRegion != fabricArea ->
+                        "Expected fabric area " + fabricArea + "; observed " + material.baseRegion
+                    !material.followsWarp -> "Expected Follow Liquify enabled; observed fixed grid"
+                    material.period != 9 -> "Expected 9 px fabric period; observed " + material.period
+                    material.relief != 70 -> "Expected 70% relief; observed " + material.relief
+                    else -> null
+                }
+            }
+            val textured = snapshot(work)
+            assertEquals(warped.record.strokes, textured.record.strokes)
+            assertEquals(warped.record.source, textured.record.source)
+            assertEquals(warped.document, textured.session.history.undo.last().document)
+            assertEquals(warped.session.history.undo.size + 1, textured.session.history.undo.size)
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            awaitPhotograph("Named photograph saved") {
+                val ref = snapshot(work).session.saveTarget.savedRef
+                if (ref?.name == work.name) null else "Expected this named Save target; reference present=" + (ref != null)
+            }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(textured.document, saved.content.document)
+            val priorOwner = snapshot(work).session.ownerId
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitPhotographText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            awaitPhotograph("Fresh named photograph reopen") {
+                val reopened = snapshot(work)
+                when {
+                    reopened.session.ownerId == priorOwner -> "Expected a fresh owner; observed the saved live owner"
+                    reopened.session.saveTarget.savedRef != saved.project ->
+                        "Expected the exact named version; observed reference present=" +
+                            (reopened.session.saveTarget.savedRef != null)
+                    reopened.document != saved.content.document -> "Expected the exact editable saved document"
+                    else -> null
+                }
+            }
+            assertEquals(textured.record, snapshot(work).record)
+            val decoded = exportPng(work, owned, chooseFormat = true, size = size, requireOwnedRetirement = true)
+            fun at(x: Int, y: Int) = y * size.width + x
+            val shoulder = at(350, 360)
+            val protectedLandmark = at(357, 326)
+            val pleat = at(342, 400)
+            val exterior = at(224, 404)
+            assertPhotographRgb("Original shoulder", sourcePixels[shoulder], 170, 151, 118, 5)
+            assertPhotographRgb("Reshaped shoulder", decoded[shoulder], 216, 197, 154, 12)
+            assertPhotographRgb("Original Freeze landmark", sourcePixels[protectedLandmark], 201, 181, 144, 5)
+            assertEquals("Freeze retains the original landmark", sourcePixels[protectedLandmark], decoded[protectedLandmark])
+            assertPhotographRgb("Original pleat", sourcePixels[pleat], 135, 114, 93, 5)
+            // Independent references for unchanged, warp-only and fixed-grid output all lie outside this band.
+            assertPhotographRgb("Following pleat", decoded[pleat], 166, 148, 130, 12)
+            assertEquals("Independent exterior sample", sourcePixels[exterior], decoded[exterior])
+            for (index in decoded.indices) {
+                val x = index % size.width
+                val y = index / size.width
+                if (x !in warpArea.left until warpArea.right || y !in warpArea.top until warpArea.bottom) {
+                    if (sourcePixels[index] != decoded[index]) {
+                        assertEquals("Original pixel outside the chosen rectangle at ($x,$y)", sourcePixels[index], decoded[index])
+                    }
+                }
+            }
+            rule.runOnIdle {
+                assertEquals(1, work.pickedPhotos)
+                assertEquals(1, work.outputPickers)
+            }
+            emitPhotographicVisual(sourcePixels, decoded, size)
+            assertArrayEquals(original, bytes(work.photo))
+        }
+    }
+
+    private fun emitPhotographicVisual(before: IntArray, after: IntArray, size: ProPixelSize) {
+        val atlas = Bitmap.createBitmap(P16_VISUAL_WIDTH * 2, P16_VISUAL_HEIGHT, Bitmap.Config.ARGB_8888)
+        val encoded = try {
+            atlas.setHasAlpha(false)
+            val start = P16_VISUAL_TOP * size.width + P16_VISUAL_LEFT
+            atlas.setPixels(before, start, size.width, 0, 0, P16_VISUAL_WIDTH, P16_VISUAL_HEIGHT)
+            atlas.setPixels(after, start, size.width, P16_VISUAL_WIDTH, 0, P16_VISUAL_WIDTH, P16_VISUAL_HEIGHT)
+            ByteArrayOutputStream().use { output ->
+                check(atlas.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                    "Could not encode the approved photographic comparison"
+                }
+                output.toByteArray()
+            }
+        } finally {
+            atlas.recycle()
+        }
+        photographicVisualMessages(encoded, UUID.randomUUID().toString()).forEach { Log.i(P16_VISUAL_TAG, it) }
+    }
+
+    private fun photographicVisualMessages(png: ByteArray, run: String): List<String> {
+        check(png.size in 1..P16_VISUAL_MAX_BYTES) { "Photographic comparison exceeded its evidence limit" }
+        val digest = MessageDigest.getInstance("SHA-256").digest(png)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val count = (png.size + P16_VISUAL_CHUNK_BYTES - 1) / P16_VISUAL_CHUNK_BYTES
+        val identity = "v=1 case=met271520-follow-liquify run=" + run
+        val roi = "$P16_VISUAL_LEFT,$P16_VISUAL_TOP,$P16_VISUAL_WIDTH,$P16_VISUAL_HEIGHT"
+        val dimensions = (P16_VISUAL_WIDTH * 2).toString() + "x" + P16_VISUAL_HEIGHT
+        return buildList {
+            add("BEGIN $identity roi=$roi image=$dimensions bytes=${png.size} sha256=$digest chunks=$count")
+            for (index in 0 until count) {
+                val start = index * P16_VISUAL_CHUNK_BYTES
+                val end = minOf(start + P16_VISUAL_CHUNK_BYTES, png.size)
+                val encoded = Base64.getEncoder().encodeToString(png.copyOfRange(start, end))
+                add("CHUNK $identity index=${index + 1}/$count data=$encoded")
+            }
+            add("END $identity sha256=$digest")
+        }
+    }
+
+    private fun awaitPhotographicStrokes(work: Work, count: Int) = awaitPhotograph("Authored photo stroke") {
+        val actual = snapshot(work).document.layers.singleOrNull()?.liquify?.strokes?.size ?: 0
+        if (actual == count) null else "Expected " + count + " authored strokes; observed " + actual
+    }
+
+    private fun waitPhotographText(label: String) = awaitPhotograph(label) {
+        val count = rule.onAllNodesWithText(label, substring = false).fetchSemanticsNodes().size
+        if (count == 1) null else "Expected one exact mounted label; observed " + count
+    }
+
+    private fun awaitPhotograph(stage: String, refusal: () -> String?) {
+        val deadline = SystemClock.elapsedRealtime() + 15_000L
+        var first: String? = null
+        var latest: String? = null
+        var sampled = false
+        fun detail(now: Long): String {
+            val missing = if (sampled) "none" else "no sample"
+            return stage + " expected before elapsedRealtime=" + deadline + "; observed=" + now +
+                "; first refusal=" + (first ?: missing) + "; latest refusal=" + (latest ?: missing)
+        }
+        try {
+            rule.waitUntil(15_000L) {
+                val before = SystemClock.elapsedRealtime()
+                if (before >= deadline) throw AssertionError(detail(before) + "; deadline before sample")
+                val sample = refusal()
+                val after = SystemClock.elapsedRealtime()
+                sampled = true
+                if (sample != null) {
+                    if (first == null) first = sample
+                    latest = sample
+                }
+                if (after >= deadline) throw AssertionError(detail(after) + "; sample returned at or after cutoff")
+                sample == null
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError(detail(SystemClock.elapsedRealtime()) + "; wait exhausted", timeout)
+        }
+    }
+
+    private fun assertPhotographRgb(label: String, pixel: Int, red: Int, green: Int, blue: Int, tolerance: Int) {
+        val actual = listOf(Color.red(pixel), Color.green(pixel), Color.blue(pixel))
+        val expected = listOf(red, green, blue)
+        assertTrue(label + " expected " + expected + " within " + tolerance + "; observed " + actual,
+            photographRgbMatches(actual, expected, tolerance))
+        assertEquals(label + " alpha", 255, Color.alpha(pixel))
+    }
+
+    private fun photographRgbMatches(actual: List<Int>, expected: List<Int>, tolerance: Int): Boolean =
+        actual.zip(expected).all { (read, target) -> kotlin.math.abs(read - target) <= tolerance }
+
     private fun foldedSubjectPixel(index: Int): Int {
         val x = index % EDGE
         val y = index / EDGE
@@ -1100,7 +1398,10 @@ class AndroidProLiquifyGestureTest {
         tapText(label, scroll = true)
     }
 
-    private fun exportPng(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
+    private fun exportPng(
+        work: Work, owned: MutableList<Uri>, chooseFormat: Boolean, size: ProPixelSize = ProPixelSize(EDGE, EDGE),
+        requireOwnedRetirement: Boolean = false
+    ): IntArray {
         val output = fixturePng(work.ownedPngDir, "output", owned) { it.write(byteArrayOf(31, 47, 59, 71)) }
         rule.runOnIdle { work.output = output }
         option("Export image…")
@@ -1109,17 +1410,26 @@ class AndroidProLiquifyGestureTest {
             tapText("PNG · Lossless")
         }
         tapText("Save PNG")
-        rule.waitUntil(15_000) {
+        awaitPhotograph("Stock Pro PNG delivery") {
             val png = bytes(output)
-            png.size > PNG_END.size && png.takeLast(PNG_END.size) == PNG_END &&
-                PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO) == null
+            when {
+                png.size <= PNG_END.size -> "Expected PNG body; observed " + png.size + " bytes"
+                png.takeLast(PNG_END.size) != PNG_END -> "Expected PNG end chunk; observed incomplete file"
+                requireOwnedRetirement -> photographicExportRefusal(work.context.filesDir.toPath())
+                else -> {
+                    val pending = PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO)
+                    if (pending == null) null else "Expected retired export request; observed " + pending.phase
+                }
+            }
         }
-        waitText("Exported 64 × 64.", substring = true)
+        waitText("Exported " + size.width + " × " + size.height + ".", substring = true)
         val image = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
         try {
-            assertEquals(EDGE, image.width)
-            assertEquals(EDGE, image.height)
-            return IntArray(EDGE * EDGE).also { image.getPixels(it, 0, EDGE, 0, 0, EDGE, EDGE) }
+            assertEquals(size.width, image.width)
+            assertEquals(size.height, image.height)
+            return IntArray(size.width * size.height).also {
+                image.getPixels(it, 0, size.width, 0, 0, size.width, size.height)
+            }
         } finally {
             image.recycle()
         }
@@ -1128,6 +1438,7 @@ class AndroidProLiquifyGestureTest {
     private fun withWork(
         sourcePixel: (Int) -> Int = { index -> if (index % EDGE < EDGE / 2) Color.RED else Color.BLUE },
         useOwnedPngs: Boolean = false,
+        sourceJpeg: ByteArray? = null,
         test: (Work, MutableList<Uri>) -> Unit
     ) {
         val activity = rule.activity
@@ -1140,13 +1451,17 @@ class AndroidProLiquifyGestureTest {
         val owned = mutableListOf<Uri>()
         var fixture: Work? = null
         var ownedPngDir: File? = null
+        var failure: Throwable? = null
         try {
             if (useOwnedPngs) {
                 val root = File(activity.filesDir, "collage-package-sources-v1")
                 check(root.mkdirs() || root.isDirectory)
                 ownedPngDir = Files.createTempDirectory(root.toPath(), "gz-liquify-area-").toFile()
             }
-            val photo = fixturePng(ownedPngDir, "source", owned) { out ->
+            val photo = if (sourceJpeg != null) {
+                media("source", write = { it.write(sourceJpeg) }, extension = "jpg", mime = "image/jpeg")
+                    .also { owned += it }
+            } else fixturePng(ownedPngDir, "source", owned) { out ->
                 val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
                 try {
                     val pixels = IntArray(EDGE * EDGE, sourcePixel)
@@ -1173,15 +1488,57 @@ class AndroidProLiquifyGestureTest {
                 }
             }
             test(current, owned)
+        } catch (problem: Throwable) {
+            failure = problem
+            throw problem
         } finally {
-            fixture?.let { current ->
-                rule.runOnIdle { current.mounted.value = false }
-                rule.waitForIdle()
-                ProStore.delete(context, current.name)
+            // The single photographic overlay runs in an exclusive disposable guest.
+            // Its readers can retain the input after the surface detaches, so guest retirement owns these files.
+            cleanupLiquifyFixture(failure, retainForGuestDisposal = sourceJpeg != null) {
+                fixture?.let { current ->
+                    rule.runOnIdle { current.mounted.value = false }
+                    rule.waitForIdle()
+                    ProStore.delete(context, current.name)
+                }
+                owned.forEach { resolver.delete(it, null, null) }
+                ownedPngDir?.let { check(it.deleteRecursively()) }
+                folder.deleteRecursively()
             }
-            owned.forEach { resolver.delete(it, null, null) }
-            ownedPngDir?.let { check(it.deleteRecursively()) }
-            folder.deleteRecursively()
+        }
+    }
+
+    private fun photographicExportRefusal(files: Path): String? {
+        // The isolated fixture has only this export. Include pending, backup and provisional files.
+        val directory = files.resolve("pending-exports")
+        return try {
+            if (!Files.readAttributes(files, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS).isDirectory) {
+                return "Expected the invocation file directory"
+            }
+            val journal = try {
+                Files.readAttributes(directory, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            } catch (_: NoSuchFileException) {
+                return null
+            }
+            if (!journal.isDirectory) return "Expected an export journal directory"
+            Files.newDirectoryStream(directory).use { entries ->
+                if (entries.iterator().hasNext()) "Export journal directory still contains possible authoritative state" else null
+            }
+        } catch (failure: IOException) {
+            "Could not verify export retirement (" + failure.javaClass.simpleName + ")"
+        } catch (failure: DirectoryIteratorException) {
+            "Could not enumerate export state (" + failure.javaClass.simpleName + ")"
+        } catch (failure: SecurityException) {
+            "Could not access export state (" + failure.javaClass.simpleName + ")"
+        }
+    }
+
+    private fun cleanupLiquifyFixture(primary: Throwable?, retainForGuestDisposal: Boolean, cleanup: () -> Unit) {
+        if (retainForGuestDisposal) return
+        try {
+            cleanup()
+        } catch (failure: Throwable) {
+            if (primary == null) throw failure
+            if (failure !== primary) primary.addSuppressed(failure)
         }
     }
 
@@ -1193,10 +1550,12 @@ class AndroidProLiquifyGestureTest {
         return FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
     }
 
-    private fun media(role: String, write: (OutputStream) -> Unit): Uri {
+    private fun media(
+        role: String, write: (OutputStream) -> Unit, extension: String = "png", mime: String = "image/png"
+    ): Uri {
         val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-liquify-$role-${System.nanoTime()}.png")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-liquify-$role-${System.nanoTime()}.$extension")
+            put(MediaStore.Images.Media.MIME_TYPE, mime)
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }))
         try {
@@ -1239,6 +1598,13 @@ class AndroidProLiquifyGestureTest {
 
     private companion object {
         const val EDGE = 64
+        const val P16_VISUAL_TAG = "GzP16Visual"
+        const val P16_VISUAL_LEFT = 312
+        const val P16_VISUAL_TOP = 312
+        const val P16_VISUAL_WIDTH = 72
+        const val P16_VISUAL_HEIGHT = 104
+        const val P16_VISUAL_MAX_BYTES = 65_536
+        const val P16_VISUAL_CHUNK_BYTES = 768
         val TEXTURE_SOURCE = Color.rgb(96, 96, 96)
         val PNG_END = byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126).toList()
     }
