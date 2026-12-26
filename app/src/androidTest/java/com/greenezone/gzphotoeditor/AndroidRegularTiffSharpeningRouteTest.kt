@@ -5,11 +5,21 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
+import android.view.View
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -20,6 +30,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isDialog
@@ -40,7 +51,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.FileProvider
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ColorBand
@@ -95,6 +108,7 @@ import com.greenezone.gzphotoeditor.editor.NativeProContextTool
 import com.greenezone.gzphotoeditor.editor.NativeProContextViewport
 import com.greenezone.gzphotoeditor.editor.NativeProViewContext
 import com.greenezone.gzphotoeditor.editor.NativeProViewTarget
+import com.greenezone.gzphotoeditor.editor.NativeProState
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkCodec
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
@@ -121,6 +135,7 @@ import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import com.greenezone.gzphotoeditor.ui.RegularDevelopLookTags
+import com.greenezone.gzphotoeditor.ui.nativeWorkMessage
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataInputStream
@@ -1305,6 +1320,678 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(standalone, ProStore.loadNamed(fixture.storage, proName))
                 }
             }
+        }
+    }
+
+    @Test fun standaloneTypedTiffRelinksCurrentAndResetThroughNamedReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val profile = RegularWorkingProfile.DISPLAY_P3
+        val profileBytes = PrecisionWorkingProfiles.bytes(profile.space)
+        val size = ProPixelSize(WIDTH, HEIGHT)
+        val projectName = "Standalone Relink " + java.util.UUID.randomUUID().toString().take(8)
+        val redoName = "Renamed TIFF layer"
+        fun image(changed: Boolean): ByteArray = ByteArrayOutputStream().also { output ->
+            PrecisionTiff16.writeLinearRgb(WIDTH, HEIGHT, output, profile.space, profileBytes, hasAlpha = true) { y, row ->
+                for (x in 0 until WIDTH) {
+                    val start = x * 4
+                    row[start] = if (changed && x == 128 && y == 32) .68f else .30f + x * .0001f
+                    row[start + 1] = .21f
+                    row[start + 2] = .14f
+                    row[start + 3] = when {
+                        y == 32 && x == 128 -> .5f
+                        y == 32 && x == 129 -> 0f
+                        else -> 1f
+                    }
+                }
+            }
+        }.toByteArray()
+
+        val original = image(changed = false)
+        val wrong = image(changed = true)
+        assertEquals("The negative TIFF has the same byte length", original.size, wrong.size)
+        val originalSamples = Tiff(original)
+        val wrongSamples = Tiff(wrong)
+        assertNotEquals(originalSamples.channel(128, 32, 0), wrongSamples.channel(128, 32, 0))
+        for (channel in 1..3) assertEquals(originalSamples.channel(128, 32, channel), wrongSamples.channel(128, 32, channel))
+        val identity = RegularPrecisionSource.Identity(NativeWorkFiles.digest(original), original.size.toLong(), WIDTH, HEIGHT)
+        val wrongIdentity = RegularPrecisionSource.Identity(NativeWorkFiles.digest(wrong), wrong.size.toLong(), WIDTH, HEIGHT)
+        assertNotEquals(identity.sha256, wrongIdentity.sha256)
+        val typed = ProPrecisionBridge.photoRef(identity, profile, sourceFormat = RegularPrecisionFormat.TIFF16)
+
+        fun exactText(value: String): SemanticsMatcher = hasText(value, substring = false)
+        fun tap(label: String, scope: SemanticsMatcher? = null) {
+            val text = exactText(label)
+            val target = if (scope == null) text else text and hasAnyAncestor(scope)
+            val count = compose.onAllNodes(target).fetchSemanticsNodes().size
+            check(count == 1) { "$label in its active surface expected=1 observed=$count" }
+            val node = compose.onNode(target)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled()
+            assertTrue("$label must expose the real click action",
+                SemanticsActions.OnClick in node.fetchSemanticsNode().config)
+            node.performTouchInput { click(center) }
+        }
+        fun awaitVisible(label: String, target: SemanticsMatcher = exactText(label)) {
+            val cutoff = SystemClock.elapsedRealtime() + 15_000L
+            var latest = "no label sample"
+            try {
+                compose.waitUntil(label, 15_000) {
+                    val matches = compose.onAllNodes(target).fetchSemanticsNodes()
+                    val settled = matches.size == 1 && matches.single().layoutInfo.isAttached &&
+                        matches.single().layoutInfo.isPlaced && !matches.single().boundsInWindow.isEmpty
+                    latest = if (matches.size != 1) "label count expected=1 observed=${matches.size}"
+                        else if (!settled) "matching label is detached, unplaced or clipped" else "label is placed"
+                    check(SystemClock.elapsedRealtime() < cutoff) { "$label expired; last=$latest" }
+                    settled
+                }
+            } catch (timeout: ComposeTimeoutException) {
+                throw AssertionError("$label timed out; last=$latest", timeout)
+            }
+        }
+        fun openProOptions() {
+            compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+        }
+        fun openNamedPro() {
+            openProOptions()
+            tap("Open project…")
+            val shelf = isDialog() and hasAnyDescendant(exactText("Saved Pro projects"))
+            awaitVisible("named standalone Pro row", exactText(projectName) and hasAnyAncestor(shelf))
+            tap(projectName, shelf)
+        }
+
+        val deck = hasTestTag("pro-active-deck")
+        val fixture = RegularDngWorkspace(context)
+        var completed = false
+        try {
+            val source = fixture.tiff("standalone-pro-typed-registered", original)
+            val alternate = fixture.tiff("standalone-pro-typed-exact-alternate", original)
+            val wrongAlternate = fixture.tiff("standalone-pro-typed-wrong-alternate", wrong)
+            assertEquals(3, setOf(source, alternate, wrongAlternate).size)
+            val layer = ProImageGeometry.recordImport(ProLayer(source.toString(), name = "Original photo",
+                layerId = java.util.UUID.randomUUID().toString(), precisionPng16 = typed), size)
+            val canvas = ProDocument(layers = listOf(layer), background = ProBackground.TRANSPARENT,
+                sourceAspectRatio = size.aspect, canvasSize = size)
+            val seeded = canvas.copy(sourceCanvasSetup = ProCanvasSetup.from(canvas))
+            assertTrue(ProStore.save(fixture.storage, projectName, seeded, seeded))
+            val old = requireNotNull(ProStore.loadNamed(fixture.storage, projectName))
+            assertEquals(projectName, old.project.name)
+            assertEquals(old.content.document, old.content.resetDocument)
+            assertEquals(typed, old.content.document.layers.single().precisionPng16)
+            assertEquals(source.toString(), old.content.document.layers.single().uri)
+            assertNull(old.content.linkedWork)
+            val stem = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(old.project.name.toByteArray(Charsets.UTF_8))
+            val record = File(fixture.storage.filesDir, "gz_pro_projects/$stem.gzpro")
+            val sidecar = File(fixture.storage.filesDir, "named-project-identities/pro/$stem.id")
+            val oldRecord = record.readBytes()
+            val idBytes = sidecar.readBytes()
+            assertEquals(old.project.version, NativeWorkFiles.digest(oldRecord))
+            assertEquals(old.project.id, idBytes.toString(Charsets.UTF_8))
+
+            fun assertMedia() {
+                assertArrayEquals(original, fixture.read(source))
+                assertArrayEquals(original, fixture.read(alternate))
+                assertArrayEquals(wrong, fixture.read(wrongAlternate))
+            }
+            fun assertUnsavedRecord() {
+                assertArrayEquals(oldRecord, record.readBytes())
+                assertArrayEquals(idBytes, sidecar.readBytes())
+                assertEquals(old, ProStore.loadNamed(fixture.storage, projectName))
+            }
+
+            // This TIFF must be a valid alternate source on its own terms, so wrong-byte refusal
+            // cannot be explained by invalid TIFF structure or an incompatible working profile.
+            ProPrecisionBridge.open(fixture.storage.contentResolver, wrongAlternate, wrongIdentity, profile,
+                RegularPrecisionFormat.TIFF16) {}
+            assertMedia()
+
+            fixture.withEditor(compose) { editor ->
+                val workspace = compose.onNode(hasContentDescription("Choose editing workspace", substring = false) and isEnabled())
+                awaitVisible("mounted workspace picker for standalone Pro",
+                    hasContentDescription("Choose editing workspace", substring = false))
+                workspace.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                tap("Photo editing Pro")
+                awaitVisible("Photo Pro ▾")
+                openNamedPro()
+                val opened = awaitStandaloneTypedPro(editor, "standalone named TIFF initial Open") {
+                    when {
+                        it.saveTarget.savedRef != old.project -> "initial saved reference differs"
+                        it.document != old.content.document -> "initial Current differs"
+                        it.reset != old.content.resetDocument -> "initial Reset differs"
+                        else -> null
+                    }
+                }
+                fun assertStandalone(owner: String) = runBlocking {
+                    val recovered = fixture.store.recover()
+                    check(recovered is NativeWorkResult.Ok) { "Standalone Pro catalog unreadable: $recovered" }
+                    assertEquals(NativeWorkMode.PRO, recovered.value.route)
+                    val loaded = fixture.store.load(requireNotNull(recovered.value.active).ref)
+                    check(loaded is NativeWorkResult.Ok) { "Standalone Pro root unreadable: $loaded" }
+                    assertEquals(NativeWorkMode.PRO, loaded.value.state.mode)
+                    assertEquals(owner, loaded.value.state.pro?.ownerId)
+                    assertNull("No Regular companion may supply the alternate-source result", loaded.value.state.regular)
+                    assertNull("A linked root cannot qualify the standalone action", loaded.value.state.link)
+                }
+                assertStandalone(opened.ownerId)
+
+                val mountedLayer = opened.document.layers.single()
+                val placement = requireNotNull(mountedLayer.nativePlacementId)
+                val openedEntry = ProHistoryEntry(opened.document, opened.reset, opened.selectedLayer, opened.saveTarget)
+                assertTrue("The named Open retained the preceding empty canvas",
+                    opened.history.undo.lastOrNull()?.document?.layers?.isEmpty() == true)
+                assertTrue("The named Open cleared Redo", opened.history.redo.isEmpty())
+                val opacified = opened.document.copy(layers = listOf(mountedLayer.copy(opacity = .5f)))
+                compose.openProTool("Blend")
+                compose.onNodeWithTag("pro-layer-opacity").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
+                awaitStandaloneTypedPro(editor, "the mounted opacity edit before relink") {
+                    when {
+                        it.ownerId != opened.ownerId -> "opacity edit owner differs"
+                        it.document != opacified -> "opacity Current differs"
+                        it.reset != opened.reset -> "opacity altered Reset"
+                        else -> null
+                    }
+                }
+
+                compose.openProTool("Layers")
+                tap("Rename", deck)
+                val renameDialog = isDialog() and hasAnyDescendant(exactText("Rename layer"))
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(renameDialog)).assertIsDisplayed()
+                    .performTextReplacement(redoName)
+                tap("Save", renameDialog)
+                val renamed = opacified.copy(layers = listOf(opacified.layers.single().copy(name = redoName)))
+                awaitStandaloneTypedPro(editor, "the mounted rename before Undo") {
+                    when {
+                        it.ownerId != opened.ownerId -> "rename owner differs"
+                        it.document != renamed -> "rename Current differs"
+                        it.reset != opened.reset -> "rename altered Reset"
+                        else -> null
+                    }
+                }
+
+                fun historyRefusal(
+                    branch: String, expected: List<ProHistoryEntry>, actual: List<ProHistoryEntry>
+                ): String? {
+                    if (actual.size != expected.size) return "$branch entry count expected=" +
+                        expected.size + " observed=" + actual.size
+                    val index = expected.indices.firstOrNull { expected[it] != actual[it] } ?: return null
+                    val wanted = expected[index]
+                    val observed = actual[index]
+                    val field = when {
+                        observed.document != wanted.document -> "Current"
+                        observed.resetDocument != wanted.resetDocument -> "Reset"
+                        else -> "selection or saved target"
+                    }
+                    return "$branch entry at index $index differs in $field"
+                }
+
+                // Undoing Rename retains the named Open predecessor and the pre-opacity entry.
+                val undoBeforeRelink = opened.history.undo + openedEntry
+                val redoBeforeRelink = listOf(openedEntry.copy(document = renamed))
+                editor.undo()
+                val before = awaitStandaloneTypedPro(editor, "both real history branches before relink") {
+                    when {
+                        it.ownerId != opened.ownerId -> "Undo owner differs"
+                        it.saveTarget != opened.saveTarget -> "Undo saved target differs"
+                        it.selectedLayer != opened.selectedLayer -> "Undo selected layer differs"
+                        it.document != opacified -> "Undo did not restore opacity Current"
+                        it.reset != opened.reset -> "Undo Reset differs"
+                        else -> historyRefusal("Undo", undoBeforeRelink, it.history.undo)
+                            ?: historyRefusal("Redo", redoBeforeRelink, it.history.redo)
+                    }
+                }
+                assertUnsavedRecord()
+
+                tap("Relink original…", deck)
+                editor.deliverTiffRelink(wrongAlternate)
+                awaitVisible("Could not verify and relink the original. Current work kept.")
+                val refused = awaitStandaloneTypedPro(editor, "refused TIFF preserves the ordinary Pro owner") {
+                    if (it.ownerId == before.ownerId) null else "wrong alternate changed owner"
+                }
+                assertEquals(before.saveTarget, refused.saveTarget)
+                assertEquals(before.contentRevision, refused.contentRevision)
+                assertEquals(before.sourceRevision, refused.sourceRevision)
+                assertEquals(before.selectedLayer, refused.selectedLayer)
+                assertEquals(before.document, refused.document)
+                assertEquals(before.reset, refused.reset)
+                assertEquals(before.history.undo, refused.history.undo)
+                assertEquals(before.history.redo, refused.history.redo)
+                assertUnsavedRecord()
+                assertMedia()
+                assertStandalone(before.ownerId)
+                editor.assertLaunchCounts(dng = 0, ordinary = 0, destination = 0, tiff = 1)
+
+                val originalUri = source.toString()
+                val alternateUri = alternate.toString()
+                fun rebindOnlyOriginal(document: ProDocument): ProDocument {
+                    val layers = document.layers.map { layer ->
+                        if (layer.nativePlacementId == placement && layer.uri == originalUri &&
+                            layer.precisionPng16 == typed) layer.copy(uri = alternateUri)
+                        else layer
+                    }
+                    return if (layers == document.layers) document else document.copy(layers = layers)
+                }
+                fun rebindHistory(entry: ProHistoryEntry): ProHistoryEntry {
+                    val current = rebindOnlyOriginal(entry.document)
+                    val reset = entry.resetDocument?.let(::rebindOnlyOriginal)
+                    return if (current === entry.document && reset === entry.resetDocument) entry
+                    else entry.copy(document = current, resetDocument = reset)
+                }
+                val expectedCurrent = rebindOnlyOriginal(before.document)
+                val expectedReset = rebindOnlyOriginal(requireNotNull(before.reset))
+                assertEquals(alternateUri, expectedCurrent.layers.single().uri)
+                assertEquals(alternateUri, expectedReset.layers.single().uri)
+                assertNotEquals(expectedCurrent, expectedReset)
+                val expectedUndo = undoBeforeRelink.map(::rebindHistory)
+                val expectedRedo = redoBeforeRelink.map(::rebindHistory)
+                val hostCanvas = compose.onNodeWithTag("pro-canvas").assertIsDisplayed().fetchSemanticsNode()
+                val hostRoot = requireNotNull(hostCanvas.root as? ViewRootForTest)
+                val (decor, windowToken, activityOwner) = compose.runOnUiThread {
+                    Triple(hostRoot.view.rootView, requireNotNull(hostRoot.view.windowToken),
+                        requireNotNull(hostRoot.view.findViewTreeLifecycleOwner()))
+                }
+                val relinkNotice = "Original relinked. Layer edits preserved."
+                val saveNotice = "Editable Pro project saved"
+                val openNotice = "Pro project opened"
+                val fallback = "Saved selection is unavailable. Showing Layers."
+                val outcomes = setOf(relinkNotice, saveNotice, openNotice)
+                val relinkRefusals = setOf(
+                    "Could not verify and relink the original. Current work kept.",
+                    "Original relink canceled. Current work kept.",
+                    "Could not open the original photo picker. Current work kept.",
+                    "The work changed. Choose the action again."
+                )
+                val saveRefusals = setOf(
+                    "Already saved.",
+                    "Captured Pro revision saved. Newer work remains unsaved.",
+                    "Pro project saved. Working recovery could not be updated.",
+                    "The work changed. Choose Save again for the current document."
+                )
+                val openRefusals = setOf("The work changed. Choose the action again.")
+                val refusals = relinkRefusals + saveRefusals + openRefusals
+                val pending = setOf("Opening images…", "Preparing preview…")
+                val invalidSaveError =
+                    "This project cannot be saved with its current content. Return to edits and correct the project before saving again. " +
+                        "Your current work and previous save are kept."
+                val saveErrors = setOf(
+                    "Choose a valid project name.",
+                    "The saved project limit is reached. Choose an existing project explicitly or delete a saved project.",
+                    "This project exceeds the saved edit limit. Your current work and previous save are kept.",
+                    "The saved project changed. Cancel and use Save project as, or reopen it before replacing.",
+                    "Could not save. Check available storage and retry.",
+                    invalidSaveError
+                )
+                val changedOriginalSaveError =
+                    "An imported layer no longer matches its original. Restore the original layer before saving. " +
+                        "Current work kept."
+                val unavailableOriginalSaveError =
+                    "An imported layer could not be verified. Make its original available before saving. " +
+                        "Current work kept."
+                val changedTargetSaveError =
+                    "The saved project changed. Save the current work as a separate project, " +
+                        "or cancel and reopen the saved project before replacing it."
+                val saveLimitError =
+                    "The saved Pro project list is full (12 projects). Return to edits, then use Save project as " +
+                        "to choose an existing project explicitly, or delete a saved project to free a slot."
+                val saveSizeError =
+                    "This project exceeds the saved edit limit. Return to edits and reduce the project before saving again. " +
+                        "Your current work and previous save are kept."
+                val openErrors = setOf(
+                    "Project unreadable or unavailable. Current work kept.",
+                    "The work changed. Choose Open project again.",
+                    "Could not reopen the project's working history. Current work kept.",
+                    "An imported layer no longer matches its saved original. Restore the original layer before trying again. Current work kept.",
+                    "Not enough memory to open this project. Current work kept.",
+                    "Could not open this project. Current work kept."
+                ) + listOf(NativeWorkFailure.STALE, NativeWorkFailure.INVALID, NativeWorkFailure.UNAVAILABLE,
+                    NativeWorkFailure.LIMIT, NativeWorkFailure.STORAGE).map(::nativeWorkMessage)
+                data class ProDialog(
+                    val texts: Set<String>, val saveNames: List<String?>, val namedRow: Boolean,
+                    val saveTitle: Boolean, val changedTargetTitle: Boolean, val notSavedTitle: Boolean,
+                    val openTitle: Boolean
+                )
+                data class MountedPro(
+                    val canvasId: Int?, val notices: Set<String>, val blocked: String?, val dialog: ProDialog? = null
+                )
+                fun composeRoots(view: View): List<ViewRootForTest> = when {
+                    view is ViewRootForTest && view.view === view -> listOf(view)
+                    view is ViewGroup -> (0 until view.childCount).flatMap { composeRoots(view.getChildAt(it)) }
+                    else -> emptyList()
+                }
+                fun mountedPro(): MountedPro = compose.runOnUiThread {
+                    val view = hostRoot.view
+                    fun blocked(reason: String) = MountedPro(null, emptySet(), reason)
+                    fun placed(node: SemanticsNode, root: ViewRootForTest) =
+                        node.root === root && node.layoutInfo.isAttached && node.layoutInfo.isPlaced &&
+                            !node.boundsInWindow.isEmpty
+                    when {
+                        !view.isAttachedToWindow || !decor.isAttachedToWindow ->
+                            return@runOnUiThread blocked("the captured Pro host detached")
+                        view.windowToken != windowToken || decor.windowToken != windowToken || view.rootView !== decor ||
+                            view.findViewTreeLifecycleOwner() !== activityOwner ->
+                            return@runOnUiThread blocked("a different Activity or input window is mounted")
+                    }
+                    val focused = WindowInspector.getGlobalWindowViews().filter {
+                        it.isAttachedToWindow && it.isShown && (it.hasWindowFocus() || it.windowId?.isFocused == true)
+                    }
+                    if (focused.size != 1) {
+                        return@runOnUiThread blocked("focused window count expected=1 observed=${focused.size}")
+                    }
+                    val activeDecor = focused.single()
+                    if (!activeDecor.hasWindowFocus() || activeDecor.windowId?.isFocused != true) {
+                        return@runOnUiThread blocked("the current input window has unsettled client or server focus")
+                    }
+                    if (activeDecor !== decor) {
+                        val dialog = composeRoots(activeDecor).singleOrNull()
+                            ?: return@runOnUiThread blocked("a foreign or non-Compose input window is active")
+                        val child = dialog.view
+                        val provider = child.parent as? DialogWindowProvider
+                        if (child.findViewTreeLifecycleOwner() !== activityOwner) {
+                            return@runOnUiThread blocked("a foreign Activity dialog is active")
+                        }
+                        if (!child.isAttachedToWindow || !child.isShown || !child.hasWindowFocus() ||
+                            child.rootView !== activeDecor || child.windowToken == null ||
+                            child.windowToken !== activeDecor.windowToken || child.windowToken === windowToken ||
+                            child.windowId != activeDecor.windowId || provider?.window?.decorView !== activeDecor) {
+                            return@runOnUiThread blocked("another window owns input without an attributable Pro dialog")
+                        }
+                        val visible = dialog.semanticsOwner.getAllSemanticsNodes(
+                            mergingEnabled = true, skipDeactivatedNodes = true).filter { placed(it, dialog) }
+                        if (visible.none(isDialog()::matches)) {
+                            return@runOnUiThread blocked("another same-Activity window owns input outside a dialog")
+                        }
+                        fun title(value: String) = visible.count(exactText(value)::matches) == 1
+                        val texts = visible.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                            .map { it.text }.toSet()
+                        val namedRow = visible.count((exactText(projectName) and hasClickAction())::matches) == 1
+                        val saveNames = visible.filter(hasSetTextAction()::matches)
+                            .map { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
+                        val proof = ProDialog(texts, saveNames, namedRow,
+                            title("Save Pro project"), title("Saved Pro project changed"), title("Pro project not saved"),
+                            title("Saved Pro projects"))
+                        return@runOnUiThread MountedPro(null, emptySet(), "a Pro dialog owns input", proof)
+                    }
+                    val list = hostRoot.semanticsOwner.getAllSemanticsNodes(
+                        mergingEnabled = true, skipDeactivatedNodes = true)
+                    val notices = list.filter { placed(it, hostRoot) }
+                        .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                        .map { it.text }.filter { text ->
+                            text in refusals || text in pending || text == fallback ||
+                                outcomes.any { text.startsWith(it) }
+                        }.toSet()
+                    val canvases = list.filter(hasTestTag("pro-canvas")::matches)
+                    val canvas = canvases.singleOrNull()?.takeIf { placed(it, hostRoot) }
+                    val title = list.filter(exactText("Photo Pro ▾")::matches).singleOrNull()?.takeIf { placed(it, hostRoot) }
+                    val options = list.filter(hasTestTag("workspace-options")::matches).singleOrNull()?.takeIf { placed(it, hostRoot) }
+                    val reason = when {
+                        !view.hasWindowFocus() -> "the Pro host lacks input focus"
+                        canvas == null -> "current Pro canvas missing, ambiguous or clipped (count=" + canvases.size + ")"
+                        title == null -> "current Photo Pro title missing, ambiguous or clipped"
+                        options == null || !isEnabled().matches(options) -> "mounted Pro Options is not usable"
+                        !hasContentDescription("Pro editable composition", substring = false).matches(canvas) ->
+                            "the current Pro composition is still a preview"
+                        else -> null
+                    }
+                    MountedPro(canvas?.id, notices, reason)
+                }
+                fun dialogRefusal(success: String, dialog: ProDialog): String {
+                    if (success == saveNotice && dialog.saveTitle) {
+                        // The Update producer sets draftName from request.name before it can show this form.
+                        if (dialog.saveNames.size != 1) {
+                            return "Save Pro project name-field count expected=1 observed=" + dialog.saveNames.size
+                        }
+                        val name = dialog.saveNames.single()
+                        if (name == null) return "Save Pro project has no observable current request name"
+                        if (name != old.project.name) return "Save Pro project field names a different project"
+                        val message = dialog.texts.firstOrNull { it in saveErrors }
+                        when {
+                            message != null -> error("Current Update refused in Save Pro project: $message")
+                            "Saving project…" in dialog.texts -> return "current Update is still saving in Save Pro project"
+                            else -> return "current Save Pro project dialog has no recognized Update result"
+                        }
+                    }
+                    if (success == saveNotice && dialog.changedTargetTitle && changedTargetSaveError in dialog.texts) {
+                        error("Current Update refused because the saved project changed")
+                    }
+                    if (success == saveNotice && dialog.notSavedTitle) {
+                        when {
+                            changedOriginalSaveError in dialog.texts ->
+                                error("Current Update refused because an imported original changed")
+                            unavailableOriginalSaveError in dialog.texts ->
+                                error("Current Update refused because an imported original could not be verified")
+                            saveLimitError in dialog.texts -> error("Current Update refused at the saved project limit")
+                            saveSizeError in dialog.texts -> error("Current Update refused at the saved edit limit")
+                            invalidSaveError in dialog.texts -> error("Current Update refused because its content could not be saved")
+                        }
+                    }
+                    if (success == openNotice && dialog.openTitle && dialog.namedRow) {
+                        val message = dialog.texts.firstOrNull { it in openErrors }
+                        when {
+                            message != null -> error("Current named Open refused in Saved Pro projects: $message")
+                            dialog.texts.any { it in pending } -> return "current Open is still pending in Saved Pro projects"
+                            else -> return "current Saved Pro projects shelf has no recognized named Open result"
+                        }
+                    }
+                    return "an unrelated same-Activity dialog owns input for this action"
+                }
+                fun refusalForMounted(
+                    previous: MountedPro, current: MountedPro, success: String, remount: Boolean
+                ): String? {
+                    current.dialog?.let { return dialogRefusal(success, it) }
+                    val sameMount = current.canvasId == previous.canvasId
+                    val freshNotice = if (sameMount) current.notices - previous.notices else current.notices
+                    val expectedRefusals = when (success) {
+                        relinkNotice -> relinkRefusals
+                        saveNotice -> saveRefusals
+                        else -> openRefusals
+                    }
+                    val rejected = freshNotice.firstOrNull { it in expectedRefusals }
+                    if (rejected != null) error("Current mounted Pro action refused: $rejected")
+                    if (freshNotice.any { it in refusals }) return "a different Pro action's refusal is still visible"
+                    val conflicting = freshNotice.any { text ->
+                        outcomes.any { text.startsWith(it) } && text != success && (!remount || text != "$success $fallback")
+                    }
+                    if (conflicting) error("Mounted Pro displayed a conflicting outcome or unsupported success suffix")
+                    return current.blocked ?: when {
+                        current.notices.any { it in pending } -> "mounted Pro still reports a pending operation"
+                        remount && sameMount -> "the earlier Pro canvas is still mounted"
+                        !remount && !sameMount -> "same-ID Update replaced the Pro canvas"
+                        current.notices.any { it in refusals } -> "the earlier refusal remains on the prior mount"
+                        else -> null
+                    }
+                }
+                fun awaitTypedOutcome(
+                    phase: String, success: String, previous: MountedPro, remount: Boolean,
+                    exact: (NativeProState) -> String?
+                ): NativeProState {
+                    val cutoff = SystemClock.elapsedRealtime() + 15_000L
+                    var first: String? = null
+                    var latest: String? = null
+                    var result: NativeProState? = null
+                    fun observe(reason: String): Boolean {
+                        if (first == null) first = reason
+                        latest = reason
+                        check(SystemClock.elapsedRealtime() < cutoff) {
+                            "$phase expired; first=$first latest=$latest"
+                        }
+                        return false
+                    }
+                    try {
+                        compose.waitUntil(phase, 15_000L) {
+                            check(SystemClock.elapsedRealtime() < cutoff) { "$phase expired before the next sample; latest=$latest" }
+                            val initial = mountedPro()
+                            refusalForMounted(previous, initial, success, remount)?.let { return@waitUntil observe(it) }
+                            val current = runBlocking { fixture.store.recover() }
+                            check(current is NativeWorkResult.Ok) { "$phase could not read the native catalog" }
+                            if (current.value.route != NativeWorkMode.PRO) return@waitUntil observe("durable route is not Pro")
+                            val active = current.value.active?.ref ?: return@waitUntil observe("no acknowledged native root")
+                            val loaded = runBlocking { fixture.store.load(active) }
+                            when (loaded) {
+                                is NativeWorkResult.Failed -> {
+                                    check(loaded.reason == NativeWorkFailure.STALE) { "$phase native root read failed: " + loaded.reason }
+                                    return@waitUntil observe("native root changed during the durable read")
+                                }
+                                is NativeWorkResult.Ok -> {
+                                    val work = loaded.value.state
+                                    val pro = work.pro
+                                    if (work.mode != NativeWorkMode.PRO || work.regular != null || work.link != null || pro == null) {
+                                        return@waitUntil observe("native root is not a standalone Pro owner")
+                                    }
+                                    exact(pro)?.let { return@waitUntil observe(it) }
+                                    val final = mountedPro()
+                                    refusalForMounted(previous, final, success, remount)?.let { return@waitUntil observe(it) }
+                                    if (final.canvasId != initial.canvasId) return@waitUntil observe("Pro mount changed across the durable read")
+                                    val confirmed = runBlocking { fixture.store.recover() }
+                                    check(confirmed is NativeWorkResult.Ok) { "$phase could not confirm the active native root" }
+                                    if (confirmed.value.route != NativeWorkMode.PRO || confirmed.value.active?.ref != active) {
+                                        return@waitUntil observe("active root changed before the mounted result was confirmed")
+                                    }
+                                    val status = when {
+                                        success in final.notices -> "exact success notice"
+                                        "$success $fallback" in final.notices -> "success with selection fallback"
+                                        else -> "success notice absent, stale or faded"
+                                    }
+                                    observe("exact durable owner and mounted Pro; $status")
+                                    android.util.Log.i("GzTypedProOutcome", "$phase: $status")
+                                    result = pro
+                                    true
+                                }
+                            }
+                        }
+                        check(SystemClock.elapsedRealtime() < cutoff) { "$phase returned after its deadline; latest=$latest" }
+                        return requireNotNull(result)
+                    } catch (failure: Throwable) {
+                        failure.addSuppressed(AssertionError("$phase first=${first ?: "no sample"} latest=${latest ?: "no sample"}"))
+                        throw failure
+                    }
+                }
+                val priorRelinkMount = mountedPro()
+                check(priorRelinkMount.blocked == null && priorRelinkMount.canvasId == hostCanvas.id) {
+                    "The eligible Pro mount before the real alternate picker was not established: " + priorRelinkMount.blocked
+                }
+                tap("Relink original…", deck)
+                editor.deliverTiffRelink(alternate)
+                val rebound = awaitTypedOutcome("exact TIFF alternate rebinds Current and Reset", relinkNotice,
+                    priorRelinkMount, remount = true) {
+                    when {
+                        it.ownerId != before.ownerId -> "exact alternate changed owner"
+                        it.saveTarget != before.saveTarget -> "exact alternate changed the target"
+                        it.contentRevision != before.contentRevision -> "exact alternate changed the edit revision"
+                        it.sourceRevision != before.sourceRevision + 1 -> "expected one new source revision"
+                        it.selectedLayer != before.selectedLayer -> "exact alternate changed selected placement"
+                        it.document != expectedCurrent -> "exact alternate Current or placement differs"
+                        it.reset != expectedReset -> "exact alternate Reset or placement differs"
+                        else -> historyRefusal("Relinked Undo", expectedUndo, it.history.undo)
+                            ?: historyRefusal("Relinked Redo", expectedRedo, it.history.redo)
+                    }
+                }
+                assertMedia()
+                assertUnsavedRecord()
+                editor.assertLaunchCounts(dng = 0, ordinary = 0, destination = 0, tiff = 2)
+
+                val priorSaveMount = mountedPro()
+                check(priorSaveMount.blocked == null && priorSaveMount.canvasId != priorRelinkMount.canvasId) {
+                    "The relinked safe Pro mount is required before inline Update: " + priorSaveMount.blocked
+                }
+                openProOptions()
+                tap("Save project")
+                fun savedUpdateRefusal(state: NativeProState): String? {
+                    val named = ProStore.loadNamed(fixture.storage, projectName)
+                        ?: return "named Update has no readable record"
+                    return when {
+                        named.project.id != old.project.id || named.project.name != old.project.name ->
+                            "Update changed the named project ID or name"
+                        named.project.version == old.project.version -> "the prior named version is still present"
+                        state.saveTarget.savedRef != named.project -> "mounted owner has not acknowledged the exact named version"
+                        !sidecar.readBytes().contentEquals(idBytes) -> "the named ID sidecar changed"
+                        named.content.linkedWork != null -> "the named Update unexpectedly has linked work"
+                        named.content.document != expectedCurrent -> "named Update Current differs"
+                        named.content.resetDocument != expectedReset -> "named Update Reset differs"
+                        else -> {
+                            val raw = record.readBytes()
+                            when {
+                                raw.contentEquals(oldRecord) -> "old raw named recipe is still present"
+                                named.project.version != NativeWorkFiles.digest(raw) -> "raw named version differs"
+                                else -> null
+                            }
+                        }
+                    }
+                }
+                val published = awaitTypedOutcome("inline same-ID native Save acknowledgment", saveNotice,
+                    priorSaveMount, remount = false) {
+                    when {
+                        it.ownerId != rebound.ownerId -> "Save changed the mounted owner"
+                        it.contentRevision != rebound.contentRevision || it.sourceRevision != rebound.sourceRevision ->
+                            "Save changed the edit or source revision"
+                        it.document != expectedCurrent -> "saved mounted Current differs"
+                        it.reset != expectedReset -> "saved mounted Reset differs"
+                        else -> savedUpdateRefusal(it)
+                    }
+                }
+                val saved = requireNotNull(ProStore.loadNamed(fixture.storage, projectName))
+                assertEquals(saved.project, published.saveTarget.savedRef)
+                assertNull(savedUpdateRefusal(published))
+                val updatedRecord = record.readBytes()
+                assertEquals(saved.project.version, NativeWorkFiles.digest(updatedRecord))
+
+                val priorOpenMount = mountedPro()
+                check(priorOpenMount.blocked == null && priorOpenMount.canvasId == priorSaveMount.canvasId) {
+                    "The acknowledged Pro mount is required before deliberate Open: " + priorOpenMount.blocked
+                }
+                openNamedPro()
+                val reopened = awaitTypedOutcome("fresh named Open of the verified alternate", openNotice,
+                    priorOpenMount, remount = true) {
+                    when {
+                        it.ownerId == published.ownerId -> "the pre-Open owner is still mounted"
+                        it.saveTarget.savedRef != saved.project -> "named reopen selected a different version"
+                        it.document != expectedCurrent -> "reopened Current differs"
+                        it.reset != expectedReset -> "reopened Reset differs"
+                        ProStore.loadNamed(fixture.storage, projectName) != saved -> "named payload changed through Open"
+                        !record.readBytes().contentEquals(updatedRecord) -> "raw named recipe changed through Open"
+                        !sidecar.readBytes().contentEquals(idBytes) -> "named ID sidecar changed through Open"
+                        else -> null
+                    }
+                }
+                assertNotEquals(published.ownerId, reopened.ownerId)
+                assertEquals(saved, ProStore.loadNamed(fixture.storage, projectName))
+                assertArrayEquals(updatedRecord, record.readBytes())
+                assertArrayEquals(idBytes, sidecar.readBytes())
+                assertMedia()
+                editor.assertLaunchCounts(dng = 0, ordinary = 0, destination = 0, tiff = 2)
+            }
+            completed = true
+        } finally {
+            // A failed observation does not prove that a native reader has released the inputs.
+            if (completed) fixture.close()
+        }
+    }
+
+    private fun awaitStandaloneTypedPro(
+        editor: RegularDngEditor, phase: String, refusal: (NativeProState) -> String?
+    ): NativeProState {
+        val deadline = SystemClock.elapsedRealtime() + 15_000L
+        var first: String? = null
+        var latest: String? = null
+        try {
+            val work = editor.awaitPro { state ->
+                refusal(state)?.let {
+                    if (first == null) first = it
+                    latest = it
+                    check(SystemClock.elapsedRealtime() < deadline) {
+                        "$phase expired; first=$first latest=$latest"
+                    }
+                    return@awaitPro false
+                }
+                check(SystemClock.elapsedRealtime() < deadline) {
+                    "$phase matched after its deadline; first=$first latest=$latest"
+                }
+                true
+            }
+            check(SystemClock.elapsedRealtime() < deadline) { "$phase returned after its deadline" }
+            return work
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("$phase timed out; first=${first ?: "no Pro sample"} latest=${latest ?: "no Pro sample"}", timeout)
         }
     }
 
