@@ -1,17 +1,33 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ContentProvider
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.res.AssetFileDescriptor
+import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Movie
 import android.net.Uri
+import android.os.CancellationSignal
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.ParcelFileDescriptor
+import android.os.ProxyFileDescriptorCallback
+import android.os.SystemClock
+import android.os.storage.StorageManager
 import android.provider.MediaStore
+import android.system.ErrnoException
+import android.system.OsConstants
+import android.view.KeyEvent
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -30,6 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -47,11 +66,19 @@ import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
+import java.io.DataInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.BitSet
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -71,9 +98,13 @@ class GifPhotoRelinkTest {
     @Test fun sameLocatorOriginalRestoresPreviewWithoutAnEdit() {
         val folder = Files.createTempDirectory(target.cacheDir.toPath(), "r-").toFile()
         val cache = File(folder, "cache").apply { check(mkdirs()) }
+        val heldCache = File(folder, "held-photo-verification").apply { check(mkdir()) }
+        val heldReader = AtomicReference<GifHeldPhotoSourceRead?>()
         val storage = object : ContextWrapper(rule.activity) {
             override fun getFilesDir(): File = folder
-            override fun getCacheDir(): File = cache
+            override fun getCacheDir(): File = heldReader.get()?.cacheDirectory() ?: cache
+            override fun getContentResolver(): ContentResolver =
+                heldReader.get()?.scopedResolver() ?: super.getContentResolver()
             override fun getApplicationContext(): Context = this
         }
         val mounted = mutableStateOf(true)
@@ -82,6 +113,17 @@ class GifPhotoRelinkTest {
         val journal = PendingExportJournal(folder)
         var bodyFailure: Throwable? = null
         var expectedDocument: GifDocument? = null
+        var publications: GifRelinkPublications? = null
+        var departureCalls = 0
+        var canceledDrainStarted = false
+        var canceledReaderDrained = false
+        var journeyVerified = false
+        fun drainCanceledReader(cutoff: Long = SystemClock.uptimeMillis() + HELD_GIF_READ_MS) {
+            check(!canceledDrainStarted) { "Canceled PHOTO reader cleanup was already requested" }
+            canceledDrainStarted = true
+            requireNotNull(heldReader.get()).drain(cutoff)
+            canceledReaderDrained = true
+        }
         try {
             val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
             val originals = colors.mapIndexed { index, color ->
@@ -93,6 +135,9 @@ class GifPhotoRelinkTest {
             val blue = originals[2].first
             val redBytes = originals[0].second
             val blueBytes = originals[2].second
+            val canceledAlternate = publish("canceled-red-alias.png", "image/png", redBytes)
+            check(originals.none { it.first == canceledAlternate }) { "The canceled locator must be new" }
+            assertArrayEquals(redBytes, bytes(canceledAlternate))
             val sentinel = byteArrayOf(19, 39, 59, 79)
             val beforeOutput = publish("before.gif", "image/gif", sentinel)
             val afterOutput = publish("after.gif", "image/gif", sentinel)
@@ -117,8 +162,15 @@ class GifPhotoRelinkTest {
                     CompositionLocalProvider(LocalContext provides storage,
                         LocalActivityResultRegistryOwner provides picker) {
                         MaterialTheme(colorScheme = darkColorScheme()) {
-                            GifMakerScreenContent(document, { document = it; current = it }, {}, {},
-                                session, { session = it; retained = it })
+                            GifMakerScreenContent(document, {
+                                publications?.document(it)
+                                document = it
+                                current = it
+                            }, { departureCalls++ }, {}, session, {
+                                publications?.session(it)
+                                session = it
+                                retained = it
+                            })
                         }
                     }
                 }
@@ -233,17 +285,117 @@ class GifPhotoRelinkTest {
             rule.onNodeWithContentDescription("Animated GIF frame preview", substring = false).assertDoesNotExist()
             assertFiles(blueBytes)
 
+            phase = "cancel a selected byte-identical alternate during its actual source read"
+            action("Relink original photo…")
+            await("third original picker launches") { picker.sourceCount == 3 }
+            val delayed = GifHeldPhotoSourceRead(rule.activity, heldCache, canceledAlternate, redBytes)
+            check(heldReader.compareAndSet(null, delayed))
+            val heldClock = rule.mainClock.autoAdvance
+            try {
+                rule.mainClock.autoAdvance = false
+                val host = rule.activity
+                val selectedPhoto = hasText("Photo 2", substring = false)
+                val root = requireNotNull(rule.onNode(selectedPhoto).fetchSemanticsNode().root as? ViewRootForTest)
+                val (inputWindow, expectedGeneration) = rule.runOnUiThread {
+                    val inputWindow = GifRelinkInputWindow(
+                        host, host.window.decorView, root, requireNotNull(root.view.windowToken))
+                    val refusal = inputWindow.windowRefusal(rule.activity)
+                    check(refusal == null) { "Named PHOTO input before delivery: $refusal" }
+                    inputWindow to generation.intValue
+                }
+                val cutoff = SystemClock.uptimeMillis() + HELD_GIF_READ_MS
+                delayed.arm(cutoff)
+                val delivered = rule.runOnIdle {
+                    check(publications == null && departureCalls == 0)
+                    publications = GifRelinkPublications()
+                    picker.deliverSource(canceledAlternate)
+                }
+                val stage = delayed.awaitBlockedStage()
+                val checking = hasText("Checking the selected replacement…", substring = false)
+                val canceled = hasText("Photo check canceled.", substring = false)
+                fun readFocusedPhotoNode(
+                    label: String, matcher: SemanticsMatcher, blocked: Boolean, observe: (String) -> Unit = {}
+                ): String? = rule.runOnUiThread {
+                    remainingHeldGifRead(cutoff, label)
+                    val refusal = inputWindow.refusal(rule.activity, selectedPhoto, matcher,
+                        mounted.value && generation.intValue == expectedGeneration &&
+                            current == edited && retained == unchangedSession && departureCalls == 0,
+                        delivered.ordinal == 3 && delivered.uri == canceledAlternate &&
+                            picker.completedSourceDelivery() === delivered && heldReader.get() === delayed,
+                        if (blocked) delayed::assertBlocked else null)
+                    val sampled = refusal ?: "admitted"
+                    observe(sampled)
+                    try {
+                        remainingHeldGifRead(cutoff, label)
+                    } catch (expired: IllegalStateException) {
+                        expired.addSuppressed(AssertionError("$label sample=$sampled"))
+                        throw expired
+                    }
+                    refusal
+                }
+                fun awaitFocusedPhotoNode(label: String, matcher: SemanticsMatcher, blocked: Boolean) {
+                    var first: String? = null
+                    var latest: String? = null
+                    try {
+                        await(label, remainingHeldGifRead(cutoff, label)) {
+                            rule.mainClock.advanceTimeByFrame()
+                            readFocusedPhotoNode(label, matcher, blocked) { observed ->
+                                if (first == null) first = observed
+                                latest = observed
+                            } == null
+                        }
+                        remainingHeldGifRead(cutoff, label)
+                    } catch (failure: Throwable) {
+                        failure.addSuppressed(AssertionError(
+                            "$label: first=${first ?: "no sample"}; latest=${latest ?: "no sample"}"))
+                        throw failure
+                    }
+                }
+                FileInputStream(stage).use { stageInput ->
+                    awaitFocusedPhotoNode("focused PHOTO editor shows the actual verification", checking, blocked = true)
+                    val backRefusal = readFocusedPhotoNode("native Back admission", checking, blocked = true)
+                    check(backRefusal == null) { "Native Back refused: $backRefusal" }
+                    val instrumentation = InstrumentationRegistry.getInstrumentation()
+                    remainingHeldGifRead(cutoff, "native Back dispatch")
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    awaitFocusedPhotoNode("focused PHOTO editor shows the native cancellation", canceled, blocked = true)
+                    rule.runOnIdle {
+                        assertEquals("Native Back must not leave the named PHOTO workspace", 0, departureCalls)
+                        requireNotNull(publications).assertUnchanged(unchangedSession)
+                    }
+                    val releaseRefusal = readFocusedPhotoNode("valid late byte release", canceled, blocked = true)
+                    check(releaseRefusal == null) { "Late release refused: $releaseRefusal" }
+                    delayed.releaseAndVerify(stage, stageInput)
+                }
+                drainCanceledReader(cutoff)
+                delayed.assertRetired()
+                awaitFocusedPhotoNode("same owner enables relink after the canceled reader retires",
+                    hasText("Relink original photo…", substring = false) and hasClickAction() and isEnabled(), blocked = false)
+            } finally {
+                rule.mainClock.autoAdvance = heldClock
+            }
+            assertEquals(3, picker.sourceDeliveries)
+            assertLiveUnchanged()
+            rule.runOnIdle {
+                assertEquals(0, departureCalls)
+                requireNotNull(publications).assertUnchanged(unchangedSession)
+            }
+            assertEquals(failed, GifRootRecoveryStore.read(storage))
+            rule.onNodeWithContentDescription("Animated GIF frame preview", substring = false).assertDoesNotExist()
+            assertArrayEquals(redBytes, bytes(canceledAlternate))
+            assertFiles(blueBytes)
+
             phase = "recover exact original at the unchanged locator"
             overwrite(red, redBytes)
             assertArrayEquals(redBytes, bytes(red))
             action("Relink original photo…")
-            await("third original picker launches") { picker.sourceCount == 3 }
+            await("fourth original picker launches") { picker.sourceCount == 4 }
             rule.runOnIdle { picker.deliverSource(red) }
             // Do not select, edit or remount here: any of those would hide a missing retry.
             // The canvas tap below only hides chrome after the image already exists.
             awaitPreview(Color.RED)
             actionReady("Relink original photo…")
-            assertEquals(3, picker.sourceDeliveries)
+            assertEquals(4, picker.sourceDeliveries)
             assertLiveUnchanged()
             await("the restored selected frame is acknowledged without an edit") {
                 GifRootRecoveryStore.read(storage).draft?.capture == beforeLoss.capture
@@ -251,6 +403,13 @@ class GifPhotoRelinkTest {
             val restored = requireNotNull(GifRootRecoveryStore.read(storage).draft)
             assertEquals(beforeLoss.sources, restored.sources)
             GifRootRecoveryStore.verify(storage, restored) {}
+            delayed.assertRetired()
+            rule.runOnIdle {
+                assertEquals(0, departureCalls)
+                requireNotNull(publications).assertUnchanged(unchangedSession)
+                publications = null
+            }
+            assertArrayEquals(redBytes, bytes(canceledAlternate))
             assertFiles(redBytes)
 
             phase = "undo and redo only the authored reorder"
@@ -307,10 +466,12 @@ class GifPhotoRelinkTest {
             assertArrayEquals(workingBytes, projectBytes(storage, workName))
             originals.forEach { (uri, payload) -> assertArrayEquals(payload, bytes(uri)) }
             assertArrayEquals(baseline, bytes(beforeOutput))
-            assertEquals(3, picker.sourceCount)
-            assertEquals(3, picker.sourceDeliveries)
+            assertEquals(4, picker.sourceCount)
+            assertEquals(4, picker.sourceDeliveries)
             assertEquals(2, picker.exportCount)
             assertEquals(2, picker.exportDeliveries)
+            assertArrayEquals(redBytes, bytes(canceledAlternate))
+            journeyVerified = true
         } catch (failure: Throwable) {
             runCatching {
                 "phase=$phase; currentMatches=" + (current == expectedDocument) +
@@ -324,18 +485,32 @@ class GifPhotoRelinkTest {
             bodyFailure = failure
             throw failure
         } finally {
-            try {
+            var cleanupFailure: Throwable? = null
+            fun cleanup(action: () -> Unit) {
+                try {
+                    action()
+                } catch (failure: Throwable) {
+                    val first = bodyFailure ?: cleanupFailure
+                    if (first == null) cleanupFailure = failure
+                    else if (first !== failure) first.addSuppressed(failure)
+                }
+            }
+            var detached = false
+            cleanup {
                 rule.runOnUiThread {
                     rule.activityRule.scenario.onActivity { activity ->
                         activity.setContentView(android.widget.FrameLayout(activity))
                     }
                 }
+                detached = true
+            }
+            if (heldReader.get() != null && !canceledDrainStarted) cleanup { drainCanceledReader() }
+            // Any failed journey can leave an ordinary source reader alive even after the held URI drains.
+            if (journeyVerified && canceledReaderDrained && detached) cleanup {
                 media.forEach { resolver.delete(it, null, null) }
                 check(folder.deleteRecursively())
-            } catch (cleanupFailure: Throwable) {
-                val primary = bodyFailure ?: throw cleanupFailure
-                primary.addSuppressed(cleanupFailure)
             }
+            cleanupFailure?.let { throw it }
         }
     }
 
@@ -485,7 +660,10 @@ class GifPhotoRelinkTest {
         requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
 
     private class Picker : ActivityResultRegistryOwner {
+        data class SourceDelivery(val ordinal: Int, val uri: Uri?)
+
         private var sourceCode: Int? = null
+        private var lastSourceDelivery: SourceDelivery? = null
         private var exportCode: Int? = null
         @Volatile var sourceCount = 0
             private set
@@ -514,14 +692,20 @@ class GifPhotoRelinkTest {
                 }
             }
         }
-        fun deliverSource(uri: Uri?) {
+        fun deliverSource(uri: Uri?): SourceDelivery {
             val code = requireNotNull(sourceCode)
             sourceCode = null
             check(activityResultRegistry.dispatchResult(code,
                 if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK,
                 uri?.let { Intent().setData(it) }))
             sourceDeliveries++
+            return SourceDelivery(sourceCount, uri).also { lastSourceDelivery = it }
         }
+
+        fun completedSourceDelivery(): SourceDelivery? = lastSourceDelivery?.takeIf {
+            sourceCode == null && sourceCount == it.ordinal && sourceDeliveries == it.ordinal
+        }
+
         fun deliverExport(uri: Uri) {
             val code = requireNotNull(exportCode)
             exportCode = null
@@ -591,5 +775,357 @@ class GifPhotoRelinkTest {
             }
             else -> error("Unexpected GIF block")
         }
+    }
+}
+
+private class GifRelinkInputWindow(
+    private val activity: ComponentActivity,
+    private val decor: View,
+    private val root: ViewRootForTest,
+    private val token: IBinder
+) {
+    fun windowRefusal(active: ComponentActivity): String? {
+        val editor = root.view
+        return when {
+            active !== activity -> "Activity changed"
+            activity.window.decorView !== decor -> "Activity decor changed"
+            !decor.isAttachedToWindow -> "Activity decor detached"
+            !editor.isAttachedToWindow -> "PHOTO root detached"
+            editor.rootView !== decor -> "PHOTO root belongs to a different decor"
+            decor.windowToken != token -> "Activity window token changed"
+            editor.windowToken != token -> "PHOTO input window token changed"
+            !decor.hasWindowFocus() -> "Activity decor lacks input focus"
+            !editor.hasWindowFocus() -> "PHOTO root lacks input focus"
+            else -> null
+        }
+    }
+
+    // Called on Main. Inspect the live root directly without invoking a Compose test wait.
+    fun refusal(
+        active: ComponentActivity, selected: SemanticsMatcher, target: SemanticsMatcher,
+        ownerMatches: Boolean, requestMatches: Boolean, assertHeldRead: (() -> Unit)?
+    ): String? {
+        windowRefusal(active)?.let { return it }
+        if (!ownerMatches) return "Named PHOTO owner, generation or history changed"
+        if (!requestMatches) return "Selected PHOTO locator delivery or reader no longer matches"
+        val nodes = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true, skipDeactivatedNodes = true)
+        val photo = nodes.filter(selected::matches)
+        if (photo.size != 1) return "Current Photo 2 count expected=1 observed=${photo.size}"
+        nodeRefusal(photo.single(), "Current Photo 2")?.let { return it }
+        if (!isSelected().matches(photo.single())) return "Current Photo 2 is not selected"
+        val matches = nodes.filter(target::matches)
+        if (matches.size != 1) return "Current target count expected=1 observed=${matches.size}"
+        nodeRefusal(matches.single(), "Current target")?.let { return it }
+        assertHeldRead?.invoke()
+        return null
+    }
+
+    private fun nodeRefusal(node: SemanticsNode, label: String): String? = when {
+        node.root !== root -> "$label belongs to a different PHOTO root"
+        !node.layoutInfo.isAttached -> "$label is detached"
+        !node.layoutInfo.isPlaced -> "$label is not placed"
+        node.boundsInWindow.isEmpty -> "$label has no visible bounds"
+        else -> null
+    }
+}
+
+private class GifRelinkPublications {
+    private val documents = mutableListOf<GifDocument>()
+    private val sessions = mutableListOf<GifWorkspaceSession>()
+
+    fun document(value: GifDocument) { documents += value }
+
+    fun session(value: GifWorkspaceSession) { sessions += value }
+
+    fun assertUnchanged(expected: GifWorkspaceSession) {
+        assertEquals("No document may publish during late refusal or exact-locator recovery", 0, documents.size)
+        val changed = sessions.indexOfFirst { it != expected }
+        assertEquals("First changed session publication index; observed total=${sessions.size}", -1, changed)
+    }
+}
+
+private const val HELD_GIF_READ_MS = 15_000L
+
+private fun remainingHeldGifRead(cutoff: Long, phase: String): Long =
+    (cutoff - SystemClock.uptimeMillis()).also {
+        check(it > 0) { "Held GIF verification deadline expired during $phase" }
+    }
+
+private class GifHeldPhotoSourceRead(
+    context: Context,
+    private val stageDir: File,
+    private val selected: Uri,
+    private val original: ByteArray
+) {
+    private val realResolver = context.contentResolver
+    private val storage = requireNotNull(context.getSystemService(StorageManager::class.java))
+    private val worker = HandlerThread("gif-photo-verification-read")
+    private val state = Any()
+    private val stagedLookup = ThreadLocal<Boolean>()
+    private val descriptorDecided = CountDownLatch(1)
+    private val descriptorIssued = AtomicBoolean(false)
+    private val readStarted = CountDownLatch(1)
+    private val allowRead = CountDownLatch(1)
+    private val descriptorClosed = CountDownLatch(1)
+    private val openCalls = AtomicInteger()
+    private val readCalls = AtomicInteger()
+    private val returnValidBytes = AtomicBoolean(false)
+    private val returnedBytes = AtomicInteger()
+    private val served = BitSet(original.size)
+    private val closeCalls = AtomicInteger()
+    private val workerFailure = AtomicReference<Throwable>()
+    @Volatile private var armed = false
+    @Volatile private var attemptCutoff: Long? = null
+    private var pendingStages = 0
+    private var selectedStageAdmitted = false
+    private var descriptorRequested = false
+
+    private val scoped = ContentResolver.wrap(object : ContentProvider() {
+        override fun onCreate() = true
+        override fun getType(uri: Uri): String? = realResolver.getType(uri)
+        override fun query(
+            uri: Uri, projection: Array<out String>?, selection: String?,
+            selectionArgs: Array<out String>?, sortOrder: String?
+        ): Cursor? = realResolver.query(uri, projection, selection, selectionArgs, sortOrder)
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = realResolver.insert(uri, values)
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
+            realResolver.delete(uri, selection, selectionArgs)
+        override fun update(
+            uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?
+        ): Int = realResolver.update(uri, values, selection, selectionArgs)
+
+        override fun openAssetFile(uri: Uri, mode: String, signal: CancellationSignal?): AssetFileDescriptor? {
+            val captured = stagedLookup.get() == true
+            stagedLookup.remove()
+            val cutoff = synchronized(state) {
+                if (captured) {
+                    check(pendingStages > 0) { "A captured stage has no pending resolver ownership" }
+                    pendingStages--
+                }
+                if (uri != selected || mode != "r" || signal != null) return@synchronized null
+                if (captured) selectedStageAdmitted = true
+                val calls = openCalls.incrementAndGet()
+                if (!captured || !armed || calls != 1) {
+                    val problem = IllegalStateException(
+                        "Canceled URI opened outside its owned verification; captured=$captured armed=$armed calls=$calls")
+                    workerFailure.compareAndSet(null, problem)
+                    descriptorDecided.countDown()
+                    throw problem
+                }
+                descriptorRequested = true
+                checkNotNull(attemptCutoff)
+            } ?: return realResolver.openAssetFileDescriptor(uri, mode, signal)
+            val fd = try {
+                remainingHeldGifRead(cutoff, "selected descriptor creation")
+                storage.openProxyFileDescriptor(
+                    ParcelFileDescriptor.MODE_READ_ONLY,
+                    object : ProxyFileDescriptorCallback() {
+                        override fun onGetSize() = original.size.toLong()
+
+                        override fun onRead(offset: Long, size: Int, data: ByteArray): Int {
+                            try {
+                                check(offset >= 0L) { "Negative held GIF verification offset $offset" }
+                                check(size in 0..data.size) {
+                                    "Held read requested=$size with capacity=${data.size}"
+                                }
+                                val remaining = remainingHeldGifRead(cutoff, "selected verification read entry")
+                                if (size == 0 || offset >= original.size.toLong()) {
+                                    check(readCalls.get() > 0 && returnValidBytes.get()) {
+                                        "No payload read was admitted before the empty request"
+                                    }
+                                    return 0
+                                }
+                                if (readCalls.incrementAndGet() == 1) {
+                                    check(offset == 0L) { "First held GIF verification offset expected=0 observed=$offset" }
+                                    readStarted.countDown()
+                                }
+                                check(allowRead.await(remaining, TimeUnit.MILLISECONDS)) {
+                                    "Selected descriptor was read but valid release did not arrive before cutoff"
+                                }
+                                check(returnValidBytes.get()) {
+                                    "Cleanup released the reader before native Back was verified"
+                                }
+                                remainingHeldGifRead(cutoff, "release valid bytes to app reader")
+                                val start = offset.toInt()
+                                val end = start + minOf(size, original.size - start)
+                                original.copyInto(data, startIndex = start, endIndex = end)
+                                remainingHeldGifRead(cutoff, "return valid bytes to app reader")
+                                served.set(start, end)
+                                returnedBytes.set(served.cardinality())
+                                return end - start
+                            } catch (problem: Exception) {
+                                workerFailure.compareAndSet(null, problem)
+                                readStarted.countDown()
+                                throw ErrnoException("read held GIF verification", OsConstants.EIO)
+                            }
+                        }
+
+                        override fun onRelease() {
+                            closeCalls.incrementAndGet()
+                            if (readCalls.get() == 0) {
+                                workerFailure.compareAndSet(null, IllegalStateException(
+                                    "Selected descriptor closed before the app began verification read"))
+                                readStarted.countDown()
+                            }
+                            descriptorClosed.countDown()
+                        }
+                    },
+                    Handler(worker.looper)
+                )
+            } catch (problem: Exception) {
+                workerFailure.compareAndSet(null, problem)
+                descriptorDecided.countDown()
+                descriptorClosed.countDown()
+                throw problem
+            }
+            try {
+                remainingHeldGifRead(cutoff, "issue selected descriptor to the app")
+                val asset = AssetFileDescriptor(fd, 0, original.size.toLong())
+                descriptorIssued.set(true)
+                descriptorDecided.countDown()
+                return asset
+            } catch (problem: Exception) {
+                workerFailure.compareAndSet(null, problem)
+                try {
+                    fd.close()
+                } catch (closeFailure: Exception) {
+                    problem.addSuppressed(closeFailure)
+                } finally {
+                    descriptorDecided.countDown()
+                }
+                throw problem
+            }
+        }
+    })
+
+    fun arm(cutoff: Long) {
+        check(original.isNotEmpty()) { "Held GIF verification requires real original bytes" }
+        remainingHeldGifRead(cutoff, "arm selected verification")
+        worker.start()
+        synchronized(state) {
+            check(!armed && attemptCutoff == null)
+            attemptCutoff = cutoff
+            armed = true
+        }
+    }
+
+    // ProMaskSource obtains cacheDir immediately before opening the same snapshot on this IO thread.
+    fun cacheDirectory(): File? = synchronized(state) {
+        if (attemptCutoff == null) return@synchronized null
+        if (stagedLookup.get() == true) {
+            val problem = IllegalStateException("A second stage cannot replace a pending resolver admission")
+            workerFailure.compareAndSet(null, problem)
+            throw problem
+        }
+        stagedLookup.set(armed)
+        if (!armed) return@synchronized null
+        pendingStages++
+        stageDir
+    }
+
+    fun scopedResolver(): ContentResolver? = scoped.takeIf { stagedLookup.get() != null }
+
+    fun awaitBlockedStage(): File {
+        val cutoff = checkNotNull(attemptCutoff)
+        await(descriptorDecided, cutoff, "selected app verification descriptor; none issued")
+        check(descriptorIssued.get()) { "Selected app verification descriptor was never issued" }
+        await(readStarted, cutoff, "actual app verification read from the issued descriptor")
+        assertBlocked()
+        val files = requireNotNull(stageDir.listFiles())
+        check(files.size == 1) { "Expected one owned GIF verification stage, observed ${files.size}" }
+        return files.single().also {
+            check(it.isFile && it.name.startsWith("pro-mask-source-") && it.length() == 0L) {
+                "Verification did not hold an empty app-owned source stage"
+            }
+        }
+    }
+
+    fun assertBlocked() {
+        workerFailure.get()?.let { throw AssertionError("Held GIF verification I/O failed", it) }
+        assertTrue("The selected stream consumed its captured staging admission", synchronized(state) { selectedStageAdmitted })
+        assertTrue("The selected descriptor was actually issued", descriptorIssued.get())
+        assertEquals("Exactly one selected verification descriptor opened", 1, openCalls.get())
+        assertEquals("Exactly one selected verification read entered", 1, readCalls.get())
+        assertEquals("Read must still be unreleased", 1L, allowRead.count)
+        assertEquals("No selected bytes may arrive before native Back", 0, returnedBytes.get())
+        assertEquals("Selected descriptor is still open", 0, closeCalls.get())
+    }
+
+    fun releaseAndVerify(stage: File, stageInput: FileInputStream) {
+        val cutoff = checkNotNull(attemptCutoff)
+        synchronized(state) {
+            remainingHeldGifRead(cutoff, "release after native Back")
+            check(armed) { "Held verification retired before valid release" }
+            armed = false
+            check(returnValidBytes.compareAndSet(false, true)) { "Held original was released twice" }
+            allowRead.countDown()
+        }
+        await(descriptorClosed, cutoff, "verification descriptor close")
+        while (stage.exists()) {
+            remainingHeldGifRead(cutoff, "verification stage retirement")
+            SystemClock.sleep(10L)
+        }
+        remainingHeldGifRead(cutoff, "verify retired stage")
+        workerFailure.get()?.let { throw AssertionError("Held GIF verification I/O failed", it) }
+        assertEquals("Exactly one selected verification descriptor", 1, openCalls.get())
+        assertTrue("The released descriptor served at least one payload slice", readCalls.get() > 0)
+        assertEquals("Selected provider served all original offsets", original.size, returnedBytes.get())
+        assertEquals("Selected descriptor retired exactly once", 1, closeCalls.get())
+        assertEquals("Retired GIF verification stage byte count", original.size.toLong(), stageInput.channel.size())
+        val stagedBytes = ByteArray(original.size)
+        val retiredInput = DataInputStream(stageInput)
+        retiredInput.readFully(stagedBytes)
+        assertEquals("Retired GIF verification stage has exactly the original length", -1, retiredInput.read())
+        assertArrayEquals("The app actually received and staged the full original after native Back",
+            original, stagedBytes)
+        remainingHeldGifRead(cutoff, "finish verified staged byte proof")
+    }
+
+    fun assertRetired() {
+        workerFailure.get()?.let { throw AssertionError("Canceled verification acquired a later effect", it) }
+        assertEquals("Only the original canceled descriptor request may exist", 1, openCalls.get())
+        assertEquals("The original canceled descriptor has retired", 1, closeCalls.get())
+        assertFalse("Canceled verification reader stopped before the positive request", worker.isAlive)
+    }
+
+    fun drain(cutoff: Long = SystemClock.uptimeMillis() + HELD_GIF_READ_MS) {
+        synchronized(state) {
+            armed = false
+            if (allowRead.count == 1L) {
+                returnValidBytes.set(false)
+                allowRead.countDown()
+            }
+        }
+        while (synchronized(state) { pendingStages != 0 }) {
+            remainingHeldGifRead(cutoff, "captured staging work before descriptor admission; retain inputs if outstanding")
+            SystemClock.sleep(10L)
+        }
+        val awaitDescriptor = synchronized(state) {
+            check(attemptCutoff == null || selectedStageAdmitted) {
+                "Selected staging work never reached resolver admission; retain invocation inputs"
+            }
+            descriptorRequested
+        }
+        if (awaitDescriptor) {
+            check(descriptorClosed.await(remainingHeldGifRead(cutoff, "cleanup descriptor close"),
+                TimeUnit.MILLISECONDS)) { "Held GIF verification descriptor survived cleanup" }
+        }
+        while (requireNotNull(stageDir.listFiles()).isNotEmpty()) {
+            remainingHeldGifRead(cutoff, "cleanup stage retirement")
+            SystemClock.sleep(10L)
+        }
+        if (worker.isAlive) {
+            worker.quitSafely()
+            worker.join(remainingHeldGifRead(cutoff, "cleanup reader thread"))
+            check(!worker.isAlive) { "Held GIF verification reader survived cleanup" }
+        }
+        remainingHeldGifRead(cutoff, "finish cleanup")
+    }
+
+    private fun await(latch: CountDownLatch, cutoff: Long, phase: String) {
+        val arrived = latch.await(remainingHeldGifRead(cutoff, phase), TimeUnit.MILLISECONDS)
+        workerFailure.get()?.let { throw AssertionError("Held GIF verification I/O failed during $phase", it) }
+        check(arrived) { "Timed out waiting for $phase" }
+        remainingHeldGifRead(cutoff, phase)
     }
 }
