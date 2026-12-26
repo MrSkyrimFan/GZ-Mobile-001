@@ -1,6 +1,6 @@
 # Parallel pre-Video handoff
 
-<!-- gz-workflow sha256=4d594f6afe57d19cc22b8c68ecaa56c3ba2ff373260b357726da367b498d9c8c -->
+<!-- gz-workflow sha256=5b51a75a6ad6de8a71360c9236fbfae7775b7bd5356d1cdbbdce6b9664ea7b18 -->
 
 Use the [unified operating agreement][workflow] for shared policy and [repository instructions][agents] for engineering gates. This guide assigns responsibility for handoffs, shared paths, and the single Standard queue. Check [#463][board], [#251 and its carried decisions][index], and the [active work ledger][ledger] for current authority, ownership, and evidence. The current owner release establishes who may work and on what. Use rosters and qualified baselines as reference evidence. Route shared wording changes through [Astra’s synchronization procedure][sync], with repository readback and exact integration owned by Main Sol.
 

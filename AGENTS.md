@@ -1,6 +1,6 @@
 # GZ Editor Pro engineering instructions
 
-<!-- gz-workflow sha256=4d594f6afe57d19cc22b8c68ecaa56c3ba2ff373260b357726da367b498d9c8c -->
+<!-- gz-workflow sha256=5b51a75a6ad6de8a71360c9236fbfae7775b7bd5356d1cdbbdce6b9664ea7b18 -->
 
 Use the [common operating agreement](docs/WORKFLOW.md) for authority, delivery, evidence, recovery and improvement. Apply its [five phases](docs/WORKFLOW.md#engineering-and-proof) and [reporting and handoff rules](docs/WORKFLOW.md#people-and-handoffs). This guide adds GZ product requirements, repository responsibilities and release gates. Use [#463](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463) for live assignments and holds and the [#251 index](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7708488650) for carried decisions. Use the [active ledger](docs/WORK_LEDGER.md#active-batch), [completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) and [release gates](docs/RELEASE_GATE.md) for scope and evidence. Only an explicit owner release authorizes work in the applicable scope. The integrated handset APK remains held pending Lance’s explicit release.
 
