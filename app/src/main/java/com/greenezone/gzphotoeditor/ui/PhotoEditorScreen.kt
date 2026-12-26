@@ -8,6 +8,7 @@ import android.graphics.ImageDecoder
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.os.Looper
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -100,6 +101,7 @@ import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProHistoryEntry
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
@@ -179,8 +181,10 @@ import com.greenezone.gzphotoeditor.editor.NativeRegularDevelopTarget
 import com.greenezone.gzphotoeditor.editor.NativeRegularDrawState
 import com.greenezone.gzphotoeditor.editor.NativeRegularStrokeMode
 import com.greenezone.gzphotoeditor.editor.NativeRegularViewport
+import com.greenezone.gzphotoeditor.editor.NativeProContextTool
 import com.greenezone.gzphotoeditor.editor.NativeProState
 import com.greenezone.gzphotoeditor.editor.NativeProViewContext
+import com.greenezone.gzphotoeditor.editor.NativeProViewTarget
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
 import com.greenezone.gzphotoeditor.editor.NativeWorkPrepared
@@ -360,7 +364,7 @@ internal object StandaloneRegularCheckpointProbe {
     var beforePublish: (suspend (NativeWorkRef, NativeWorkState) -> Unit)? = null
 }
 
-internal class RegularEmptyProBackReady(
+internal open class RegularEmptyProBackReady(
     val mountToken: Any,
     val host: View,
     val generation: Int,
@@ -373,8 +377,73 @@ internal class RegularEmptyProBackReady(
 internal val LocalRegularEmptyProBackReadiness =
     staticCompositionLocalOf<((Any, RegularEmptyProBackReady?) -> Unit)?> { null }
 
+/** A check-only observer opts into populated history on the existing readiness delivery. */
+internal fun interface HeldProHistoryObserver : (Any, RegularEmptyProBackReady?) -> Unit {
+    override fun invoke(mountToken: Any, readiness: RegularEmptyProBackReady?)
+}
+
+internal data class HeldProHistorySnapshot(
+    val ownerId: String,
+    val workId: Long,
+    val contentRevision: Long,
+    val sourceRevision: Long,
+    val document: ProDocument,
+    val resetDocument: ProDocument?,
+    val selectedLayerId: String,
+    val undo: List<ProHistoryEntry>,
+    val redo: List<ProHistoryEntry>
+)
+
+internal class HeldProHistoryRead(
+    mountToken: Any,
+    host: View,
+    generation: Int,
+    private val readApplied: () -> HeldProHistorySnapshot?
+) : RegularEmptyProBackReady(mountToken, host, generation, { false }) {
+    fun current(): HeldProHistorySnapshot? =
+        if (Looper.myLooper() === Looper.getMainLooper()) readApplied() else null
+}
+
 private class RegularEmptyProBackMount(val host: View) {
     var active = true
+    private var latest: Any? = null
+
+    fun observeHistory(
+        generation: Int,
+        snapshot: HeldProHistorySnapshot?,
+        matchesApplied: () -> Boolean
+    ): HeldProHistoryRead? {
+        check(active)
+        val delivery = Any()
+        latest = delivery
+        val token = host.windowToken
+        val root = host.rootView
+        fun current(): Boolean = active && latest === delivery && token != null &&
+            host.isAttachedToWindow && host.windowToken === token && host.rootView === root && matchesApplied()
+        if (snapshot == null || !current()) return null
+        return HeldProHistoryRead(this, host, generation) { snapshot.takeIf { current() } }
+    }
+}
+
+private fun appliedHeldProHistory(
+    document: ProDocument,
+    session: ProWorkspaceSession,
+    expectedOwner: String
+): HeldProHistorySnapshot? {
+    if (session.ownerId != expectedOwner || !session.documentEstablished || document.layers.isEmpty() ||
+        !session.chromeVisible || !session.panelExpanded || session.layerPropertiesOpen ||
+        !session.isCheckpointReadyFor(document) || session.settledContextDocument !== document) return null
+    val view = session.settledContext ?: return null
+    if (view.tool != NativeProContextTool.LAYERS || view.selectionUnavailable ||
+        view.normalizedFor(document, session.saveTarget.workId, session.contentRevision, session.sourceRevision) !== view) {
+        return null
+    }
+    val target = view.target as? NativeProViewTarget.Leaf ?: return null
+    val selectedId = document.layers.getOrNull(session.selectedLayer)?.layerId ?: return null
+    if (target.id != selectedId || document.layers.count { it.layerId == selectedId } != 1) return null
+    val history = session.history
+    return HeldProHistorySnapshot(session.ownerId, session.saveTarget.workId, session.contentRevision,
+        session.sourceRevision, document, session.resetDocument, selectedId, history.undo.toList(), history.redo.toList())
 }
 
 private data class RegularViewportCheckpoint(val viewport: NativeRegularViewport, val ordinalRevision: Long?)
@@ -4976,9 +5045,11 @@ fun PhotoEditorScreen(
                 onBack = ::leaveWorkspace,
                 onSwitch = ::chooseWorkspace,
                 session = proSession,
-                onSession = { snapshot ->
+                onSession = appliedProSession@{ snapshot ->
                     proSession = snapshot
                     if (observer != null && observedMount != null) {
+                        val includeHistory = observer is HeldProHistoryObserver
+                        if (includeHistory && !observedMount.active) return@appliedProSession
                         val appliedDocument = proDocument
                         val appliedBinding = snapshot.checkpointBinding
                         val empty = appliedDocument == ProDocument() && !snapshot.documentEstablished
@@ -4991,7 +5062,16 @@ fun PhotoEditorScreen(
                                 current.checkpointBinding == appliedBinding &&
                                 appliedBinding?.matches(appliedDocument, current) == true
                         }
-                        observer(observedMount, if (stillCurrent()) {
+                        val heldHistory = if (includeHistory) {
+                            val appliedSession = proSession
+                            val history = appliedHeldProHistory(appliedDocument, appliedSession, mountedOwner)
+                            observedMount.observeHistory(mountedGeneration, history) {
+                                appliedSession == snapshot && proSession === appliedSession &&
+                                    proDocument === appliedDocument && workspaceNavigation.current == WorkspaceMode.PRO &&
+                                    proMountGeneration == mountedGeneration
+                            }
+                        } else null
+                        observer(observedMount, heldHistory ?: if (stillCurrent()) {
                             RegularEmptyProBackReady(
                                 observedMount, observedMount.host, mountedGeneration, ::stillCurrent
                             )
