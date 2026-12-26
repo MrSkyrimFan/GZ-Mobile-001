@@ -1,102 +1,93 @@
 # GZ Editor Pro unified workflow
 
-This agreement governs `MrSkyrimFan/GZ-Mobile-001`. The team delivers usable, reliable software and protects Lance's data, time and decisions. Measure success by verified original outcomes, quality, operating reliability and resource use. Follow the [live index][index] and [coordination record][board] for current authority. This document cannot start work.
-
-## Authority and scope
-
-**Apply these authorities in order.** Platform, safety and permission requirements come first. Lance is the sole human owner. His latest explicit direction and standing safeguards govern project authorization and release. Within that authorization, use the approved product contracts, this agreement, role instructions and finally technical references. Resolve a conflict at its source. Hold the affected action while a real conflict remains. Continue eligible independent work within the release.
-
-Lance controls product intent, scope, acceptance, protected resources, spending and release. Preserve original media, projects, recovery state, evidence and unknown effects. Keep the independent active-hour audit, applicable reviews, qualification, exact integration and safe halt. Only Lance changes owner safeguards. The [blueprint][plan], [child requirements][children], [ledger][ledger], capability matrix and [release gates][release] define completion. A workaround, estimate or successful subcase cannot reduce it.
-
-**Preserve the full request.** Carry the owner's question, purpose, constraints and requested depth through delegation, investigation and delivery. Before acting on a return, ask whether it could be correct while the original question remains unanswered. Resolve any gap. Do not impose arbitrary word, finding, response, send, time or solution limits. Honor real constraints within their scope, explain their effect and retain their source. Use concise routine communication and the detail a decision requires.
-
-## Start, resume and stop
-
-The latest applicable owner direction and verified effects control. [#251][index] indexes standing decisions. [#463][board] records assignments, changes, holds, handoffs and outcomes. Reconcile both independently at intake and applicable decision points. Use inclusive overlap from each verified cutoff, complete pages, edit times and full body identities. Reuse unchanged records. Missing coverage, an interrupted effect or a conflicting entry requires reconciliation. History, a successful check, a new chat, restored allowance, available worker or scheduled wake cannot lift a hold. A documentation assignment leaves production halted.
-
-**[Safe halt][stop].** Freeze new work, polling, dispatches, retries, cleanup and integration. Only a write already in progress may reach its nearest integrity-safe boundary unless Lance names specific work to finish. Astra records the stop, directly reaches each active lead and any active consultation, pauses and verifies the existing heartbeat and stops local watches and helpers. Leads stop workers and report the last verified main and tree, owners, preserved drafts, refs, PRs, runs, failures, uncertain effects and first safe read. Park results from previously submitted work. Verify actual stops, retain parked receipts without waking those roles and report any uncertainty to Lance. Active-hour duties suspend at the halt.
-
-**Explicit resume through Astra only.** First reconcile current authority, staffing, unresolved holds, both issues, actual main, the queue, interrupted effects and preserved inputs read-only. Confirm each authorized lead, worker profile, assignment and first action. Restore only the authorized operation and the same oversight schedule from the explicit resume time. Keep unapproved work parked. For a context transfer preserve the decision, owners, evidence, pending actions, holds, clocks and consumed allowances until the receiver takes custody.
-
-## People and handoffs
-
-| Role | Responsibility |
-| --- | --- |
-| Astra Ultra | Trust verified routine engineering. Own delivery, priorities, capacity, decision conflicts, management quality, resource use and compliance. Verify material assumptions, evidence and exceptions. Correct management errors. Report meaningful outcomes and unresolved owner decisions. |
-| Main Sol Ultra | Own the complete engineering outcome, technical plan, implementation, recovery, worker decisions, nonauthor review and actual integration. Main alone submits PRs, runs Standard and merges. Use one Max primary and two Extra High worker roles. |
-| Sol 2 Ultra | When authorized and activated, own disjoint work with three High roles. Obtain explicit custody for shared paths. Transfer qualified work to Main. A Main-only assignment keeps Sol 2 parked. |
-| Engineering workers | Own a finite technical result, produce supporting evidence and flag material blockers promptly. Return to the assigning Sol Ultra. |
-| Independent auditor | At each active-hour boundary audit Astra as well as every active lead, worker and consultation. Verify outcomes and prior corrections. Correct authorized local drift, route shared edits through their owners, return findings to Astra and end. |
-| Pro | Provide independent research, difficult analysis and blueprint advice when Astra requests it. Return the complete answer and end. No routine engineering, integration or monitoring. |
-
-Astra may use up to three bounded Astra Extra High helpers, including the independent auditor. Use the assigned model and effort for each role. Verify the actual parent, profile and pickup before relying on an assignment. The [handoff guide][handoff] supplies project-specific details.
-
-**Keep work moving.** Main prepares eligible successors while current work runs. Prioritize threats to saved work, shared dependencies and the oldest eligible original whose remaining condition can be resolved. Keep a qualified successor ready as far as the base permits. During necessary waits, advance disjoint work and share findings with the responsible AI. Dispatch ready assignments immediately when custody and verification allow. Never invent busywork. If work cannot proceed, identify the actual blocker, owner and event that releases it.
-
-**Return, stop, verify, assign.** A worker hands its result, exact revision, evidence, limitations and remaining duties to its Sol Ultra lead and ends active execution immediately. No standby, background polling or self-reassignment. A mid-task alert is not a completed handoff. At the first safe boundary finish an in-flight write safely, take Max first, then consume all other ready returns before optional preparation. The lead or Astra confirms actual termination and verifies the result against the assigned objective. Preserve an interrupted return without completion credit. Only after verification may the lead issue a focused correction or the next assignment. Check actual pickup, including transfers between teams. Astra's independent helpers follow the same lifecycle with Astra as receiver.
-
-**Reports and intervention.** Each active lead reports directly to Astra on material changes and aims for seven minutes. At seven minutes give the current decision, evidence, assignment changes, blockers and next event before more routine work or waiting. Protect in-flight writes. The hard deadline is 10 minutes from that lead's verified activation, explicit resume or last substantive receipt. Submission, acknowledgment, worker output and board activity do not reset it. Astra contacts an overdue lead immediately, checks the work and verifies recovery. Preserve missed obligations. Keep the foreground clock, single ten-minute fallback and independent hourly anchor separate.
-
-**Consultation.** Preserve Lance's intended breadth. Let Pro challenge premises, identify alternatives and provide the depth required. Keep the question, full answer, source check and Astra decision on [#470][advice]. Coordinate action through #463. Verify delivery and actual pickup. Reconcile uncertainty read-only. After confirmed non-delivery and resolution of the cause, deliver the authorized question without a new permission round. Do not duplicate a delivered request. Keep owner-selected settings and parked conversations intact.
+For `MrSkyrimFan/GZ-Mobile-001` check Lance’s current release, the [index][index] and the [work record][board]. A halt overrides the queue. Only Lance can resume through Astra.
 
 ## Engineering and proof
 
-Use the five phases in one evolving record for the original outcome. Use evidence already produced by the work. Scale detail to the actual risk.
+**One outcome, one owner, one record.** Use these five decisions for everyday work. Use the detailed instructions only when the corresponding decision arises. Keep every applicable safeguard.
 
-1. **Plan.** Preserve the requested outcome. Identify the existing behavior, complete acceptance conditions, exact base, ownership, dependencies, protected behavior, recovery and cheapest decisive proof. Where practical the independent reviewer derives a credible wrong result from the real producer before seeing the author's proposal.
-2. **Preflight.** Trace the whole affected path, including setup, previously unreached steps, first failure, final output and failed cleanup. Verify contracts, inputs, compilation scope, tool compatibility, readiness, ownership, environment, limits and the reviewer's access to evidence. Exercise valid and incorrect cases. Expose uncertainty and the observation needed to resolve it. An unmet mandatory condition blocks its dependent action.
-3. **Execute.** Implement the coherent change with its checks. One writer per scope, one evidence reader per run and one Main integration queue. Group compatible work where isolation and attribution permit. Stop on uncertain effects or lost authority.
-4. **Verify.** The nonauthor examines the cumulative change since the last exercised baseline and the latest change. Preserve material objections until evidence resolves them. Prove the same intended owner, actual action, observed result, protected state and applicable recovery. Distinguish predictions, observations, independent conclusions, integrated behavior and owner acceptance.
-5. **Deliver and end.** Main verifies actual integration, reconciles documentation and records what remains. Transfer custody and check the next action. End assignments. Close each original only when its full acceptance conditions are verified. A partial improvement earns only its demonstrated scope.
+1. **Plan.** Preserve Lance’s full objective. Identify the exact base, owner, acceptance conditions, protected behavior and recovery.
+2. **Preflight.** Trace the entire affected path through failure and cleanup. Test the real prerequisites and a credible wrong result before expensive execution. Missing mandatory evidence blocks that action.
+3. **Execute.** Make the coherent change with its checks. One writer per scope. Advance useful independent work during waits.
+4. **Verify.** A nonauthor checks the complete change since the last exercised baseline and the latest delta. Prove the actual outcome, preserved data and recovery. Resolve objections with evidence.
+5. **Deliver and end.** Each worker hands evidence and remaining duties to its lead and stops immediately. The lead or Astra verifies evidence and termination before new work. Main verifies actual integration before claiming delivery.
 
-### Spend in increasing order
+Sol runs the work. Astra handles priorities, transfers, exceptions and missed obligations. The independent hourly auditor checks both. Reuse valid evidence. Skip duplicate forms, reviews and permission requests. Keep ready work moving.
 
-Reuse sound independent evidence for unchanged inputs. Use the least expensive reliable observation that settles the decision. Preserve all applicable gates.
+## Authority and scope
 
-| Decision | Required evidence |
+Platform, safety and permission requirements come first. Lance is the sole human owner. His latest direction and standing safeguards control authorization, product intent, scope, protected resources, acceptance and release. Apply approved product contracts, this agreement, role instructions and technical references in that order. Resolve a conflict at its source. Hold the affected decision and continue independent authorized work.
+
+Protect original media, projects, recovery state, evidence and uncertain effects. Only Lance changes owner safeguards. The [blueprint][plan], [child requirements][children], [ledger][ledger], capability matrix and [release gates][release] define completion. A subcase earns only its demonstrated scope.
+
+Preserve the owner’s entire question, purpose, constraints and requested depth through delegation and on return. Could the answer be true but leave the problem unresolved? Close that gap. Do not impose arbitrary limits on words, findings, investigation, time, messages or solutions. State the authority or technical necessity for a real constraint. Keep everyday updates brief and provide the depth the decision requires.
+
+## Start, resume and stop
+
+At intake, resume and affected decisions, reconcile [#251][index] and [#463][board] separately. Use overlapping cutoffs, complete pages, edit times and full bodies. Reuse unchanged evidence. The roster, prior activity, available allowance, a new chat or a documentation assignment cannot lift a hold.
+
+**[Safe halt][stop].** Freeze work, polling, retries, cleanup and integration. Take only a write already in progress to its nearest integrity-safe boundary unless Lance specifies work to finish. Astra records the halt, pauses and verifies the heartbeat, stops watches and confirms every active lead, worker and consultation stopped. Preserve prior checkpoints for parked roles. Keep main, pending work, evidence, failures, uncertain effects and first safe read. Report unresolved stops to Lance. Active-hour duties suspend.
+
+**Explicit resume only.** Reconcile authority, holds, both issues, main, the queue, actual effects and preserved work read-only. Confirm authorized roles and actual pickup. Restore only released activity and the existing oversight schedule from the explicit start. During handoff or context replacement preserve owner intent, decisions, protected resources, duties, clocks, evidence, failures and consumed allowances.
+
+## People and handoffs
+
+- **Astra Ultra** owns priorities, staffing, delivery, cost, exceptions and management quality. Verify decisive evidence and correct management failures. Use up to three Astra Extra High helpers including the independent auditor. Avoid duplicating qualified review.
+- **Main Sol Ultra** owns routine engineering, shared work, independent technical review and verified integration. Main alone runs Standard CI, opens PRs and merges. Staff one Max primary and two Extra High roles.
+- **Sol 2 Ultra** leads three High roles on authorized independent work. Obtain explicit custody before shared edits. Transfer verified READY to Main. Main-only releases keep Sol 2 parked. Follow the [handoff guide][handoff] for profiles and queue ownership.
+
+**Assign and return.** Prioritize threats to saved work, shared blockers and eligible originals. Prepare successors early. Give each worker a distinct outcome, inputs, dependencies, constraints and required proof. Verify actual parent, model, effort, independence and start. No standby, polling for more work or invented tasks.
+
+Engineering workers hand the exact revision, results, limitations and duties to their Sol Ultra and end active execution immediately. Astra helpers return to Astra and end. A progress alert is not a return. At a safe boundary take Max first, then the other ready results. The lead or Astra verifies actual termination, evidence and transfer. Preserve partial results. Only then assign eligible corrections or new work promptly. Verify pickup or identify the real blocker, owner and release event.
+
+**Contact.** Active leads report material changes directly to Astra immediately. At seven minutes send the current decision, evidence, owners and next event before routine work or another wait. Protect in-flight writes. Each lead’s hard 10-minute limit runs from verified activation, explicit resume or last substantive receipt. Acknowledgments, sends and board activity cannot reset it. Astra contacts overdue leads immediately and verifies recovery. Keep the foreground watch, ten-minute fallback and independent hourly audit separate.
+
+**Pro.** Only Astra requests independent advice. Preserve the whole question, invite contrary findings and verify delivery and pickup. Reconcile uncertainty read-only. Recover confirmed non-delivery after resolving its cause. Never duplicate a delivered prompt. Keep the question, complete answer, source check and decision in [#470][advice]. Route work through #463. Pro stops after handoff. Preserve owner settings and retired chats.
+
+## Spend in increasing order
+
+Use the least expensive decisive proof. Reuse verified components. When practical the reviewer derives a credible wrong outcome from the real producer before seeing the proposal. Give the reviewer access to the inputs and dependencies. Group compatible work while preserving attribution. One evidence owner reads a run at completion or milestones, otherwise every three to five minutes by default. Persist request starts, expected head and event before discovery. Preserve timing through transfer.
+
+| When | What must be established |
 | --- | --- |
-| Source and offline controls | Check exact scope, executable versions, types and dependencies. Use real compilation where applicable. Prove relevant positive, refusal, deadline, interruption and retirement behavior. Source inspection alone cannot certify compilation or runtime. |
-| Candidate and release | Join approved revision, source, independent fixture identity, complete paths, workflow, helpers, tools, deadlines, selector and fresh authority. Resolve findings before using the exact final destination and current lease. |
-| Targeted Android | Require attributable signed Android 10 and 15 results, actual installed bytes, raw instrumentation and matching JUnit. Keep ordinary, interrupted, reopened, physical and genuine provider evidence separate. |
-| Standard | Main checks pre-open and pre-merge authority separately. Verify the exact synthetic checkout and required verdict, then actual integrated revision, ordered parents, tree and affected bytes. Exclude check-only material from shipping. |
-| Owner delivery | Preserve the integrated signed app, provenance, four dossiers, focused handset verification, recovery and acceptance. Retain the separate Regular, Pro, Collage and GIF locks before Video and all commercial release gates. |
+| Preparing a change | Actual types, versions, dependencies, environment, compilation where applicable, behavior, failure, deadline and cleanup. |
+| Dispatching a candidate | Exact source, independent fixture identity, paths, launcher, tools, selector, controls, current authority and destination lease. |
+| Qualifying Android | Signed Android 10 and 15 results, actual installed hashes, raw instrumentation and matching JUnit. Keep interrupted, reopened, physical and genuine provider evidence distinct. |
+| Integrating | Fresh authority before opening and again before merging. Verify Standard on the exact synthetic checkout, then actual main, ordered parents, tree and affected bytes. Exclude check-only inputs from shipping. |
+| Delivering | Integrated signed app, provenance, four dossiers, handset test and recovery. Preserve individual Regular, Pro, Collage and GIF owner locks before Video and all commercial release gates. |
 
-Use completion events or meaningful milestones. Without notification, the evidence owner checks a run every three to five minutes by default. Record the request start under the expected head and event before discovery. Carry it through run identification, handoff and recovery. Reuse unchanged evidence and stop redundant investigations.
+## Shared controls and their limits
 
-### Shared controls and their limits
+Use verified shared compilation, source preparation, launcher, observation and recovery tools. When a contract changes, test its consumers with correct and incorrect inputs. Separate observed results, predictions, nonauthor judgment, integrated behavior and owner acceptance.
 
-- **Use verified components.** Reuse applicable launchers, compilation checks, observation helpers, evidence readers and recovery mechanisms. Verify limitations, affected consumers and both valid and invalid cases when a shared contract changes.
-- **Observe the real state.** Distinguish no sample, failed condition, late success and expiry. Join readiness to the actual producer and current owner. Check attached surface, focus, bounds, coordinate space, actual delivery and applicable renderer output. A transient notice alone cannot establish durable publication.
-- **Preserve evidence.** Retain the first failed condition, expected and actual operands from that observation, phase, owner, last completion, deepest attempt, latest refusal and primary source. Preserve full diagnostics and the first useful compiler rows. Keep cleanup failures separate.
-- **Protect custody.** Check original bytes, identities, versions, live and frozen state, history, decoded outputs and retirement where applicable. A requested configuration does not prove its observed effect. Keep inputs when ownership or safe cleanup is unresolved.
+- Check the real producer, intended owner, attachment, focus, coordinates, actual input and rendered result as applicable. A transient notice alone cannot establish durable publication.
+- Distinguish no sample, a failed predicate, a late match and expiry. Keep the first failed condition and its expected and actual operands, phase, owner, last completion, deepest attempt, latest refusal, compiler diagnostics and primary source. Separate cleanup errors.
+- Verify original bytes, ownership, versions, live and frozen state, history, decoded outputs, retirement and recovery where applicable. Retain inputs while custody or safe cleanup is uncertain.
 
-### Offline tools
+## Offline tools
 
-The local playbook explains the supported inputs. Use existing outputs directly. A local result cannot grant authority or prove its own provenance.
+Use existing evidence directly. Local checks cannot authenticate their own inputs or authorize action. Verify the source, coverage and any decision that needs judgment.
 
-| Tool | Use and boundary |
-| --- | --- |
-| `sync_workflow.py` | Compare the approved agreement, guides, paused or active heartbeat, portable release and repository proof. Inspect meaning separately. |
-| `oversight_clock.py` and `worker_handoffs.py` | Check report deadlines, audit timing, active execution and returns. Assess substance and actual verification. Keep missing evidence visible. |
-| `review_handoff.py` | Inspect the applicable state, five phases, failed operands, candidate and score using existing evidence. Optional for routine records. No duplicate form. |
-| `review_inputs.py`, `kotlin_probe.py` and `review_launcher.py` | Inspect selected source, executable controls, setup and binding. Review unsupported forms directly. |
-| `workflow_checks.py` | For an ordinary bound update use `ordinary_ref`. Match the current controls and independently supplied observations to exact inputs and evidence. Preserve unresolved findings. Use its returned arguments directly once against the same fresh authority. Treat a missing or stale result as a hold. Review custom routes under their own applicable gates. |
-| `review_claim_runs.py` and `review_delivery.py` | Reconcile the complete signed inventory, ordered attempts and prior classifications. Preserve repeat work and uncertainty. |
+- For synchronization use `sync_workflow.py`. For active oversight use `oversight_clock.py` and `worker_handoffs.py`. The optional `review_handoff.py` checks existing records.
+- For engineering use `review_inputs.py`, `kotlin_probe.py` and `review_launcher.py` where applicable. For ordinary bound updates use `ordinary_ref` in `workflow_checks.py`. Require the real independent review, observations matched to the plan, exact candidate and fresh authority. Pass returned arguments directly once. Hold on a stale or missing result. Review custom routes under their applicable gates.
+- For outcome reconciliation use `review_claim_runs.py` and `review_delivery.py`. Keep original classifications, repeat work and unresolved cases visible.
 
 ## Recovery and improvement
 
-**Correct ordinary defects at their source.** Preserve what ran, actual effects, first cause or uncertainty, responsible role, correction and remaining decision in the existing claim. Do this at the first safe boundary before dependent action. No redundant approval round.
+Preserve the attempted operation, actual execution and effect, first failure, cause or uncertainty, owner, correction and remaining proof in the existing record. Repair the earliest controllable cause.
 
-- **Never started and no effect.** Main may authorize [one local retry per interrupted step][retry] across all workers and sessions after verifying both conditions. Record its use. An exhausted step stays stopped.
-- **Established technical cause.** Exercise the failed case and a valid case against a material correction under [ordinary recovery][improve]. Respect the actual interface, tool and transport limits separately. Preserve automatic review. Verify effects before relying on them.
-- **Unknown effect or restriction.** Reconcile uncertainty read-only. Honor platform, permission, safety and owner stops including their intended results. Never route around a refusal, replay an uncertain write or apply the local retry allowance to CI or destructive work.
-- **Further execution.** A material correction, diagnosed infrastructure fix, controlled hypothesis with a distinguishing observation or required gate can justify another attempt. Preserve earlier outcomes. After the second unsuccessful signed attempt on a journey, revisit the complete remaining route with the nonauthor under the [existing delivery review][quality]. Record what changed and what would disprove the approach. Do not repeat an unchanged failure until green.
+- Main may authorize [one local continuation][retry] per interrupted step across workers and sessions only on proven nonexecution **and** no effect. Record use. Preserve exhausted steps.
+- A diagnosed ordinary defect permits [a measured correction][improve] in scope. Check the failed case and a valid case. Preserve automatic review and apply actual limits to the correct interface.
+- Reconcile uncertain effects read-only. Honor platform, permission, safety and owner stops, including the intended result. Never use a local allowance to repeat a remote or destructive operation.
+- Further execution needs a material change, diagnosed infrastructure fix, controlled hypothesis with a distinguishing observation or required gate. After the second unsuccessful signed attempt on a journey revisit the full remaining route with the nonauthor under the [existing review][quality]. Preserve all attempts.
 
-**Learn from each failure.** Distinguish implementation, verification, infrastructure, coordination, management, genuine discovery and insufficient evidence. A recurrence demands examination of the prior control and its actual application. Repair the earliest controllable cause. Check the next comparable use and record whether the correction held. An unexercised correction remains unproved. Contain unsafe behavior and preserve the affected inputs. Restore verified prior behavior only within current authority.
+When a failure recurs, check whether the prior control applied and what actually happened. Repair the responsible code, check or management decision. Verify the next comparable use. Record unexercised corrections as unproved.
 
-**Measure performance honestly.** Keep the original cohort and outcomes. Production targets are below 2% preventable or insufficient attempts, zero recurrence of corrected failures, at least 80% first-pass success, approximately 1–2 weekly allowance points per productive hour and three completed original requirements per three operating hours. Zero unauthorized actions and zero compromised safeguards. Include failed effort, waiting and incomplete windows. Distinguish token counters from allowance readings. Split meter periods at resets. Never count additional tests to dilute a rate.
+**Measure outcomes separately.** The GZ target for confirmed preventable errors or insufficient proof is **at most 15%** of terminal signed attempts. Exactly 15% meets the target. First-attempt success remains at least 80% of distinct journeys. A genuine discovery can miss first pass without being a preventable error. An unknown technical cause can coexist with a proven evidence failure. Preserve unresolved cases and show their potential effect. These targets never excuse missing proof or authorize a release.
 
-Count each terminal signed attempt once, including setup and split results. Preserve distinct journeys and follow-ups. Track early catches separately from escapes, unknowns and genuine discoveries. Count each verified original once. Report the effect on delivery and cost. Assess management independently by comparable decisions, wrong scope, lost handoffs, late intervention, unnecessary investigation, later repair and avoidable owner involvement. The independent active-hour audit checks Astra's decisions, each active team, applicable Pro work, resource use and the last intervention. A test score alone cannot certify a management improvement.
+Count each signed attempt once including setup failures and split results. Keep the original cohort, first attempts and repeat work. Report early catches separately from escapes. Target zero recurrence of corrected errors, zero unauthorized actions and zero compromised safeguards. Target three verified originals per three operating hours and approximately 1–2 weekly allowance points per productive hour. Include failed effort, waits and incomplete windows. Separate token counts from allowance readings and split resets. Never pad the denominator.
+
+The independent hourly audit checks Astra, all active teams, applicable Pro work, real delivery and the last correction. Evaluate management separately by comparable decisions, wrong scope, delays, lost handoffs, unnecessary constraints or investigation, missed interventions and avoidable owner involvement. A passing test cannot establish management improvement.
 
 ## One change across every surface
 
