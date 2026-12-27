@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="com.greenezone.gzphotoeditor.phonetest.v29" />
+    </queries>
+    <application>
+        <provider
+            android:name="com.greenezone.gzphotoeditor.S01SyntheticDocumentsProvider"
+            android:authorities="com.greenezone.gzphotoeditor.phonetest.v29.test.s01.synthetic"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+    </application>
+</manifest>
