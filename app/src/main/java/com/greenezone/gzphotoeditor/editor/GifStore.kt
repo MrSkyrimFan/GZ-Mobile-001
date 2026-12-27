@@ -587,6 +587,50 @@ object GifStore {
         }
     } catch (_: OutOfMemoryError) { null } catch (_: Exception) { null }
 
+    @Synchronized internal fun matchesSettledNamed(
+        context: Context, expected: List<NamedProject<GifDocument>>
+    ): Boolean = expected.all { matchesSettledNamedProject(context, it) }
+
+    private fun matchesSettledNamedProject(context: Context, expected: NamedProject<GifDocument>): Boolean {
+        val project = expected.project
+        if (project.kind != ProjectKind.GIF) return false
+        return try {
+            val base = namedDeleteBase(context, project.name) ?: return false
+            if (!isCleanDeleteBase(base)) return false
+            val bytes = readBoundedPrimary(base) ?: return false
+            val reference = NamedProjectIdentity.existingReference(
+                context, ProjectKind.GIF, project.name, NamedProjectIdentity.version(bytes)
+            )
+            if (reference != project || !isCleanDeleteBase(base)) return false
+
+            val text = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes)).toString()
+            if ('\u0000' in text) return false
+            val json = JSONTokener(text)
+            val recipe = json.nextValue() as? JSONObject ?: return false
+            if (json.nextClean() != '\u0000') return false
+            val version = recipe.opt("version") as? Int ?: return false
+            val document = decode(text) ?: return false
+            // These older video recipes would need a provider read in restoreTimeline.
+            val clip = document.video
+            val needsHydration = clip != null && clip.fingerprint == null && clip.segments == null &&
+                !clip.hasFrameHolds && (clip.sourceTimesMs.isEmpty() || (version < 4 && !clip.isGif))
+            !needsHydration && document == expected.content
+        } catch (_: JSONException) {
+            false
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalArgumentException) {
+            false
+        } catch (_: OutOfMemoryError) {
+            false
+        }
+    }
+
     internal sealed class NamedDeleteTarget(val project: NamedProjectRef)
     private class LoadedDeleteTarget(project: NamedProjectRef) : NamedDeleteTarget(project)
     private class UnreadableBaseDeleteTarget(project: NamedProjectRef) : NamedDeleteTarget(project)
@@ -638,18 +682,22 @@ object GifStore {
         false
     }
 
+    private fun readBoundedPrimary(base: File): ByteArray? {
+        return Files.newByteChannel(base.toPath(), READ, NOFOLLOW_LINKS).use { channel ->
+            val length = channel.size()
+            if (length !in 1L..MAX_BYTES.toLong()) return null
+            val data = ByteArray(length.toInt())
+            val input = DataInputStream(Channels.newInputStream(channel))
+            input.readFully(data)
+            if (input.read() != -1 || channel.size() != length) return null
+            data
+        }
+    }
+
     private fun unreadableDeleteReference(context: Context, name: String, base: File): NamedProjectRef? {
         return try {
             if (!isCleanDeleteBase(base)) return null
-            val bytes = Files.newByteChannel(base.toPath(), READ, NOFOLLOW_LINKS).use { channel ->
-                val length = channel.size()
-                if (length !in 1L..MAX_BYTES.toLong()) return null
-                val data = ByteArray(length.toInt())
-                val input = DataInputStream(Channels.newInputStream(channel))
-                input.readFully(data)
-                if (input.read() != -1 || channel.size() != length) return null
-                data
-            }
+            val bytes = readBoundedPrimary(base) ?: return null
             val text = Charsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
