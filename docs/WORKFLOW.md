@@ -83,7 +83,7 @@ Use existing evidence directly. Local checks cannot authenticate their own input
 
 Preserve the attempted operation, actual execution and effect, first failure, cause or uncertainty, owner, correction and remaining proof in the existing record. Repair the earliest controllable cause.
 
-- Astra 1 may authorize [one local continuation][retry] per interrupted step across workers and sessions only on proven nonexecution **and** no effect. Record use. Preserve exhausted steps.
+- [Local recovery][retry] has no retry count limit. Within Astra 1’s authorized scope, continue without fresh approval whenever evidence shows the interrupted local step never started **and** had no effect. Verify both facts each time, retain the full attempt history and address recurring interruptions before proceeding. Started work, remote operations, destructive actions, CI and refusals stay under their own controls.
 - A diagnosed ordinary defect permits [a measured correction][improve] in scope. Check the failed case and a valid case. Preserve automatic review and apply actual limits to the correct interface.
 - Reconcile uncertain effects read-only. Honor platform, permission, safety and owner stops, including the intended result. Never use a local allowance to repeat a remote or destructive operation.
 - Further execution needs a material change, diagnosed infrastructure fix, controlled hypothesis with a distinguishing observation or required gate. After the second unsuccessful signed attempt on a journey revisit the full remaining route with the nonauthor under the [existing review][quality]. Preserve all attempts.
@@ -114,7 +114,7 @@ Astra Main maintains `For Codex/WORKFLOW.md`. Keep the user mirror and repositor
 [children]: https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/PRE_VIDEO_CHILD_EVIDENCE.md
 [ledger]: https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/WORK_LEDGER.md#active-batch
 [release]: https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/RELEASE_GATE.md
-[retry]: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7882485009
+[retry]: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-8129279734
 [improve]: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7882509354
 [quality]: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-7882877494
 [maintenance]: https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/251#issuecomment-7685101213
