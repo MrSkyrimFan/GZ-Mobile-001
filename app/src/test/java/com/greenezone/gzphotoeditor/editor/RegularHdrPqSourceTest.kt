@@ -154,6 +154,116 @@ class RegularHdrPqSourceTest {
         }
     }
 
+    @Test fun pqWriterCreditReopensWithExactIdentityButRejectsDifferentCreditAtTheSameLength() {
+        val width = 4
+        val height = 2
+        val pixels = arrayOf(
+            intArrayOf(
+                0x83f8, 0x495d, 0x35d2, 0x5a4d,
+                0x94a7, 0x94a7, 0x94a7, 0x0000,
+                0x495d, 0x35d2, 0x83f8, 0xffff,
+                0x35d2, 0x83f8, 0x495d, 0x8000
+            ),
+            intArrayOf(
+                0x35d2, 0x83f8, 0x495d, 0x4000,
+                0x495d, 0x35d2, 0x83f8, 0x8000,
+                0x83f8, 0x495d, 0x35d2, 0xffff,
+                0x94a7, 0x94a7, 0x94a7, 0x0000
+            )
+        )
+        fun emit(packet: ByteArray?): ByteArray = ByteArrayOutputStream().also { output ->
+            PrecisionPng16.writeRec2020Pq(width, height, output, hasAlpha = true,
+                cancelCheck = {}, xmpPacket = packet) { y, row ->
+                pixels[y].forEachIndexed { index, code -> row[index] = code.toShort() }
+            }
+        }.toByteArray()
+        fun identity(bytes: ByteArray): RegularPrecisionSource.Identity {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+            return RegularPrecisionSource.Identity(digest, bytes.size.toLong(), width, height)
+        }
+        fun reopen(bytes: ByteArray, expected: RegularPrecisionSource.Identity): Array<FloatArray> =
+            bytes.inputStream().use { input ->
+                val opened = RegularHdrPqSource.open(input, expected) {}
+                val rows = opened.linearRows(PrecisionTiff16.ColorSpace.SRGB) {}
+                assertTrue(rows.hasAlpha)
+                Array(height) { y -> FloatArray(width * 4).also { rows.read(y, it) } }
+            }
+
+        val uncredited = emit(null)
+        val plainWire = assertPqCreditChunkPlacement(uncredited, credited = false)
+        val plainRows = reopen(uncredited, identity(uncredited))
+
+        val packetA = requireNotNull(RegularCatalogXmp.writeJpegRights(
+            RegularJpegRights(creditLine = "PQ credit A", copyrightNotice = null)
+        ))
+        val packetB = requireNotNull(RegularCatalogXmp.writeJpegRights(
+            RegularJpegRights(creditLine = "PQ credit B", copyrightNotice = null)
+        ))
+        assertEquals(packetA.size, packetB.size)
+        assertTrue(!packetA.contentEquals(packetB))
+        val creditedA = emit(packetA)
+        val creditedB = emit(packetB)
+        val wireA = assertPqCreditChunkPlacement(creditedA, credited = true)
+        val wireB = assertPqCreditChunkPlacement(creditedB, credited = true)
+        assertEquals(plainWire.size, wireA.size)
+        assertEquals(plainWire.size, wireB.size)
+        for (index in plainWire.indices) {
+            assertArrayEquals(plainWire[index], wireA[index])
+            assertArrayEquals(plainWire[index], wireB[index])
+        }
+        assertEquals(creditedA.size, creditedB.size)
+        assertTrue(!creditedA.contentEquals(creditedB))
+        val identityA = identity(creditedA)
+        val identityB = identity(creditedB)
+        assertTrue(identityA != identityB)
+
+        // Both deliveries must first be independently readable with their own identities.
+        val rowsA = reopen(creditedA, identityA)
+        val rowsB = reopen(creditedB, identityB)
+        for (y in 0 until height) {
+            assertArrayEquals(plainRows[y], rowsA[y], 0f)
+            assertArrayEquals(plainRows[y], rowsB[y], 0f)
+        }
+        assertThrows(RegularPrecisionSource.SourceChanged::class.java) {
+            reopen(creditedB, identityA)
+        }
+    }
+
+    /** Inspect the writer's emitted layout only. The production opener decodes the samples. */
+    private fun assertPqCreditChunkPlacement(bytes: ByteArray, credited: Boolean): List<ByteArray> {
+        val input = ByteBuffer.wrap(bytes)
+        val signature = ByteArray(8).also { input.get(it) }
+        assertArrayEquals(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), signature)
+        val types = mutableListOf<String>()
+        val withoutCredit = mutableListOf<ByteArray>()
+        while (input.hasRemaining()) {
+            val start = input.position()
+            check(input.remaining() >= 12)
+            val length = input.int
+            check(length in 0..(input.remaining() - 8))
+            val type = ByteArray(4).also { input.get(it) }.toString(Charsets.US_ASCII)
+            types += type
+            if (type == "IHDR") {
+                assertEquals(13, length)
+                val header = input.position()
+                assertEquals(4, input.getInt(header))
+                assertEquals(2, input.getInt(header + 4))
+                assertEquals(16, input.get(header + 8).toInt())
+                assertEquals(6, input.get(header + 9).toInt())
+            }
+            input.position(input.position() + length + 4)
+            if (type != "iTXt") withoutCredit += bytes.copyOfRange(start, input.position())
+        }
+        assertEquals("IHDR", types.first())
+        assertEquals("IEND", types.last())
+        val firstData = types.indexOf("IDAT")
+        assertTrue(firstData > 0)
+        assertEquals(if (credited) 1 else 0, types.count { it == "iTXt" })
+        if (credited) assertTrue(types.indexOf("iTXt") in 1 until firstData)
+        return withoutCredit
+    }
+
     private fun chunk(name: String, payload: ByteArray): ByteArray {
         val type = name.toByteArray(Charsets.US_ASCII)
         val crc = CRC32().apply {

@@ -122,6 +122,82 @@ class PrecisionPng16Test {
         cases.forEach { (name, bytes) -> assertRejected(name, bytes) }
     }
 
+    @Test fun pqReaderKeepsTheExactLinearRowAndAlphaWithOneBoundedXmpPacketAfterCicp() {
+        val row = unfiltered(1, 1, 4, intArrayOf(1, 32_769, 65_535, 32_770))
+        val cicp = Chunk("cICP", byteArrayOf(9, 16, 0, 1))
+        val idat = Chunk("IDAT", compress(row))
+        val plain = assemble(listOf(header(), cicp, idat, end))
+        val reference = PrecisionPng16.Rec2020PqFrame.read(plain.inputStream()) {}
+        val expected = FloatArray(4)
+        reference.readLinearSrgbRow(0, expected) {}
+        assertTrue(expected[3] > 0.49f && expected[3] < 0.51f)
+        val framing = "XML:com.adobe.xmp".encodeToByteArray() + ByteArray(5)
+        for (size in listOf(1, RegularCatalogXmp.MAX_BYTES.toInt())) {
+            val packet = ByteArray(size) { 'x'.code.toByte() }
+            val tagged = assemble(listOf(header(), cicp, Chunk("iTXt", framing + packet), idat, end))
+            assertTrue(!plain.contentEquals(tagged))
+            assertArrayEquals(packet, PrecisionPng16.readEmbeddedXmp(tagged.inputStream()))
+            val frame = PrecisionPng16.Rec2020PqFrame.read(tagged.inputStream()) {}
+            assertEquals(reference.info, frame.info)
+            val actual = FloatArray(4)
+            frame.readLinearSrgbRow(0, actual) {}
+            assertArrayEquals(expected, actual, 0f)
+            for (channel in 0..3) {
+                assertEquals(expected[channel].toRawBits(), actual[channel].toRawBits())
+            }
+        }
+    }
+
+    @Test fun pqReaderRefusesMisplacedRepeatedMalformedOrCorruptXmpAndRequiresCicp() {
+        val row = unfiltered(1, 1, 4, intArrayOf(1, 32_769, 65_535, 32_770))
+        val data = compress(row)
+        val cicp = Chunk("cICP", byteArrayOf(9, 16, 0, 1))
+        val idat = Chunk("IDAT", data)
+        val framing = "XML:com.adobe.xmp".encodeToByteArray() + ByteArray(5)
+        val packet = "<xmp/>".encodeToByteArray()
+        val xmp = Chunk("iTXt", framing + packet)
+        fun png(vararg chunks: Chunk) = assemble(listOf(header(), *chunks, end))
+        fun refuse(name: String, bytes: ByteArray) {
+            assertThrows(name, IOException::class.java) {
+                PrecisionPng16.Rec2020PqFrame.read(bytes.inputStream()) {}
+            }
+        }
+        val valid = png(cicp, xmp, idat)
+        val reference = PrecisionPng16.Rec2020PqFrame.read(valid.inputStream()) {}
+        assertArrayEquals(packet, PrecisionPng16.readEmbeddedXmp(valid.inputStream()))
+        val split = data.size / 2
+        assertTrue(split in 1 until data.size)
+        val first = Chunk("IDAT", data.copyOfRange(0, split))
+        val last = Chunk("IDAT", data.copyOfRange(split, data.size))
+        val contiguous = png(cicp, xmp, first, last)
+        val divided = PrecisionPng16.Rec2020PqFrame.read(contiguous.inputStream()) {}
+        val expected = FloatArray(4)
+        val actual = FloatArray(4)
+        reference.readLinearSrgbRow(0, expected) {}
+        divided.readLinearSrgbRow(0, actual) {}
+        assertArrayEquals(expected, actual, 0f)
+
+        refuse("before cICP", png(xmp, cicp, idat))
+        refuse("after IDAT", png(cicp, idat, xmp))
+        refuse("between IDAT chunks", png(cicp, first, xmp, last))
+        refuse("duplicate iTXt", png(cicp, xmp, xmp, idat))
+        refuse("empty packet", png(cicp, Chunk("iTXt", framing), idat))
+        val badHeader = framing.copyOf()
+        badHeader[badHeader.lastIndex] = 1
+        refuse("invalid iTXt framing", png(cicp, Chunk("iTXt", badHeader + packet), idat))
+        val oversized = ByteArray(RegularCatalogXmp.MAX_BYTES.toInt() + 1) { 'x'.code.toByte() }
+        refuse("oversized packet", png(cicp, Chunk("iTXt", framing + oversized), idat))
+        refuse("no cICP", png(xmp, idat))
+
+        // Skip the PNG signature, complete IHDR and cICP, then the iTXt length and type.
+        val payloadAt = 8 + (12 + 13) + (12 + 4) + 8
+        val crcAt = payloadAt + framing.size + packet.size
+        assertArrayEquals(framing + packet, valid.copyOfRange(payloadAt, crcAt))
+        val broken = valid.copyOf()
+        broken[crcAt] = (broken[crcAt].toInt() xor 1).toByte()
+        refuse("wrong iTXt CRC only", broken)
+    }
+
     @Test fun acceptsOneBoundedStandardXmpPacketWithoutChangingPrecisionPixels() {
         val row = unfiltered(1, 1, 4, intArrayOf(1, 32_769, 65_535, 32_770))
         val data = compress(row)
