@@ -4,13 +4,15 @@ For `MrSkyrimFan/GZ-Mobile-001` check Lance’s current release, the [index][ind
 
 ## Engineering and proof
 
-**One outcome, one owner, one record.** Use these five decisions for everyday work. Use the detailed instructions only when the corresponding decision arises. Keep every applicable safeguard.
+**Every assignment starts at Plan.** Use the XForge bruteforce approach inside these five phases. Review and refine the plan before applying it. This applies to engineering, investigations, tests, corrections, independent reviews, documentation, integration, management decisions and audits. A new task for the same worker starts a new cycle. Reuse applicable evidence by reference. Approval belongs to the assignment that earned it.
 
-1. **Plan.** Preserve Lance’s full objective. Identify the exact base, owner, acceptance conditions, protected behavior and recovery.
-2. **Preflight.** Trace the entire affected path through failure and cleanup. Test the real prerequisites and a credible wrong result before expensive execution. Missing mandatory evidence blocks that action.
-3. **Execute.** Make the coherent change with its checks. One writer per scope. Advance useful independent work during waits.
-4. **Verify.** A nonauthor checks the complete change since the last exercised baseline and the latest delta. Prove the actual outcome, preserved data and recovery. Resolve objections with evidence.
-5. **Deliver and end.** Each worker hands evidence and remaining duties to its lead and stops immediately. The lead or Astra verifies evidence and termination before new work. Main verifies actual integration before claiming delivery.
+1. **Plan.** Read the authority and establish the baseline before editing. Identify the intended result, owner, exact inputs, dependencies, protected behavior, acceptance conditions and recovery. Propose the steps that would demonstrate success.
+2. **Preflight.** Review the proposed plan against the real implementation and execution environment. Trace the responsible component and affected path through failure and cleanup. Challenge a credible wrong result. Refine the plan to resolve gaps, and recheck changed assumptions before acting. If it holds, proceed without rewriting it. Missing mandatory evidence blocks the affected action.
+3. **Execute.** Apply the reviewed plan within its proven scope. Use one writer per path. Run the applicable checks and preserve the first failure. If an assumption breaks, revisit the affected decision before continuing.
+4. **Verify.** Compare the complete change against the last exercised baseline and the latest delta against its predecessor. A nonauthor checks the actual outcome, adverse cases, recovery and unintended changes. Check the artifact in the environment where it must work. Preserve limitations and resolve objections with evidence.
+5. **Deliver and end.** Inspect the exact returned artifact or decision. Hand back the evidence, limits and remaining duties, then end the assignment. The lead or Astra verifies the result and actual termination before reassigning a worker. Main verifies integration on actual main before crediting delivery.
+
+Keep the decisions in the existing work record. One short entry can cover the cycle. Prepare the next useful assignment early. Work together on one original at a time. If a genuine dependency requires a split, finish the accessible work, retain the owner and release condition for the outstanding part, proceed down the list and return to the splits last. The original stays open until complete.
 
 Sol runs the work. Astra handles priorities, transfers, exceptions and missed obligations. The independent hourly auditor checks both. Reuse valid evidence. Skip duplicate forms, reviews and permission requests. Keep ready work moving.
 
