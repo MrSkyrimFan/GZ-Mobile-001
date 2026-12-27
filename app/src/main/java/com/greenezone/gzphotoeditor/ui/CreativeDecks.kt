@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -67,7 +67,7 @@ internal val EditingColors = listOf(
 private fun PaletteBar(
     selectedColor: Int, onChoose: (Int) -> Unit, enabled: Boolean, modifier: Modifier = Modifier
 ) {
-    LazyRow(modifier.fillMaxWidth().height(46.dp),
+    LazyRow(modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -147,7 +147,7 @@ fun TextDeck(
         onCommitAndSelect(next, selected)
     }
 
-    LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("regular-text-layers"),
+    LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("regular-text-layers"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -208,7 +208,7 @@ fun TextDeck(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp))
         return
     }
-    LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("regular-text-controls"),
+    LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("regular-text-controls"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -225,7 +225,7 @@ fun TextDeck(
         }
     }
     when (controls[setting]) {
-        "Font" -> LazyRow(Modifier.fillMaxWidth().height(47.dp).testTag("regular-text-fonts"),
+        "Font" -> LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("regular-text-fonts"),
             contentPadding = PaddingValues(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
@@ -261,7 +261,7 @@ fun TextDeck(
             onSlide = { change(current.copy(backdrop = it), slide = true) },
             onFinished = onFinished
         )
-        "Style" -> LazyRow(Modifier.fillMaxWidth().height(47.dp),
+        "Style" -> LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp),
             contentPadding = PaddingValues(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
@@ -352,7 +352,7 @@ private fun TextBackdropControls(
 ) {
     var editingOpacity by remember(backdrop != null) { mutableStateOf(false) }
     LazyRow(
-        Modifier.fillMaxWidth().height(46.dp).testTag("regular-text-background-actions"),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("regular-text-background-actions"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -389,7 +389,7 @@ fun DrawDeck(
     onCommit: (EditDocument) -> Unit
 ) {
     var setting by remember { mutableIntStateOf(0) }
-    LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("regular-draw-actions"),
+    LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("regular-draw-actions"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -475,7 +475,7 @@ fun ShapesDeck(
         val nextDoc = document.copy(creative = document.creative.copy(shapes = copy))
         if (slide) onSlide(nextDoc) else onCommit(nextDoc)
     }
-    LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("regular-shape-layers"),
+    LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("regular-shape-layers"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -495,7 +495,7 @@ fun ShapesDeck(
             } }
         }
     }
-    LazyRow(Modifier.fillMaxWidth().height(46.dp),
+    LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -518,7 +518,7 @@ fun ShapesDeck(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
         return
     }
-    LazyRow(Modifier.fillMaxWidth().height(48.dp),
+    LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {

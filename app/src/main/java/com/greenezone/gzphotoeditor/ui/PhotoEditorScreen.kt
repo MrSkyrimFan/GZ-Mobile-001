@@ -663,11 +663,20 @@ fun PhotoEditorScreen(
     onNativeRestoreStage: ((String) -> Unit)? = null,
     onNativeExportStage: ((String) -> Unit)? = null,
     onVerifiedProCheckpoint: ((File) -> Unit)? = null,
+    producerLifetime: PhotoEditorProducerLifetime? = null,
     collageTilePublishing: () -> Boolean = { false }
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
+    val producerMount = producerLifetime?.let { lifetime ->
+        val mount = remember(lifetime) { lifetime.newMount() }
+        DisposableEffect(mount) {
+            mount.commit(requireNotNull(scope.coroutineContext[Job]))
+            onDispose { mount.seal() }
+        }
+        mount
+    }
     // The parent Collage record changes only through Apply or Done. Keep this
     // entry snapshot immutable while the nested editor loads/saves other media.
     val tileEntryBaseline = remember(initialCollagePhoto) { initialCollagePhoto }
@@ -886,6 +895,9 @@ fun PhotoEditorScreen(
     var selectedProject by remember { mutableStateOf<NamedProjectRef?>(null) }
     var savedLookLibrary by remember(context) { mutableStateOf(SavedLooks.snapshot(context)) }
     LaunchedEffect(context) {
+        if (producerMount != null && !producerMount.admit(requireNotNull(currentCoroutineContext()[Job]))) {
+            return@LaunchedEffect
+        }
         SavedLooks.revisions.collectLatest {
             savedLookLibrary = withContext(Dispatchers.IO) { SavedLooks.snapshot(context) }
         }
@@ -4253,6 +4265,9 @@ fun PhotoEditorScreen(
     }
 
     LaunchedEffect(nativeStore, needsNativeRestore) {
+        if (producerMount != null && !producerMount.admit(requireNotNull(currentCoroutineContext()[Job]))) {
+            return@LaunchedEffect
+        }
         if (!needsNativeRestore) return@LaunchedEffect
         var prepared: PreparedRegularPhoto? = null
         var preserveIndependentPro = false
@@ -4480,6 +4495,9 @@ fun PhotoEditorScreen(
         proSession.saveTarget.savedRef, canCheckpointNativeWork(), waitingProSave, settledRegularViewport,
         proCheckpointSession?.ownerId, proCheckpointSession?.saveTarget?.workId,
         proCheckpointSession?.sourceRevision, proCheckpointSession?.checkpointBinding, proCheckpointView) {
+        if (producerMount != null && !producerMount.admit(requireNotNull(currentCoroutineContext()[Job]))) {
+            return@LaunchedEffect
+        }
         var failure: NativeWorkFailure? = NativeWorkFailure.STALE
         try {
             if (!canCheckpointNativeWork()) return@LaunchedEffect
@@ -4569,6 +4587,7 @@ fun PhotoEditorScreen(
         key(launchToken.operationId) {
             val kind = pendingDeparture?.takeIf { it.token == launchToken }?.kind
             fun accept(uri: Uri?) {
+                if (producerMount != null && !producerMount.isOpen()) return
                 val pending = pendingDeparture ?: return
                 if (photoPickerToken != launchToken || pending.token != launchToken ||
                     pending.kind != kind || !departureOwned(pending)) return
@@ -4737,7 +4756,8 @@ fun PhotoEditorScreen(
         RenderRegularPrecisionPreview(previewState, previewOriginal, loadedPrecision, precisionPreviewDocument,
             precisionPreviewProof, wideGamut = widePreviewActive, hdr = hdrPreviewActive, before = compare,
             onWidePreviewFailure = { widePreviewRequested = false },
-            onHdrPreviewFailure = { hdrPreviewRequested = false }) { message ->
+            onHdrPreviewFailure = { hdrPreviewRequested = false },
+            producerMount = producerMount) { message ->
             if (compare && !widePreviewActive) compare = false
             notice = message
         }
@@ -4751,6 +4771,7 @@ fun PhotoEditorScreen(
             painting = painting,
             renderWhilePainting = editingBlurBrush || inkMove != null,
             currentDocument = { document },
+            producerMount = producerMount,
             onError = { notice = it }
         )
     }

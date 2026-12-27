@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -73,7 +73,7 @@ fun PrivacyDeck(
     val atLimit = document.privacy.size >= PrivacyRaster.MAX_EDITS
     var chosen by remember(selected, current?.kind) { mutableIntStateOf(0) }
     LazyRow(
-        modifier = Modifier.fillMaxWidth().height(45.dp).testTag("privacy-edits"),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("privacy-edits"),
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -147,7 +147,7 @@ fun PrivacyDeck(
     val controls = privacySettings(current)
     val setting = controls[chosen.coerceIn(0, controls.lastIndex)]
     LazyRow(
-        modifier = Modifier.fillMaxWidth().height(45.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {

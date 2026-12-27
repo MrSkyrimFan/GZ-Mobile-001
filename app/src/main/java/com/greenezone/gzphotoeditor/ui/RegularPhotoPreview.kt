@@ -16,6 +16,7 @@ import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
 import com.greenezone.gzphotoeditor.editor.developedHdrPreview
@@ -24,13 +25,108 @@ import com.greenezone.gzphotoeditor.editor.developedP3Bitmap
 import com.greenezone.gzphotoeditor.editor.developedProxy
 import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
+import java.util.IdentityHashMap
 import kotlin.math.roundToInt
+
+/** The teardown receipt for one explicitly enrolled Photo editor mount. */
+class PhotoEditorProducerLifetime internal constructor() {
+    internal data class State(val mounted: Boolean, val sealed: Boolean, val pendingJobs: Int)
+    internal data class Settlement(val failures: List<Throwable>)
+
+    internal class Mount(private val lifetime: PhotoEditorProducerLifetime) {
+        fun commit(screenJob: Job) = lifetime.commit(this, screenJob)
+        fun admit(job: Job): Boolean = lifetime.admit(this, job)
+        fun isOpen(): Boolean = lifetime.isOpen(this)
+        fun seal() = lifetime.seal(this)
+    }
+
+    private val completion = CompletableDeferred<Settlement>()
+    private val jobs = mutableSetOf<Job>()
+    private val failures = mutableListOf<Throwable>()
+    private var mount: Mount? = null
+    private var sealed = false
+
+    internal fun newMount(): Mount = Mount(this)
+
+    internal fun state(): State = synchronized(this) { State(mount != null, sealed, jobs.size) }
+
+    internal suspend fun awaitSettlement(): Settlement = completion.await()
+
+    private fun commit(source: Mount, screenJob: Job) {
+        synchronized(this) {
+            check(mount == null && screenJob.isActive) { "Photo editor lifetime cannot be mounted" }
+            mount = source
+            jobs.add(screenJob)
+        }
+        observeCompletion(screenJob)
+    }
+
+    private fun admit(source: Mount, job: Job): Boolean {
+        val added = synchronized(this) {
+            check(mount === source) { "Photo editor producer belongs to a different mount" }
+            if (sealed) return false
+            jobs.add(job)
+        }
+        if (added) observeCompletion(job)
+        return true
+    }
+
+    private fun isOpen(source: Mount): Boolean = synchronized(this) { mount === source && !sealed }
+
+    private fun seal(source: Mount) {
+        val result = synchronized(this) {
+            check(mount === source && !sealed) { "Photo editor lifetime cannot be sealed" }
+            sealed = true
+            settlement()
+        }
+        result?.let { completion.complete(it) }
+    }
+
+    private fun observeCompletion(job: Job) {
+        job.invokeOnCompletion { cause ->
+            val terminalFailures = failuresIn(cause)
+            val result = synchronized(this) {
+                check(jobs.remove(job))
+                terminalFailures.forEach { failure ->
+                    if (failures.none { it === failure }) failures.add(failure)
+                }
+                settlement()
+            }
+            result?.let { completion.complete(it) }
+        }
+    }
+
+    private fun failuresIn(cause: Throwable?): List<Throwable> {
+        if (cause == null) return emptyList()
+        val pending = ArrayDeque<Throwable>()
+        val visited = IdentityHashMap<Throwable, Unit>()
+        val result = mutableListOf<Throwable>()
+        pending.addLast(cause)
+        while (pending.isNotEmpty()) {
+            val failure = pending.removeLast()
+            if (visited.put(failure, Unit) != null) continue
+            if (failure is CancellationException) {
+                failure.suppressed.reversed().forEach(pending::addLast)
+                failure.cause?.let(pending::addLast)
+            } else {
+                // Keep the original exception and any details it already owns.
+                result.add(failure)
+            }
+        }
+        return result
+    }
+
+    // Call while holding the monitor. A sealed mount cannot admit another job.
+    private fun settlement(): Settlement? =
+        if (sealed && jobs.isEmpty()) Settlement(failures.toList()) else null
+}
 
 internal data class PreviewStamp(
     val source: Bitmap, val edits: EditDocument, val proof: RegularOutputProof? = null,
@@ -60,6 +156,7 @@ internal fun RenderRegularPhotoPreview(
     painting: Boolean,
     renderWhilePainting: Boolean,
     currentDocument: () -> EditDocument,
+    producerMount: PhotoEditorProducerLifetime.Mount? = null,
     onError: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -67,6 +164,9 @@ internal fun RenderRegularPhotoPreview(
     val documentState = rememberUpdatedState(currentDocument)
     val errorHandler by rememberUpdatedState(onError)
     LaunchedEffect(original) {
+        if (producerMount != null && !producerMount.admit(requireNotNull(currentCoroutineContext()[Job]))) {
+            return@LaunchedEffect
+        }
         val input = original ?: run { state.quickSource = null; return@LaunchedEffect }
         val small = withContext(Dispatchers.Default) {
             val scale = minOf(1f, 660f / maxOf(input.width, input.height))
@@ -79,6 +179,9 @@ internal fun RenderRegularPhotoPreview(
     }
 
     LaunchedEffect(original, state.quickSource, painting, renderWhilePainting) {
+        if (producerMount != null && !producerMount.admit(requireNotNull(currentCoroutineContext()[Job]))) {
+            return@LaunchedEffect
+        }
         val fast = state.quickSource ?: return@LaunchedEffect
         if (!painting || !renderWhilePainting) return@LaunchedEffect
         try {
@@ -98,6 +201,9 @@ internal fun RenderRegularPhotoPreview(
     }
 
     LaunchedEffect(original, if (painting) null else previewEdits, liveGesture, state.quickSource, painting, cropTab) {
+        if (producerMount != null && !producerMount.admit(requireNotNull(currentCoroutineContext()[Job]))) {
+            return@LaunchedEffect
+        }
         if (!cropTab) state.cropPreview = null
         val input = original ?: run { state.processed = null; state.cropPreview = null; return@LaunchedEffect }
         if (painting) return@LaunchedEffect
@@ -133,6 +239,9 @@ internal fun RenderRegularPhotoPreview(
     LaunchedEffect(original, previewEdits.quarterTurns, previewEdits.mirrored,
         previewEdits.flipVertical, previewEdits.crop, previewEdits.cropFrame, previewEdits.cropCenterX,
         previewEdits.cropCenterY, previewEdits.straightenDegrees, previewEdits.cropFrameRatioLocked) {
+        if (producerMount != null && !producerMount.admit(requireNotNull(currentCoroutineContext()[Job]))) {
+            return@LaunchedEffect
+        }
         val input = original ?: run { state.beforeImage = null; return@LaunchedEffect }
         try {
             val result = withContext(Dispatchers.Default) {
@@ -149,6 +258,9 @@ internal fun RenderRegularPhotoPreview(
     }
 
     LaunchedEffect(original) {
+        if (producerMount != null && !producerMount.admit(requireNotNull(currentCoroutineContext()[Job]))) {
+            return@LaunchedEffect
+        }
         val input = original ?: run { state.filterThumbs = emptyList(); return@LaunchedEffect }
         try {
             val created = withContext(Dispatchers.Default) {
@@ -187,6 +299,7 @@ internal fun RenderRegularPrecisionPreview(
     before: Boolean = false,
     onWidePreviewFailure: () -> Unit = {},
     onHdrPreviewFailure: () -> Unit = {},
+    producerMount: PhotoEditorProducerLifetime.Mount? = null,
     onError: (String) -> Unit
 ) {
     val scratch = LocalContext.current.cacheDir
@@ -194,6 +307,9 @@ internal fun RenderRegularPrecisionPreview(
     val fallback by rememberUpdatedState(onWidePreviewFailure)
     val hdrFallback by rememberUpdatedState(onHdrPreviewFailure)
     LaunchedEffect(original, source, document, proof, wideGamut, hdr, before, scratch) {
+        if (producerMount != null && !producerMount.admit(requireNotNull(currentCoroutineContext()[Job]))) {
+            return@LaunchedEffect
+        }
         val stamp = PreviewStamp(original, document, proof, wideGamut, hdr)
         val currentStamp = if (before) state.precisionBefore?.first else state.processedStamp
         if (currentStamp == stamp) return@LaunchedEffect
