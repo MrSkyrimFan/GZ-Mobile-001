@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,12 +29,24 @@ private val palette = listOf(
 
 @Composable
 internal fun ProColorPalette(value: Int, onColor: (Int) -> Unit) {
-    var custom by remember { mutableStateOf(false) }
+    ProColorPalette(value, enabled = true, ownsTarget = { true }, onColor = onColor)
+}
+
+@Composable
+internal fun ProColorPalette(value: Int, enabled: Boolean, ownsTarget: () -> Boolean, onColor: (Int) -> Unit) {
+    val live = rememberProPaintGate(enabled, value)
+    var custom by remember(value, enabled) { mutableStateOf<Any?>(null) }
+    fun canChoose() = live() && ownsTarget()
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { custom = true }) { Text("Mix color") }
+        TextButton(enabled = enabled, onClick = {
+            if (canChoose() && custom == null) custom = Any()
+        }) { Text("Mix color") }
         palette.forEach { (name, color) ->
-            Box(Modifier.size(44.dp).clickable { onColor(color) }.semantics {
+            Box(Modifier.size(48.dp).clickable(enabled = enabled) {
+                if (canChoose() && custom == null) onColor(color)
+            }.semantics {
+                selected = color == value
                 contentDescription = if (color == value) "$name, selected" else name
             }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(28.dp).border(if (color == value) 3.dp else 1.dp,
@@ -42,12 +55,14 @@ internal fun ProColorPalette(value: Int, onColor: (Int) -> Unit) {
             }
         }
     }
-    if (custom) {
+    val dialog = custom
+    if (dialog != null) {
+        fun dismiss() { if (custom === dialog) custom = null }
         fun hex(number: Int) = String.format(Locale.US, "%06X", number and 0xffffff)
         var color by remember { mutableIntStateOf(value) }
         var entry by remember { mutableStateOf(hex(value)) }
         val valid = entry.length == 6 && entry.toIntOrNull(16) != null
-        AlertDialog(onDismissRequest = { custom = false }, title = { Text("Mix color") }, text = {
+        AlertDialog(onDismissRequest = ::dismiss, title = { Text("Mix color") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Box(Modifier.fillMaxWidth().height(32.dp).background(Color(color)))
                 OutlinedTextField(value = entry, onValueChange = {
@@ -66,7 +81,12 @@ internal fun ProColorPalette(value: Int, onColor: (Int) -> Unit) {
                 }
             }
         }, confirmButton = {
-            TextButton(enabled = valid, onClick = { onColor(color); custom = false }) { Text("Use color") }
-        }, dismissButton = { TextButton(onClick = { custom = false }) { Text("Cancel") } })
+            TextButton(enabled = valid, onClick = {
+                if (custom === dialog && canChoose()) {
+                    onColor(color)
+                    dismiss()
+                }
+            }) { Text("Use color") }
+        }, dismissButton = { TextButton(onClick = ::dismiss) { Text("Cancel") } })
     }
 }
