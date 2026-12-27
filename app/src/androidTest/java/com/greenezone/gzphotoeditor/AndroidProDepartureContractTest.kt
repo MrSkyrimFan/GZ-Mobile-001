@@ -4,7 +4,10 @@ import android.content.ContextWrapper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTextReplacement
 import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
@@ -45,7 +48,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.ui.isCheckpointReadyFor
 import com.greenezone.gzphotoeditor.ui.isDirty
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -637,6 +644,466 @@ class AndroidProDepartureContractTest {
         } finally { ProStore.delete(context, name) }
     }
 
+    @Test fun heldNamedSaveKeepsPaintSettingsAndNextStrokeOnTheirOriginalLayer() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-paint-save-").toFile()
+        val files = File(folder, "files").apply { check(mkdir()) }
+        val storage = object : ContextWrapper(activity) {
+            override fun getFilesDir() = files
+            override fun getCacheDir() = folder
+        }
+        val name = "Paint gate"
+        val sibling = ProLayer("", name = "Other ink", kind = ProLayerKind.DRAWING).withNewLayerId()
+        val target = ProLayer("", name = "Target ink", kind = ProLayerKind.DRAWING).withNewLayerId()
+        val base = ProDocument(listOf(sibling, target), background = ProBackground.TRANSPARENT)
+        val entered = CompletableDeferred<Pair<ProDocument, ProWorkspaceSession>>()
+        val release = CompletableDeferred<Unit>()
+        val started = AtomicInteger()
+        val finished = AtomicInteger()
+        val admission = Any()
+        var attached = false
+        var disposed = false
+        var closed = false
+        var refused = 0
+        var requested = 0
+        var document by mutableStateOf(base)
+        var session by mutableStateOf(ProWorkspaceSession(resetDocument = base, selectedLayer = 1))
+        var mounted by mutableStateOf(true)
+        var installAttempted = false
+        var primary: Throwable? = null
+        fun snapshot() = rule.runOnIdle { document to session }
+        val expired = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun mismatch(key: String, expected: Any, actual: Any): String? =
+            if (expected == actual) null else key + " expected=" + expected + " observed=" + actual
+        fun await(label: String, start: Long = android.os.SystemClock.elapsedRealtime(), sample: () -> String?) {
+            var first: String? = null
+            var latestRefusal: String? = null
+            var last = "no completed sample"
+            var matched = false
+            try {
+                rule.waitUntil(15_000) {
+                    val problem = sample()
+                    val elapsed = android.os.SystemClock.elapsedRealtime() - start
+                    last = (problem ?: "matched") + " at " + elapsed + " ms"
+                    if (first == null) first = last
+                    if (problem != null) latestRefusal = last
+                    check(elapsed < 15_000) { "Late observation at " + elapsed + " ms" }
+                    matched = problem == null
+                    matched
+                }
+                val returned = android.os.SystemClock.elapsedRealtime() - start
+                check(returned < 15_000) { "Late wait return at " + returned + " ms" }
+                check(matched) { "Wait returned without a successful observation" }
+            } catch (failure: Throwable) {
+                throw AssertionError(label + " first=" + (first ?: "no completed sample") +
+                    " latestRefusal=" + (latestRefusal ?: "none") + " last=" + last +
+                    " Save hold expired=" + expired.get(), failure)
+            }
+        }
+        fun button(label: String) = rule.onNodeWithText(label, substring = false)
+            .performScrollTo().assertIsDisplayed()
+        fun stale(label: String) = requireNotNull(button(label).assertIsEnabled()
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        fun slider(label: String) = rule.onNodeWithContentDescription("Adjust " + label, substring = false)
+            .performScrollTo().assertIsDisplayed()
+        fun stroke() = rule.onNodeWithTag("pro-canvas").assertIsDisplayed().performTouchInput {
+            val span = minOf(width, height) * .22f
+            swipe(center - Offset(span, 0f), center + Offset(span, 0f))
+        }
+        try {
+            assertTrue(ProMath.valid(base))
+            assertTrue(ProStore.saveNamed(storage, ProjectSaveIntent.Create(name), base, base)
+                is ProjectSaveResult.Saved)
+            val previous = requireNotNull(ProStore.loadNamed(storage, name))
+            assertEquals(name, previous.project.name)
+            assertEquals(base, previous.content.document)
+            assertEquals(base, previous.content.resetDocument)
+            assertNull(previous.content.linkedWork)
+            val seed = session.saved(base, previous.project)
+            val prior = com.greenezone.gzphotoeditor.editor.ProHistoryEntry(base, base, 1, seed.saveTarget)
+            session = seed
+            val written = java.util.concurrent.atomic.AtomicReference(previous.project)
+            installAttempted = true
+            rule.setContent {
+                if (mounted) CompositionLocalProvider(LocalContext provides storage) {
+                    // Register before the screen so its effects retire before this owner.
+                    androidx.compose.runtime.DisposableEffect(storage) {
+                        synchronized(admission) {
+                            check(!closed && !attached) { "Unexpected Paint owner" }
+                            attached = true
+                        }
+                        onDispose {
+                            synchronized(admission) {
+                                closed = true
+                                disposed = true
+                            }
+                        }
+                    }
+                    MaterialTheme {
+                        ProWorkspaceScreenContent(
+                            document = document, onDocument = { document = it },
+                            onBack = { backCalls++ }, onSwitch = { switches += it },
+                            session = session, onSession = { session = it },
+                            saveCapturedProject = { intent, captured, owner ->
+                                val call = synchronized(admission) {
+                                    if (!attached || closed) {
+                                        refused++
+                                        throw java.util.concurrent.CancellationException("Retired Paint writer")
+                                    }
+                                    started.incrementAndGet()
+                                }
+                                try {
+                                    check(intent is ProjectSaveIntent.Update && owner.saveTarget.savedRef == previous.project)
+                                    if (call == 1) {
+                                        entered.complete(captured to owner)
+                                        if (withTimeoutOrNull(90_000) { release.await() } == null) expired.set(true)
+                                        ProNamedSaveOutcome(ProjectSaveResult.Rejected(ProjectSaveFailure.STORAGE_FAILURE))
+                                    } else {
+                                        check(call == 2)
+                                        val result = ProStore.saveNamed(storage, intent, captured, owner.resetDocument)
+                                        if (result is ProjectSaveResult.Saved) written.set(result.project)
+                                        ProNamedSaveOutcome(result)
+                                    }
+                                } finally {
+                                    finished.incrementAndGet()
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+            await("Initial editable drawing") {
+                mismatch("canvas count", 1, rule.onAllNodesWithTag("pro-canvas").fetchSemanticsNodes().size)
+            }
+            rule.openProTool("Paint")
+            val deck = androidx.compose.ui.test.SemanticsMatcher.expectValue(
+                SemanticsProperties.TestTag, "pro-active-deck")
+            val hint = hasText("Paint on Target ink. Hold a canvas color to sample it.", substring = false) and
+                hasAnyAncestor(deck)
+            val dynamics = hasText("Brush dynamics", substring = false) and hasAnyAncestor(deck)
+            val opening = android.os.SystemClock.elapsedRealtime()
+            var controlId: Int? = null
+            fun paintReady(): String? {
+                val decks = rule.onAllNodes(deck).fetchSemanticsNodes().size
+                val hints = rule.onAllNodes(hint).fetchSemanticsNodes().size
+                val controls = rule.onAllNodes(dynamics).fetchSemanticsNodes()
+                val node = controls.singleOrNull()
+                val problem = mismatch("active decks", 1, decks)
+                    ?: mismatch("Target ink Paint hints", 1, hints)
+                    ?: mismatch("Brush dynamics controls", 1, controls.size)
+                    ?: mismatch("original owner", true, session.ownerId == seed.ownerId)
+                    ?: mismatch("selected layer", 1, session.selectedLayer)
+                    ?: mismatch("selected drawing", true,
+                        document.layers.getOrNull(session.selectedLayer)?.layerId == target.layerId)
+                    ?: mismatch("eraser", false, session.eraserMode)
+                    ?: mismatch("dynamics", false, session.brushDynamicsEnabled)
+                if (problem != null) return problem
+                val control = checkNotNull(node)
+                if (controlId != null && control.id != controlId) return "Brush dynamics replaced, expected=" +
+                    controlId + " observed=" + control.id
+                if (SemanticsProperties.Disabled in control.config) return "Brush dynamics disabled"
+                if (SemanticsActions.OnClick !in control.config ||
+                    control.config[SemanticsActions.OnClick].action == null) return "Brush dynamics missing action"
+                controlId = control.id
+                return null
+            }
+            await("Owned Paint deck before Brush dynamics", opening) { paintReady() }
+            val dynamicsButton = rule.onNode(dynamics and androidx.compose.ui.test.SemanticsMatcher(
+                "mounted Brush dynamics") { it.id == controlId })
+            dynamicsButton.performScrollTo().assertIsDisplayed().assertIsEnabled()
+            val changed = paintReady()
+            check(changed == null) { "Paint changed during reveal: " + changed }
+            check(android.os.SystemClock.elapsedRealtime() - opening < 15_000L) { "Late Brush dynamics touch" }
+            dynamicsButton.performTouchInput { click(center) }
+            rule.onNodeWithContentDescription("Blue", substring = false).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            await("Blue dynamics selected") {
+                mismatch("dynamics", true, session.brushDynamicsEnabled)
+                    ?: mismatch("brush color", 0xFF368FFF.toInt(), session.brushColor)
+            }
+            assertEquals(base, snapshot().first)
+            assertTrue(snapshot().second.history.undo.isEmpty())
+            stroke()
+            await("One settled ink stroke on the named drawing") {
+                mismatch("dynamic strokes", 1, document.layers[1].brushDynamics.size)
+                    ?: mismatch("matching checkpoint", true, session.isCheckpointReadyFor(document))
+            }
+            // Give both history branches a real entry. The retry must rebind both to the new version.
+            val firstInk = snapshot()
+            assertEquals(seed.history.copy(undo = listOf(prior)), firstInk.second.history)
+            val once = prior.copy(document = firstInk.first)
+            stroke()
+            await("Second stroke before Undo") {
+                mismatch("dynamic strokes", 2, document.layers[1].brushDynamics.size)
+                    ?: mismatch("matching checkpoint", true, session.isCheckpointReadyFor(document))
+            }
+            val secondInk = snapshot()
+            assertEquals(seed.history.copy(undo = listOf(prior, once)), secondInk.second.history)
+            val twice = prior.copy(document = secondInk.first)
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            await("First stroke restored with a live Redo branch") {
+                mismatch("first stroke restored", true, document == firstInk.first)
+                    ?: mismatch("matching checkpoint", true, session.isCheckpointReadyFor(document))
+            }
+            val frozen = snapshot()
+            val ink = frozen.first.layers[1]
+            val brush = frozen.second
+            assertEquals(firstInk.first, frozen.first)
+            assertEquals(base, brush.resetDocument)
+            assertEquals(seed.saveTarget, brush.saveTarget)
+            assertEquals(seed.ownerId, brush.ownerId)
+            assertEquals(seed.history.copy(undo = listOf(prior), redo = listOf(twice)), brush.history)
+            assertTrue(brush.isDirty(frozen.first))
+            assertEquals(1, brush.selectedLayer)
+            assertEquals(target.layerId, ink.layerId)
+            assertEquals(sibling, frozen.first.layers[0])
+            assertEquals(0xFF368FFF.toInt(), brush.brushColor)
+            assertTrue(brush.brushDynamicsEnabled)
+            assertFalse(brush.eraserMode)
+            assertFalse(ink.edits.creative.strokes.single().erase)
+            assertEquals(brush.brushSettings, ink.brushDynamics.single().dynamics.settings)
+            assertEquals(brush.brushColor, ink.edits.creative.strokes.single().color)
+
+            val oldErase = stale("Eraser")
+            val oldPressure = stale("Stylus pressure")
+            val oldFlow = requireNotNull(slider("Flow").assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+            val oldRed = requireNotNull(rule.onNodeWithContentDescription("Red", substring = false)
+                .performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            fun attemptRetiredActions(phase: String) {
+                val before = snapshot()
+                rule.runOnIdle { oldErase(); oldPressure(); oldRed(); oldFlow(37f) }
+                assertEquals(phase + " retained input changed Paint or its owner", before, snapshot())
+            }
+            rule.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            val saveButton = rule.onNodeWithTag("workspace-command-save").performScrollTo()
+                .assertIsDisplayed().assertIsEnabled()
+            requested = 1
+            saveButton.performTouchInput { click(center) }
+            await("Live named Save inside its actual writer") { mismatch("entered", true, entered.isCompleted) }
+            assertEquals(frozen, runBlocking { entered.await() })
+            rule.onNodeWithText("Saving project…", substring = false).assertIsDisplayed()
+            val tools = rule.onNodeWithTag("workspace-tools")
+            tools.assertIsDisplayed().assertIsNotEnabled()
+            rule.onNodeWithTag("pro-active-deck").assertIsDisplayed()
+            assertEquals(frozen, snapshot())
+            for (label in listOf("Eraser", "Brush dynamics", "Mix color", "Stylus pressure",
+                "Stylus tilt", "Undo brush stroke", "Clear brush")) {
+                val control = button(label).assertIsNotEnabled()
+                if (label == "Eraser" || label == "Stylus pressure") {
+                    rule.waitForIdle()
+                    nativeWorkspaceControl(activity, control, label, enabled = false)
+                }
+                control.performTouchInput { click(center) }
+                assertEquals(label + " touch during Save", frozen, snapshot())
+            }
+            val red = rule.onNodeWithContentDescription("Red", substring = false).performScrollTo()
+                .assertIsDisplayed().assertIsNotEnabled()
+            rule.waitForIdle()
+            nativeWorkspaceControl(activity, red, "Red", enabled = false)
+            red.performTouchInput { click(center) }
+            assertEquals("Color touch during Save", frozen, snapshot())
+            for (label in listOf("Brush size", "Brush opacity", "Flow", "Hardness", "Spacing", "Stabilization")) {
+                slider(label).assertIsNotEnabled().performTouchInput { click(center) }
+                assertEquals(label + " input during Save", frozen, snapshot())
+            }
+            attemptRetiredActions("During Save")
+            assertEquals(previous, ProStore.loadNamed(storage, name))
+            assertEquals(1, started.get())
+            assertEquals(0, finished.get())
+            assertTrue("Save still held through final disabled action", release.complete(Unit))
+
+            val error = "Could not save. Check available storage and retry."
+            await("Named Save refused without overwriting the previous project") {
+                mismatch("error count", 1, rule.onAllNodesWithText(error, substring = false).fetchSemanticsNodes().size)
+            }
+            assertFalse("Named Save timed out before the test released it", expired.get())
+            assertEquals(1, finished.get())
+            assertEquals(frozen, snapshot())
+            assertEquals(previous, ProStore.loadNamed(storage, name))
+            val success = "Editable Pro project saved"
+            fun notices() = rule.onAllNodesWithText(success, substring = false).fetchSemanticsNodes().size
+            val retry = rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled()
+            assertEquals("No success before retry", 0, notices())
+            assertEquals(previous.project, written.get())
+            // The old reference can never acknowledge this update.
+            var noticeRef = previous.project
+            requested = 2
+            val retryStart = android.os.SystemClock.elapsedRealtime()
+            retry.performTouchInput { click(center) }
+            await("Retry notice and original project binding", retryStart) {
+                // The five-second notice and the new binding can arrive in either order.
+                val count = notices()
+                check(count <= 1) { "Duplicate retry notices observed=" + count }
+                val shown = session
+                val drawing = document
+                val ref = written.get()
+                val updated = seed.saveTarget.copy(name = name, savedRef = ref)
+                val problem = synchronized(admission) {
+                    mismatch("Paint mounted", true, mounted)
+                        ?: mismatch("owner attached", true, attached)
+                        ?: mismatch("owner disposed", false, disposed)
+                        ?: mismatch("admission closed", false, closed)
+                        ?: mismatch("late admissions", 0, refused)
+                        ?: mismatch("save requests", 2, requested)
+                        ?: mismatch("writers admitted", 2, started.get())
+                        ?: mismatch("writers completed", 2, finished.get())
+                        ?: mismatch("hold expired", false, expired.get())
+                } ?: mismatch("updated reference", true, ref != previous.project)
+                    ?: mismatch("original project ID", true, ref.id == previous.project.id)
+                    ?: mismatch("original project name", true, ref.name == name)
+                    ?: mismatch("original owner", true, shown.ownerId == brush.ownerId)
+                    ?: mismatch("original work", true, shown.saveTarget.workId == brush.saveTarget.workId)
+                    ?: mismatch("original or updated target", true,
+                        shown.saveTarget == brush.saveTarget || shown.saveTarget == updated)
+                    ?: mismatch("saved revision", true, shown.contentRevision == brush.contentRevision)
+                    ?: mismatch("selected drawing", brush.selectedLayer, shown.selectedLayer)
+                    ?: mismatch("target layer", true,
+                        drawing.layers.getOrNull(shown.selectedLayer)?.layerId == target.layerId)
+                    ?: mismatch("current document", true, drawing == frozen.first)
+                if (count == 1) {
+                    check(problem == null) { "Invalid retry notice: " + problem }
+                    check(android.os.SystemClock.elapsedRealtime() - retryStart < 15_000L) { "Late retry notice" }
+                    if (noticeRef == previous.project) noticeRef = ref
+                }
+                problem ?: mismatch("retry notice observed", true, noticeRef != previous.project)
+                    ?: mismatch("acknowledged version", true, ref == noticeRef)
+                    ?: mismatch("published binding", true,
+                        shown.saveTarget == seed.saveTarget.copy(name = name, savedRef = noticeRef))
+            }
+            val saved = requireNotNull(ProStore.loadNamed(storage, name))
+            assertEquals("Stored retry version", written.get(), saved.project)
+            assertEquals(previous.project.id, saved.project.id)
+            assertNotEquals(previous.project, saved.project)
+            assertEquals(name, saved.project.name)
+            assertEquals(frozen.first, saved.content.document)
+            assertEquals(base, saved.content.resetDocument)
+            assertNull(saved.content.linkedWork)
+            assertEquals(setOf(name), ProStore.names(storage).toSet())
+            // Construct the expected state without the publisher's saved() or bindSavedProject().
+            val binding = seed.saveTarget.copy(name = name, savedRef = saved.project)
+            val rebound = seed.history.copy(
+                undo = listOf(prior.copy(saveTarget = binding)),
+                redo = listOf(twice.copy(saveTarget = binding))
+            )
+            val baseline = seed.baselines.getValue(binding.workId)
+                .copy(entryDocument = base, savedDocument = frozen.first)
+            val expectedClean = brush.copy(saveTarget = binding, history = rebound,
+                resetDocument = base, baselines = mapOf(binding.workId to baseline))
+            val clean = snapshot()
+            assertEquals(frozen.first, clean.first)
+            assertEquals("Both history branches retain the layer, Reset and new project version",
+                rebound, clean.second.history)
+            assertEquals("Save preserves the frozen brush, target and viewer", expectedClean, clean.second)
+            assertEquals(target.layerId, clean.first.layers[clean.second.selectedLayer].layerId)
+            assertTrue(clean.second.isCheckpointReadyFor(clean.first))
+            assertFalse(clean.second.isDirty(clean.first))
+            tools.assertIsDisplayed().assertIsEnabled()
+            attemptRetiredActions("After retry")
+            val erase = button("Eraser").assertIsEnabled()
+            rule.waitForIdle()
+            nativeWorkspaceControl(activity, erase, "Eraser", enabled = true, click = true)
+            await("Native Eraser selected") { mismatch("eraser", true, session.eraserMode) }
+            nativeWorkspaceControl(activity, button("Eraser"), "Eraser", enabled = true, selected = true)
+            assertEquals(clean.first to clean.second.copy(eraserMode = true), snapshot())
+            val pressure = brush.brushSettings.pressure
+            button("Stylus pressure").assertIsEnabled().performTouchInput { click(center) }
+            await("Touch changed pressure for the next stroke") {
+                mismatch("pressure", !pressure, session.brushSettings.pressure)
+            }
+            val expected = brush.brushSettings.copy(pressure = !pressure)
+            assertEquals(clean.first to clean.second.copy(eraserMode = true, brushSettings = expected), snapshot())
+            stroke()
+            await("One eraser stroke") {
+                mismatch("dynamic strokes", 2, document.layers[1].brushDynamics.size)
+                    ?: mismatch("matching checkpoint", true, session.isCheckpointReadyFor(document))
+            }
+            val after = snapshot()
+            val revised = after.first.layers[1]
+            val eraser = revised.edits.creative.strokes.last()
+            assertTrue(eraser.erase)
+            assertEquals(brush.brushColor, eraser.color)
+            assertEquals(brush.brushSize, eraser.thickness, 0f)
+            assertEquals(brush.brushOpacity, eraser.opacity, 0f)
+            assertEquals(expected, revised.brushDynamics.last().dynamics.settings)
+            assertEquals(2, revised.edits.creative.strokes.size)
+            val earlier = revised.edits.creative.copy(strokes = revised.edits.creative.strokes.dropLast(1))
+            assertEquals(ink, revised.copy(edits = revised.edits.copy(creative = earlier),
+                brushDynamics = revised.brushDynamics.dropLast(1)))
+            assertEquals(sibling, after.first.layers[0])
+            assertEquals(target.layerId, revised.layerId)
+            assertEquals(clean.first.copy(layers = listOf(sibling, revised)), after.first)
+            val strokeHistory = rebound.copy(
+                undo = rebound.undo + once.copy(saveTarget = binding), redo = emptyList()
+            )
+            val expectedStroke = expectedClean.copy(eraserMode = true, brushSettings = expected,
+                contentRevision = brush.contentRevision + 1, history = strokeHistory, checkpointBinding = null)
+            assertTrue(after.second.isCheckpointReadyFor(after.first))
+            assertEquals("New stroke replaces the old Redo branch and preserves the Save target",
+                expectedStroke, after.second.copy(checkpointBinding = null))
+            assertTrue(after.second.isDirty(after.first))
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            await("Touch Undo restored the saved drawing") {
+                mismatch("restored document", true, document == clean.first)
+                    ?: mismatch("matching checkpoint", true, session.isCheckpointReadyFor(document))
+            }
+            val undone = snapshot()
+            val eraserEntry = prior.copy(document = after.first, saveTarget = binding)
+            val restored = expectedStroke.copy(contentRevision = brush.contentRevision + 2,
+                history = rebound.copy(redo = listOf(eraserEntry)))
+            assertEquals(frozen.first, undone.first)
+            assertEquals(base, undone.second.resetDocument)
+            assertEquals(binding, undone.second.saveTarget)
+            assertEquals(target.layerId, undone.first.layers[undone.second.selectedLayer].layerId)
+            assertTrue(undone.second.isCheckpointReadyFor(undone.first))
+            assertEquals("Undo returns to saved ink with only the eraser on Redo",
+                restored, undone.second.copy(checkpointBinding = null))
+            assertFalse(undone.second.isDirty(undone.first))
+            assertEquals(saved, ProStore.loadNamed(storage, name))
+            assertEquals(2, started.get())
+            assertTrue(switches.isEmpty())
+            assertEquals(0, backCalls)
+        } catch (failure: Throwable) {
+            primary = failure
+            throw failure
+        } finally {
+            try {
+                val retiring = android.os.SystemClock.elapsedRealtime()
+                synchronized(admission) { closed = true }
+                release.complete(Unit)
+                if (installAttempted) {
+                    rule.runOnIdle { mounted = false }
+                    rule.waitForIdle()
+                }
+                // The screen verifies originals on IO before invoking the writer. A requested
+                // save that never entered cannot prove retirement with an empty 0/0 count.
+                fun retirementProblem() = mismatch("admission sealed", true, closed)
+                    ?: mismatch("owner attached", installAttempted, attached)
+                    ?: mismatch("owner disposed", installAttempted, disposed)
+                    ?: mismatch("late admissions", 0, refused)
+                    ?: mismatch("requested writers", requested, started.get())
+                    ?: mismatch("completed writers", requested, finished.get())
+                await("Paint owner and requested writers retired", retiring) {
+                    synchronized(admission) { retirementProblem() }
+                }
+                synchronized(admission) {
+                    val problem = retirementProblem()
+                    check(problem == null) { "Paint cleanup refused: " + problem }
+                    check(android.os.SystemClock.elapsedRealtime() - retiring < 15_000L) { "Late Paint cleanup" }
+                    check(folder.deleteRecursively()) { "Could not retire isolated Paint storage" }
+                }
+            } catch (cleanup: Throwable) {
+                val first = primary ?: throw cleanup
+                if (cleanup !== first) first.addSuppressed(cleanup)
+            }
+        }
+    }
+
     @Test fun layerCommandsPreserveOwnerAndHistoryWhileNamedSaveIsInFlight() {
         val name = "Pro blocked edit " + System.nanoTime().toString().takeLast(10)
         val bottom = ProLayer("", name = "Bottom", kind = ProLayerKind.ADJUSTMENT)
@@ -677,7 +1144,7 @@ class AndroidProDepartureContractTest {
             val (blockedStates, disabledWhileSaving) = synchronized(ProStore) {
                 rule.onNodeWithText("Options").performClick()
                 rule.onNodeWithText("Save project").performClick()
-                rule.onNodeWithText("Opening images…").assertIsDisplayed()
+                rule.onNodeWithText("Saving project…", substring = false).assertIsDisplayed()
                 assertEquals(toolsBounds, tools.assertIsDisplayed().fetchSemanticsNode().boundsInWindow)
                 assertEquals(stripBounds, strip.assertIsDisplayed().fetchSemanticsNode().boundsInWindow)
                 tools.assertIsNotEnabled()

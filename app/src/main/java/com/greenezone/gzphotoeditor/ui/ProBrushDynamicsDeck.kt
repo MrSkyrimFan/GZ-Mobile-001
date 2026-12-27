@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,7 +25,19 @@ import com.greenezone.gzphotoeditor.editor.ProBrushTip
 import com.greenezone.gzphotoeditor.editor.ProBrushTipBitmap
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
+
+// An action captured before a busy interval must stay retired when editing resumes.
+@Composable
+internal fun rememberProPaintGate(editable: Boolean, target: Any): () -> Boolean {
+    val mounted = remember(editable, target) { AtomicBoolean(false) }
+    DisposableEffect(mounted) {
+        mounted.set(editable)
+        onDispose { mounted.set(false) }
+    }
+    return { mounted.get() }
+}
 
 @Composable
 internal fun ProBrushDynamicsDeck(
@@ -39,34 +52,41 @@ internal fun ProBrushDynamicsDeck(
     onStylusTilt: (Boolean) -> Unit,
     onSettings: (ProBrushSettings) -> Unit
 ) {
+    val live = rememberProPaintGate(editable, eraser)
+    fun change(next: ProBrushSettings) {
+        if (live()) onSettings(next)
+    }
     val defaults = ProBrushSettings()
     ProBrushTipControls(settings, size, opacity, color, eraser, canvas, editable) { tip ->
-        onSettings(settings.copy(tip = tip))
+        change(settings.copy(tip = tip))
     }
-    DockChip("Stylus pressure", settings.pressure) { onSettings(settings.copy(pressure = !settings.pressure)) }
+    DockChip("Stylus pressure", settings.pressure, enabled = editable,
+        bindAccessibilityAction = false, modifier = Modifier.heightIn(min = 48.dp)) {
+        change(settings.copy(pressure = !settings.pressure))
+    }
     if (settings.pressure) {
         Text("Finger input uses full pressure.", color = EditorMuted, fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 13.dp))
     }
-    FilterChip(selected = stylusTilt, enabled = editable, onClick = { onStylusTilt(!stylusTilt) },
+    FilterChip(selected = stylusTilt, enabled = editable, onClick = { if (live()) onStylusTilt(!stylusTilt) },
         label = { Text("Stylus tilt") },
         modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp).testTag("pro-brush-stylus-tilt"))
     if (stylusTilt) {
         Text("A supported pen shapes the dab. Finger strokes stay round.", color = EditorMuted, fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 13.dp))
     }
-    SingleAdjustment("Flow", settings.flow * 100, 5f, 100f, true,
-        onReset = { onSettings(settings.copy(flow = defaults.flow)) },
-        onChange = { onSettings(settings.copy(flow = it / 100f)) }, onFinished = {}, valueSuffix = "%")
-    SingleAdjustment("Hardness", settings.hardness * 100, 0f, 100f, true,
-        onReset = { onSettings(settings.copy(hardness = defaults.hardness)) },
-        onChange = { onSettings(settings.copy(hardness = it / 100f)) }, onFinished = {}, valueSuffix = "%")
-    SingleAdjustment("Spacing", settings.spacing * 100, 8f, 100f, true,
-        onReset = { onSettings(settings.copy(spacing = defaults.spacing)) },
-        onChange = { onSettings(settings.copy(spacing = it / 100f)) }, onFinished = {}, valueSuffix = "%")
-    SingleAdjustment("Stabilization", settings.stabilization * 100, 0f, 85f, true,
-        onReset = { onSettings(settings.copy(stabilization = defaults.stabilization)) },
-        onChange = { onSettings(settings.copy(stabilization = it / 100f)) }, onFinished = {}, valueSuffix = "%")
+    SingleAdjustment("Flow", settings.flow * 100, 5f, 100f, editable,
+        onReset = { change(settings.copy(flow = defaults.flow)) },
+        onChange = { change(settings.copy(flow = it / 100f)) }, onFinished = {}, valueSuffix = "%")
+    SingleAdjustment("Hardness", settings.hardness * 100, 0f, 100f, editable,
+        onReset = { change(settings.copy(hardness = defaults.hardness)) },
+        onChange = { change(settings.copy(hardness = it / 100f)) }, onFinished = {}, valueSuffix = "%")
+    SingleAdjustment("Spacing", settings.spacing * 100, 8f, 100f, editable,
+        onReset = { change(settings.copy(spacing = defaults.spacing)) },
+        onChange = { change(settings.copy(spacing = it / 100f)) }, onFinished = {}, valueSuffix = "%")
+    SingleAdjustment("Stabilization", settings.stabilization * 100, 0f, 85f, editable,
+        onReset = { change(settings.copy(stabilization = defaults.stabilization)) },
+        onChange = { change(settings.copy(stabilization = it / 100f)) }, onFinished = {}, valueSuffix = "%")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
