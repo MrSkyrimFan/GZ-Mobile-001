@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyRow
@@ -64,7 +63,7 @@ internal fun RegularFrameDeck(
     val canPlaceFrameBehindInk = creative.canPlaceFrameBehindInk
     val showFrameOrder = frame != null && (creative.shapes.isNotEmpty() || creative.strokes.any { !it.erase })
     LazyRow(
-        Modifier.fillMaxWidth().height(if (showFrameOrder) 48.dp else 46.dp).testTag("regular-frame-controls"),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("regular-frame-controls"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -166,7 +165,7 @@ internal fun RegularFrameDeck(
     if (frame == null) return
     if (displayedControl == RegularFrameControl.COLOR) {
         LazyRow(
-            Modifier.fillMaxWidth().height(46.dp).testTag("regular-frame-colors"),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("regular-frame-colors"),
             contentPadding = PaddingValues(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {

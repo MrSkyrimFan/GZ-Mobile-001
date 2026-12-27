@@ -3,7 +3,7 @@ package com.greenezone.gzphotoeditor.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -36,7 +36,7 @@ internal fun RegularParagraphControls(
     }
     val paragraph = text.paragraph
     LazyRow(
-        Modifier.fillMaxWidth().height(46.dp).testTag("regular-text-paragraph-directions"),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("regular-text-paragraph-directions"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -74,7 +74,7 @@ internal fun RegularParagraphControls(
         )
         if (onVerticalAlignment != null) {
             LazyRow(
-                Modifier.fillMaxWidth().height(46.dp).testTag("regular-text-paragraph-vertical-alignment"),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("regular-text-paragraph-vertical-alignment"),
                 contentPadding = PaddingValues(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically

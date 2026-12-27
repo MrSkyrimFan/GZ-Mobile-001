@@ -35,6 +35,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -126,19 +130,32 @@ class AndroidRegularPrecisionRouteTest {
     @Test fun compactOrdinaryAndNativeAdjustmentsKeepReachableResetAutoToneAndUndo() {
         for (native in listOf(false, true)) {
             val route = if (native) "Native" else "Ordinary"
-            WorkspaceFixture(target).use { fixture ->
+            val custody = CompactRetirement(target, route) { remainingMillis, ready ->
+                compose.waitUntil(remainingMillis) { ready() }
+            }
+            try {
+                val fixture = WorkspaceFixture(custody.target, custody)
                 val bytes = compactToneSource(if (native) 16 else 8)
                 val source = fixture.createMedia("compact-tone", bytes)
                 val identity = if (native) RegularPrecisionSource.Identity(sha256(bytes), bytes.size.toLong(), 16, 16)
                     else null
                 val pickers = EditorPickers()
-                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                custody.launch().let { host ->
                     val hostTag = "compact-adjustment-host"
                     val controlsTag = "regular-compact-controls"
                     val summary = hasTestTag("regular-adjustment-summary")
+                    class ChipHost(
+                        val style: androidx.compose.ui.text.TextStyle,
+                        val direction: androidx.compose.ui.unit.LayoutDirection,
+                        val resolver: androidx.compose.ui.text.font.FontFamily.Resolver,
+                        val density: Density
+                    )
+                    lateinit var chipHost: ChipHost
                     var mountedDensity = 0f
                     var mountedFontScale = 0f
-                    host.onActivity { activity ->
+                    lateinit var activity: MainActivity
+                    custody.install(host) { originalActivity ->
+                        activity = originalActivity
                         val storage = fixture.contextFor(activity)
                         activity.setContent {
                             val density = LocalDensity.current.density
@@ -151,11 +168,108 @@ class AndroidRegularPrecisionRouteTest {
                                     mountedFontScale = actualDensity.fontScale
                                 }
                                 MaterialTheme(colorScheme = darkColorScheme()) {
+                                    val inherited = ChipHost(
+                                        androidx.compose.material3.LocalTextStyle.current,
+                                        androidx.compose.ui.platform.LocalLayoutDirection.current,
+                                        androidx.compose.ui.platform.LocalFontFamilyResolver.current,
+                                        LocalDensity.current
+                                    )
+                                    SideEffect { chipHost = inherited }
                                     Box(Modifier.requiredSize(320.dp, 360.dp).testTag(hostTag)) {
-                                        PhotoEditorScreen(recoverStandaloneRegular = true)
+                                        PhotoEditorScreen(recoverStandaloneRegular = true, producerLifetime = custody.lifetime)
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    val compactNode = compose.onNodeWithTag(hostTag, useUnmergedTree = true).fetchSemanticsNode()
+                    fun ownsNode(node: SemanticsNode) = node.id == compactNode.id &&
+                        node.layoutInfo === compactNode.layoutInfo && node.layoutInfo.coordinates.isAttached
+                    val compactOwner = hasTestTag(hostTag) and SemanticsMatcher("original compact host") { node -> ownsNode(node) }
+                    fun currentHost(): Boolean {
+                        val nodes = compose.onAllNodes(hasTestTag(hostTag), useUnmergedTree = true).fetchSemanticsNodes()
+                        return nodes.size == 1 && ownsNode(nodes.single())
+                    }
+
+                    class Observation(val phase: String) {
+                        private val started = System.nanoTime()
+                        private var first: String? = null
+                        private var latestRefusal: String? = null
+                        private var last: String? = null
+                        private var samples = 0
+                        private fun elapsed() = System.nanoTime() - started
+                        fun context() = "$route $phase samples=$samples first refusal=" +
+                            (first ?: "none") + ", latest refusal=" + (latestRefusal ?: "none") +
+                            ", last=" + (last ?: "no sample") + ", elapsedNs=" + elapsed()
+                        fun timely(point: String) {
+                            if (elapsed() >= 15_000_000_000L) throw AssertionError("Late $route $phase at $point")
+                        }
+                        fun observe(match: Boolean, terms: String): Boolean {
+                            samples++
+                            last = "match=$match $terms"
+                            if (!match) {
+                                if (first == null) first = last
+                                latestRefusal = last
+                            }
+                            timely("sample $samples")
+                            return match
+                        }
+                        fun returned() {
+                            timely("return")
+                            check(samples != 0) { "$route $phase returned without an observation" }
+                        }
+                    }
+                    fun <T> bounded(phase: String, read: (Observation) -> T): T {
+                        val observation = Observation(phase)
+                        try {
+                            val result = read(observation)
+                            observation.returned()
+                            return result
+                        } catch (failure: Throwable) {
+                            failure.addSuppressed(AssertionError(observation.context()))
+                            throw failure
+                        }
+                    }
+                    fun awaitUi(phase: String, read: () -> Pair<Boolean, String>) {
+                        bounded(phase) { observation ->
+                            compose.waitUntil(15_000) {
+                                observation.timely("before UI sample")
+                                val (match, terms) = read()
+                                observation.observe(match, terms)
+                            }
+                        }
+                    }
+                    fun observedState(
+                        phase: String,
+                        definitive: (NativeRegularState) -> Boolean = { false },
+                        read: (NativeRegularState) -> Pair<Boolean, String>
+                    ): NativeRegularState = bounded(phase) { observation ->
+                        awaitRegular(fixture.store) { sample ->
+                            val (match, terms) = read(sample)
+                            val accepted = observation.observe(match, terms)
+                            if (!accepted && definitive(sample)) throw AssertionError("Wrong $phase at publication: $terms")
+                            accepted
+                        }
+                    }
+                    fun documentTerms(expected: EditDocument, actual: EditDocument) =
+                        "documentEqual=${expected == actual}, expected/actual exposure=${expected.grade.exposure}/${actual.grade.exposure}" +
+                            ", contrast=${expected.grade.contrast}/${actual.grade.contrast}" +
+                            ", highlights=${expected.grade.highlights}/${actual.grade.highlights}" +
+                            ", shadows=${expected.grade.shadows}/${actual.grade.shadows}" +
+                            ", precisionToneEqual=${expected.precisionTone == actual.precisionTone}" +
+                            ", shadowsEv=${expected.precisionTone.shadowsEv}/${actual.precisionTone.shadowsEv}" +
+                            ", mirror=${expected.mirrored}/${actual.mirrored}"
+
+                    fun status(label: String) {
+                        // The transient notice belongs to the compact host, outside the action controls.
+                        val notice = hasText(label, substring = false) and hasAnyAncestor(compactOwner) and
+                            !hasAnyAncestor(hasTestTag(controlsTag)) and !hasAnyAncestor(hasClickAction()) and
+                            !hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+                        awaitUi("status $label") {
+                            val count = compose.onAllNodes(notice, useUnmergedTree = true).fetchSemanticsNodes().size
+                            val attached = currentHost()
+                            (attached && count == 1) to "currentHost=$attached, exact notices expected=1 actual=$count"
                         }
                     }
 
@@ -165,27 +279,88 @@ class AndroidRegularPrecisionRouteTest {
                     val command = compose.onNodeWithText(open, substring = false)
                     if (!command.isDisplayed()) command.performScrollTo()
                     command.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-                    compose.waitUntil(15_000) { pickers.photoReady }
-                    compose.runOnIdle { pickers.deliverPhoto(source) }
-                    val initial = awaitRegular(fixture.store) {
-                        it.uri == source && it.precision == identity && it.document == EditDocument()
+                    bounded("$open photo result") { observation ->
+                        var delivered = false
+                        compose.waitUntil(15_000) {
+                            observation.timely("before picker")
+                            val sameHost = currentHost()
+                            host.onActivity { current ->
+                                val mounted = sameHost && compactNode.layoutInfo.coordinates.isAttached
+                                val same = current === activity
+                                val attached = current.window.decorView.isAttachedToWindow
+                                val live = !current.isFinishing && !current.isDestroyed
+                                val focused = current.hasWindowFocus()
+                                val ready = pickers.photoReady
+                                val launches = pickers.photoLaunches
+                                val original = pickers.originalReady
+                                val calibration = pickers.calibrationReady
+                                val destination = pickers.destinationReady
+                                val destinations = pickers.destinationLaunches
+                                val rival = original || calibration || destination || destinations != 0
+                                val match = mounted && same && attached && live && focused && ready &&
+                                    launches == 1 && !rival && !delivered
+                                val terms = "currentHost=$mounted sameActivity=$same attached=$attached live=$live focused=$focused " +
+                                    "photoReady=$ready launches=$launches/1 original=$original calibration=$calibration " +
+                                    "destination=$destination destinationLaunches=$destinations/0 delivered=$delivered"
+                                observation.observe(match, terms)
+                                check(!rival && launches <= 1 && !delivered) { "Conflicting picker: $terms" }
+                                if (match) {
+                                    observation.timely("before photo delivery")
+                                    delivered = true
+                                    pickers.deliverPhoto(source)
+                                    observation.timely("after photo delivery")
+                                    val pending = pickers.photoReady
+                                    val total = pickers.photoLaunches
+                                    val extraOriginal = pickers.originalReady
+                                    val extraCalibration = pickers.calibrationReady
+                                    val extraDestination = pickers.destinationReady
+                                    val destinationCount = pickers.destinationLaunches
+                                    val consumed = !pending && total == 1 && !extraOriginal && !extraCalibration &&
+                                        !extraDestination && destinationCount == 0
+                                    check(observation.observe(consumed,
+                                        "delivered=true pending=$pending launches=$total/1 original=$extraOriginal " +
+                                            "calibration=$extraCalibration destination=$extraDestination count=$destinationCount/0")) {
+                                        "Expected the sole photo result to be consumed"
+                                    }
+                                }
+                            }
+                            observation.timely("picker UI return")
+                            delivered
+                        }
                     }
-                    waitText("Media opened")
+                    status("Media opened")
+                    val initial = observedState("initial media", definitive = { it.uri == source }) { sample ->
+                        val uri = sample.uri == source
+                        val precision = sample.precision == identity
+                        val expected = EditDocument()
+                        val owner = sample.ownerId.isNotBlank() && sample.sourceId == sample.ownerId
+                        val entry = sample.entry == expected
+                        val clean = sample.clean == expected
+                        val reset = sample.reset == expected
+                        val history = sample.history == EditHistory()
+                        val unsaved = sample.savedRef == null
+                        val png = sample.precisionFormat == RegularPrecisionFormat.PNG16
+                        val proof = sample.ordinaryOriginalProof != null
+                        val valid = uri && owner && sample.sourceRevision == 0L && sample.contentRevision == 1L &&
+                            entry && clean && reset && history && unsaved && precision && png && (!native || !proof) &&
+                            sample.document == expected
+                        valid to ("uriEqual=$uri nonblankOwnerIsSource=$owner sourceRevision=${sample.sourceRevision}/0 " +
+                            "contentRevision=${sample.contentRevision}/1 entryDefault=$entry cleanDefault=$clean " +
+                            "resetDefault=$reset emptyHistory=$history undo=${sample.history.undo.size}/0 " +
+                            "redo=${sample.history.redo.size}/0 unsaved=$unsaved formatPNG16=$png " +
+                            "ordinaryProofPresent=$proof precisionEqual=$precision expected/actual precision present=" +
+                            "${identity != null}/${sample.precision != null} " + documentTerms(expected, sample.document))
+                    }
 
                     val compact = compose.onNodeWithTag(hostTag).fetchSemanticsNode().boundsInRoot
                     val (density, fontScale) = compose.runOnIdle { mountedDensity to mountedFontScale }
+                    val expectedHost = chipHost
                     assertEquals("$route width", 320f * density, compact.width, 1f)
                     assertEquals("$route height", 360f * density, compact.height, 1f)
                     assertEquals("$route font scale", 2f, fontScale, 0f)
                     val minTouch = 48f * density
 
-                    fun reachable(
-                        label: String,
-                        target: SemanticsNodeInteraction,
-                        requireUnclipped: Boolean = false
-                    ): Rect {
-                        target.performScrollTo().assertIsDisplayed().assertIsEnabled()
-                        val node = target.fetchSemanticsNode()
+                    fun measuredArea(label: String, node: SemanticsNode, requireUnclipped: Boolean): Rect {
                         val controls = compose.onNodeWithTag(controlsTag).fetchSemanticsNode().boundsInRoot
                         val header = compose.onNodeWithTag("workspace-header").fetchSemanticsNode().boundsInRoot
                         val tools = compose.onNodeWithTag("workspace-tools-bar").fetchSemanticsNode().boundsInRoot
@@ -224,6 +399,15 @@ class AndroidRegularPrecisionRouteTest {
                         return hit
                     }
 
+                    fun reachable(
+                        label: String,
+                        target: SemanticsNodeInteraction,
+                        requireUnclipped: Boolean = false
+                    ): Rect {
+                        target.performScrollTo().assertIsDisplayed().assertIsEnabled()
+                        return measuredArea(label, target.fetchSemanticsNode(), requireUnclipped)
+                    }
+
                     fun pointer(label: String, target: SemanticsNodeInteraction) {
                         val hit = reachable(label, target)
                         compose.onRoot().performTouchInput { click(Offset(hit.center.x, hit.bottom - 4f * density)) }
@@ -254,11 +438,16 @@ class AndroidRegularPrecisionRouteTest {
                     }
 
                     fun revision(previous: NativeRegularState, expected: EditDocument): NativeRegularState {
-                        val next = awaitRegular(fixture.store) {
-                            it.ownerId == initial.ownerId && it.contentRevision == previous.contentRevision + 1 &&
-                                it.document == expected
+                        val next = observedState("content revision from ${previous.contentRevision}", definitive = {
+                            it.ownerId == initial.ownerId && it.contentRevision == previous.contentRevision + 1
+                        }) { sample ->
+                            val owner = sample.ownerId == initial.ownerId
+                            val revision = previous.contentRevision + 1
+                            (owner && sample.contentRevision == revision && sample.document == expected) to
+                                ("sameInitialOwner=$owner expected/actual revision=$revision/${sample.contentRevision} " +
+                                    documentTerms(expected, sample.document))
                         }
-                        assertEquals(initial.uri, next.uri)
+                        assertTrue("The source URI changed", initial.uri == next.uri)
                         assertEquals(initial.sourceId, next.sourceId)
                         assertEquals(initial.sourceRevision, next.sourceRevision)
                         assertEquals(initial.precision, next.precision)
@@ -267,12 +456,34 @@ class AndroidRegularPrecisionRouteTest {
                         assertEquals(initial.savedRef, next.savedRef)
                         assertEquals(initial.entry, next.entry)
                         assertEquals(initial.clean, next.clean)
+                        assertEquals(initial.reset, next.reset)
                         return next
                     }
 
+                    fun selectedNode(node: SemanticsNode) =
+                        SemanticsProperties.Selected in node.config && node.config[SemanticsProperties.Selected]
+
+                    fun exclusive(
+                        rail: SemanticsMatcher, item: SemanticsMatcher, unmerged: Boolean
+                    ): Pair<Boolean, String> {
+                        // Off-screen lazy items may be absent. Check every currently mounted action.
+                        val rows = compose.onAllNodes(rail, useUnmergedTree = unmerged).fetchSemanticsNodes().size
+                        val actions = compose.onAllNodes(hasClickAction() and hasAnyAncestor(rail),
+                            useUnmergedTree = unmerged).fetchSemanticsNodes()
+                        val targets = actions.filter { item.matches(it) }
+                        val chosen = targets.singleOrNull()
+                        val enabled = chosen != null && SemanticsProperties.Disabled !in chosen.config
+                        val selected = chosen != null && selectedNode(chosen)
+                        val peers = actions.filter { it.id != chosen?.id }
+                        val selectedPeers = peers.count { selectedNode(it) }
+                        val valid = rows == 1 && enabled && selected && peers.isNotEmpty() && selectedPeers == 0
+                        return valid to ("rails=$rows/1 matches=${targets.size}/1 selected=$selected enabled=$enabled " +
+                            "peers=${peers.size} selectedPeers=$selectedPeers/0")
+                    }
+
                     if (!native) {
-                        val strip = hasTestTag("photo-tools")
-                        val dock = hasTestTag(controlsTag)
+                        val strip = hasTestTag("photo-tools") and hasAnyAncestor(compactOwner)
+                        val dock = hasTestTag(controlsTag) and hasAnyAncestor(compactOwner)
                         fun revealTab(tab: EditTab): SemanticsNodeInteraction {
                             compose.onNode(strip).performScrollTo().performScrollToIndex(tab.ordinal)
                             return compose.onNode(hasText(tab.title, substring = false) and hasClickAction() and
@@ -289,11 +500,22 @@ class AndroidRegularPrecisionRouteTest {
 
                         // Check the new dock before any helper scrolls it. Both tools have overflow,
                         // so merely clamping the old offset cannot account for a reset to zero.
-                        val colorTop = compose.onNode(hasText("Auto white balance", substring = false) and
-                            hasAnyAncestor(dock))
-                        compose.waitUntil("the Color controls open at the top", 15_000) {
+                        val whiteBalance = hasText("Auto white balance", substring = false) and hasAnyAncestor(dock)
+                        val colorTop = compose.onNode(whiteBalance)
+                        awaitUi("Color opens at top") {
                             val range = scrollRange()
-                            range.maxValue() > 0f && range.value() == 0f && colorTop.isDisplayed()
+                            val maximum = range.maxValue()
+                            val offset = range.value()
+                            val (chosen, tabs) = exclusive(strip, hasText(EditTab.COLOR.title, substring = false), false)
+                            val matches = compose.onAllNodes(whiteBalance).fetchSemanticsNodes()
+                            val command = matches.singleOrNull()
+                            val visible = command != null && colorTop.isDisplayed()
+                            val enabled = command != null && SemanticsProperties.Disabled !in command.config
+                            val actionable = command != null && hasClickAction().matches(command)
+                            val attached = currentHost()
+                            (attached && chosen && maximum > 0f && offset == 0f && visible && enabled && actionable) to
+                                ("currentHost=$attached max=$maximum (>0) offset=$offset (=0) $tabs " +
+                                    "Auto white balance matches=${matches.size}/1 visible=$visible enabled=$enabled click=$actionable")
                         }
                         colorTop.assertIsDisplayed().assertIsEnabled()
                         revealTab(EditTab.LIGHT).performTouchInput { click(center) }.assertIsSelected()
@@ -350,6 +572,29 @@ class AndroidRegularPrecisionRouteTest {
                     assertEquals(initial.history.undo, neutral.history.undo)
                     assertEquals(2, neutral.history.redo.size)
 
+                    fun exposure() = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                    fun exactBranch(phase: String, expected: NativeRegularState) {
+                        val first = observedState(phase) { sample ->
+                            true to "first state equal=${sample == expected} sameOwner=${sample.ownerId == expected.ownerId}"
+                        }
+                        assertEquals(phase, expected, first)
+                        assertPrecisionSourceBytes(source, bytes)
+                    }
+                    if (!native) {
+                        val redo = compose.onNodeWithContentDescription("Redo", substring = false)
+                        reachable("Neutral Exposure", slider, requireUnclipped = true)
+                        val beforeReset = slider.fetchSemanticsNode()
+                        val retained = requireNotNull(beforeReset.config[SemanticsActions.SetProgress].action)
+                        pointer("Neutral Reset", reset)
+                        compose.runOnIdle { retained(.625f) }
+                        assertEquals("Retired progress after neutral Reset", 0f, exposure(), 0f)
+                        assertNotEquals("Reset must retire the previous slider", beforeReset.id, slider.fetchSemanticsNode().id)
+                        undo.assertIsNotEnabled()
+                        redo.assertIsEnabled()
+                        assertEquals(listOf(resetState.document, exposedDocument), neutral.history.redo)
+                        exactBranch("Neutral Reset retained both Redos", neutral)
+                    }
+
                     val sliderBounds = reachable("Exposure slider", slider, requireUnclipped = true)
                     // Start inside the upper edge, above the painted thumb and track.
                     val edgeY = sliderBounds.top + 4f * density
@@ -364,6 +609,95 @@ class AndroidRegularPrecisionRouteTest {
                     val edge = revision(neutral, edgeDocument)
                     assertEquals(neutral.history.undo + neutral.document, edge.history.undo)
                     assertTrue(edge.history.redo.isEmpty())
+                    if (!native) {
+                        fun returnToMaximum(phase: String, retired: ((Float) -> Boolean)?): (Float) -> Boolean {
+                            val receiver = slider.performScrollTo().assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+                            val area = measuredArea(phase, receiver, requireUnclipped = true)
+                            val action = requireNotNull(receiver.config[SemanticsActions.SetProgress].action)
+                            // Material can expand semantics beyond the layout that receives DOWN.
+                            val layout = receiver.layoutInfo
+                            val input = layout.coordinates
+                            assertTrue("$phase detached input", input.isAttached)
+                            val origin = input.positionInRoot()
+                            val size = input.size
+                            val full = Rect(origin.x, origin.y, origin.x + size.width, origin.y + size.height)
+                            val clipped = input.boundsInRoot()
+                            val window = input.findRootCoordinates().boundsInRoot()
+                            val visible = full.intersect(clipped).intersect(area).intersect(window)
+                            assertTrue("$phase input=$full clipped=$clipped reachable=$visible",
+                                full.width > 2f && full.height > 2f &&
+                                    visible.width + 1f >= full.width && visible.height + 1f >= full.height)
+                            val start = Offset(full.left + full.width * .875f, full.center.y)
+                            val nearer = Offset(full.left + full.width * .75f, full.center.y)
+                            val middle = full.center
+                            for (point in listOf(start, nearer, middle)) {
+                                assertTrue("$phase input point $point outside $visible",
+                                    full.contains(point) && visible.contains(point))
+                            }
+                            // Only the captured return may overshoot the input within the visible control.
+                            val end = Offset(area.right - 2f * density, middle.y)
+                            assertTrue("$phase return $end outside $area or $window", area.contains(end) && window.contains(end))
+
+                            fun checkHeldReceiver() {
+                                val current = slider.assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+                                assertEquals("$phase changed receiver during drag", receiver.id, current.id)
+                                assertTrue("$phase replaced input layout", current.layoutInfo === layout)
+                                val heldInput = current.layoutInfo.coordinates
+                                assertTrue("$phase replaced input coordinates", heldInput === input)
+                                assertTrue("$phase detached held input", input.isAttached && heldInput.isAttached)
+                                assertEquals("$phase moved input", origin, heldInput.positionInRoot())
+                                assertEquals("$phase resized input", size, heldInput.size)
+                                assertEquals("$phase clipped input", clipped, heldInput.boundsInRoot())
+                                assertEquals("$phase changed root", window, heldInput.findRootCoordinates().boundsInRoot())
+                                assertEquals("$phase changed reach", area, measuredArea(phase, current, requireUnclipped = true))
+                            }
+
+                            val root = compose.onRoot()
+                            var held = false
+                            try {
+                                root.performTouchInput {
+                                    down(start)
+                                    held = true
+                                    moveTo(nearer, delayMillis = 64L)
+                                    moveTo(middle, delayMillis = 64L)
+                                }
+                                val inward = exposure()
+                                assertTrue("$phase expected a live interior value, got $inward", inward > -1f && inward < 1.5f)
+                                undo.assertIsNotEnabled()
+                                if (retired != null) {
+                                    compose.runOnIdle { retired(-1.5f) }
+                                    assertEquals("$phase retired progress changed the held draft", inward, exposure(), 0f)
+                                    undo.assertIsNotEnabled()
+                                }
+                                checkHeldReceiver()
+                                root.performTouchInput { moveTo(end, delayMillis = 96L) }
+                                assertEquals("$phase maximum before release", 2f, exposure(), 0f)
+                                checkHeldReceiver()
+                                undo.assertIsNotEnabled()
+                                root.performTouchInput {
+                                    up()
+                                    held = false
+                                }
+                            } catch (failure: Throwable) {
+                                if (held) try {
+                                    root.performTouchInput { cancel() }
+                                } catch (cleanup: Throwable) {
+                                    if (cleanup !== failure) failure.addSuppressed(cleanup)
+                                }
+                                throw failure
+                            }
+                            assertNotEquals("$phase receiver survived release", receiver.id, slider.fetchSemanticsNode().id)
+                            assertEquals("$phase maximum after release", 2f, exposure(), 0f)
+                            undo.assertIsEnabled()
+                            exactBranch(phase, edge)
+                            return action
+                        }
+                        val retired = returnToMaximum("Return to maximum", null)
+                        compose.runOnIdle { retired(.625f) }
+                        assertEquals("Retired progress after release", 2f, exposure(), 0f)
+                        exactBranch("Released drag kept the original checkpoint", edge)
+                        returnToMaximum("Next held drag", retired)
+                    }
                     undo.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                     val afterEdgeUndo = revision(edge, initial.document)
                     assertEquals(neutral.history.undo, afterEdgeUndo.history.undo)
@@ -371,7 +705,7 @@ class AndroidRegularPrecisionRouteTest {
 
                     readable("Auto tone", controls)
                     pointer("Auto tone", auto)
-                    waitText("Auto tone applied")
+                    status("Auto tone applied")
                     val expectedAuto = if (native) initial.document.copy(
                         grade = initial.document.grade.copy(exposure = .45f),
                         precisionTone = initial.document.precisionTone.copy(shadowsEv = .12f)
@@ -395,20 +729,27 @@ class AndroidRegularPrecisionRouteTest {
                         val label = "Noise reduction"
                         val horizontalScroll = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
                         fun textInChip(value: String) = hasText(value, substring = false)
-                        val detailRail = horizontalScroll and hasAnyAncestor(controls) and hasAnyDescendant(
+                        val detailRail = horizontalScroll and hasAnyAncestor(controls) and hasAnyAncestor(compactOwner) and hasAnyDescendant(
                             textInChip(defaultChoice) or textInChip(adjacent) or textInChip(label)
                         )
                         fun chipWith(value: String) = hasClickAction() and hasAnyDescendant(textInChip(value)) and
                             hasAnyAncestor(detailRail)
 
-                        compose.waitUntil(15_000) {
-                            val selected = compose.onAllNodes(chipWith(defaultChoice) and isSelected(), useUnmergedTree = true)
-                            selected.fetchSemanticsNodes().size == 1
+                        fun awaitSelection(value: String) {
+                            awaitUi("Detail selection $value") {
+                                val (chosen, summary) = exclusive(detailRail, chipWith(value), true)
+                                val attached = currentHost()
+                                (attached && chosen) to "currentHost=$attached $summary"
+                            }
                         }
-                        val detail = awaitRegular(fixture.store) { state ->
-                            state.ownerId == toned.ownerId && state.viewport?.let {
-                                it.tool == EditTab.DETAIL.name && it.developTarget == null
-                            } == true
+                        awaitSelection(defaultChoice)
+                        val detail = observedState("Detail default") { state ->
+                            val owner = state.ownerId == toned.ownerId
+                            val view = state.viewport
+                            val tool = view?.tool
+                            val target = view?.developTarget
+                            (owner && view != null && tool == EditTab.DETAIL.name && target == null) to
+                                "sameTonedOwner=$owner viewportPresent=${view != null} tool=$tool/DETAIL developTarget=$target/null"
                         }
                         assertEquals(toned, detail.copy(viewport = toned.viewport))
                         val rail = compose.onNode(detailRail, useUnmergedTree = true)
@@ -419,8 +760,10 @@ class AndroidRegularPrecisionRouteTest {
                         sibling.assertIsDisplayed().assert(!isSelected())
                         val chipNode = chip.fetchSemanticsNode()
                         val siblingNode = sibling.fetchSemanticsNode()
-                        val dockBounds = compose.onNodeWithTag(controlsTag).fetchSemanticsNode().boundsInRoot
-                        val rowBounds = rail.fetchSemanticsNode().boundsInRoot
+                        val originalDock = compose.onNodeWithTag(controlsTag).fetchSemanticsNode()
+                        val originalRail = rail.fetchSemanticsNode()
+                        val dockBounds = originalDock.boundsInRoot
+                        val rowBounds = originalRail.boundsInRoot
 
                         fun scrollClip(node: SemanticsNode, area: Rect): Rect =
                             generateSequence(node.parent) { it.parent }.fold(area) { visible, parent ->
@@ -435,6 +778,19 @@ class AndroidRegularPrecisionRouteTest {
                                 ))
                             }
 
+                        fun clearNeighbors(
+                            railOwner: SemanticsMatcher, unmerged: Boolean, receiver: SemanticsNode,
+                            clip: Rect, targetHit: Rect, touch: Offset
+                        ): Pair<Boolean, String> {
+                            val peers = compose.onAllNodes(hasClickAction() and hasAnyAncestor(railOwner),
+                                useUnmergedTree = unmerged).fetchSemanticsNodes().filter { it.id != receiver.id }
+                            val occupied = peers.map { other ->
+                                other.id to scrollClip(other, other.touchBoundsInRoot.intersect(clip))
+                            }.filterNot { it.second.isEmpty }
+                            val blockers = occupied.filter { (_, area) -> area.overlaps(targetHit) || area.contains(touch) }
+                            return blockers.isEmpty() to "peers=${peers.size} visible=${occupied.size} blocking=$blockers"
+                        }
+
                         val viewport = compact.intersect(dockBounds)
                         val hit = scrollClip(chipNode, chipNode.touchBoundsInRoot.intersect(viewport))
                         val siblingHit = scrollClip(siblingNode, siblingNode.touchBoundsInRoot.intersect(viewport))
@@ -444,7 +800,8 @@ class AndroidRegularPrecisionRouteTest {
                         assertFalse("Ordinary $label and $adjacent effective hit bounds overlap: $hit and $siblingHit",
                             hit.overlaps(siblingHit))
                         val root = compose.onRoot()
-                        val rootBounds = root.fetchSemanticsNode().boundsInRoot
+                        val originalRoot = root.fetchSemanticsNode()
+                        val rootBounds = originalRoot.boundsInRoot
                         val painted = chipNode.boundsInRoot.intersect(viewport).intersect(rowBounds)
                         assertFalse("Ordinary $label has no visible painted bounds", painted.isEmpty)
                         val above = (minOf(hit.bottom, painted.top) - hit.top).coerceAtLeast(0f)
@@ -580,11 +937,41 @@ class AndroidRegularPrecisionRouteTest {
                             assertTrue("Ordinary $label character $index needs reference ink", sawReferenceInk)
                         }
 
-                        root.performTouchInput { click(point - rootBounds.topLeft) }
-                        compose.waitUntil(15_000) {
-                            compose.onAllNodes(chipWith(label) and isSelected(), useUnmergedTree = true)
-                                .fetchSemanticsNodes().size == 1
+                        bounded("$label contact after ink") { wait ->
+                            compose.waitForIdle()
+                            wait.timely("after ink idle")
+                            val currentLabel = labelText.fetchSemanticsNode()
+                            val currentRow = rail.fetchSemanticsNode()
+                            val currentDock = compose.onNodeWithTag(controlsTag).fetchSemanticsNode()
+                            val currentRoot = root.fetchSemanticsNode()
+                            val currentChip = chip.fetchSemanticsNode()
+                            val currentSibling = sibling.fetchSemanticsNode()
+                            val mountedOwner = currentHost()
+                            val currentViewport = compact.intersect(currentDock.boundsInRoot)
+                            val currentHit = scrollClip(currentChip, currentChip.touchBoundsInRoot.intersect(currentViewport))
+                            val nextHit = scrollClip(currentSibling, currentSibling.touchBoundsInRoot.intersect(currentViewport))
+                            val currentPaint = currentChip.boundsInRoot.intersect(currentViewport).intersect(currentRow.boundsInRoot)
+                            val currentInk = scrollClip(currentLabel, currentLabel.boundsInRoot.intersect(currentPaint))
+                            val same = currentChip.id == chipNode.id && currentChip.layoutInfo === chipNode.layoutInfo &&
+                                currentChip.layoutInfo.coordinates.isAttached && currentSibling.id == siblingNode.id &&
+                                currentSibling.layoutInfo.coordinates.isAttached && currentRow.id == originalRail.id &&
+                                currentDock.id == originalDock.id && currentRoot.id == originalRoot.id &&
+                                currentLabel.id == labelNode.id && currentLabel.layoutInfo === labelNode.layoutInfo &&
+                                currentLabel.layoutInfo.coordinates.isAttached
+                            val ready = SemanticsProperties.Disabled !in currentChip.config &&
+                                !selectedNode(currentChip) && !selectedNode(currentSibling)
+                            val (clear, neighbors) = clearNeighbors(detailRail, true, currentChip, currentViewport, currentHit, point)
+                            val valid = mountedOwner && same && ready && clear && currentRoot.boundsInRoot == rootBounds &&
+                                currentRow.boundsInRoot == rowBounds && currentDock.boundsInRoot == dockBounds &&
+                                currentHit == hit && nextHit == siblingHit && currentPaint == painted &&
+                                currentInk == visible && currentLabel.positionInRoot == origin && currentHit.contains(point)
+                            check(wait.observe(valid, "owner=$mountedOwner same=$same ready=$ready hit=$hit/$currentHit " +
+                                "adjacent=$siblingHit/$nextHit paint=$painted/$currentPaint ink=$visible/$currentInk " +
+                                "point=$point $neighbors")) { "Changed $label contact after ink" }
+                            wait.timely("before edge tap")
+                            root.performTouchInput { click(point - rootBounds.topLeft) }
                         }
+                        awaitSelection(label)
                         chip.assertIsDisplayed().assertIsSelected()
                         sibling.assertIsDisplayed().assert(!isSelected())
                         val selectedSummary = summary and hasAnyAncestor(controls)
@@ -601,13 +988,628 @@ class AndroidRegularPrecisionRouteTest {
                         assertEquals(1f, range.range.endInclusive, 0f)
                         val afterViewport = requireNotNull(detail.viewport)
                             .copy(developTarget = NativeRegularDevelopTarget.Slider(label))
-                        val selected = awaitRegular(fixture.store) {
-                            it.ownerId == detail.ownerId && it.viewport == afterViewport
+                        fun exactView(phase: String, expected: NativeRegularState): NativeRegularState {
+                            val state = observedState(phase) { sample ->
+                                val owner = sample.ownerId == expected.ownerId
+                                val view = sample.viewport
+                                val wanted = expected.viewport
+                                (owner && view == wanted) to ("sameOwner=$owner viewportEqual=${view == wanted} " +
+                                    "expected/actual viewport=$wanted/$view tool=${wanted?.tool}/${view?.tool} " +
+                                    "developTarget=${wanted?.developTarget}/${view?.developTarget}")
+                            }
+                            assertEquals(phase, expected, state)
+                            return state
                         }
-                        assertEquals(detail.copy(viewport = afterViewport), selected)
+                        val selected = exactView("Noise reduction", detail.copy(viewport = afterViewport))
+                        assertPrecisionSourceBytes(source, bytes)
+
+                        val propertyRow = "regular-property-choices"
+                        val tabs = listOf("Looks", "Light", "Color", "Mix", "Grading", "Detail", "Effects",
+                            "Curves", "Blur & cover", "Text", "Draw", "Shapes", "Crop", "Stickers", "Frames")
+                        assertEquals(tabs, EditTab.entries.map { it.title })
+                        val properties = mapOf(
+                            EditTab.LIGHT to listOf("Exposure", "Contrast", "Highlights", "Shadows", "Whites", "Blacks", "Gamma"),
+                            EditTab.COLOR to listOf("Saturation", "Vibrance", "Temperature", "Tint", "Hue",
+                                "Red balance", "Green balance", "Blue balance"),
+                            EditTab.GRADE to listOf("Shadow red", "Shadow green", "Shadow blue", "Midtone red",
+                                "Midtone green", "Midtone blue", "Highlight red", "Highlight green", "Highlight blue"),
+                            EditTab.DETAIL to listOf("Clarity", "Texture", "Sharpen", "Sharpen threshold", "Noise reduction"),
+                            EditTab.EFFECTS to listOf("Fade", "Vignette", "Grain", "Edge lightening")
+                        )
+
+                        val viewportKey = com.greenezone.gzphotoeditor.ui.RegularCanvasViewportKey
+                        fun currentView() = compose.onNode(SemanticsMatcher.keyIsDefined(viewportKey) and
+                            hasAnyAncestor(compactOwner), useUnmergedTree = true)
+                            .fetchSemanticsNode().config[viewportKey]
+
+                        fun sameTheme() = chipHost.resolver === expectedHost.resolver &&
+                            chipHost.direction == expectedHost.direction && chipHost.style == expectedHost.style &&
+                            chipHost.density == expectedHost.density
+
+                        fun labelReference(
+                            phase: String, title: String, chosen: Boolean, text: SemanticsNode,
+                            layout: TextLayoutResult, visible: Rect, wait: Observation
+                        ): Paragraph {
+                            val input = layout.layoutInput
+                            val measured = layout.multiParagraph
+                            val size = text.size
+                            val limits = input.constraints
+                            val widthOverflow = layout.didOverflowWidth
+                            val heightOverflow = layout.didOverflowHeight
+                            val exceeded = measured.didExceedMaxLines
+                            val literal = input.text == androidx.compose.ui.text.AnnotatedString(title)
+                            val color = ComposeColor(if (chosen) 0xFFF2F5F6.toInt() else 0xFFB1BBC4.toInt())
+                            val weight = if (chosen) androidx.compose.ui.text.font.FontWeight.Bold
+                                else androidx.compose.ui.text.font.FontWeight.Medium
+                            val inherited = expectedHost.style.copy(
+                                color = color, fontSize = 13.sp, fontWeight = weight, lineHeight = 16.sp
+                            )
+                            val style = resolveDefaults(inherited, expectedHost.direction)
+                            val actualStyle = resolveDefaults(input.style, input.layoutDirection)
+                            val transform = style.textGeometricTransform
+                            val identityTransform = transform != null && transform.scaleX == 1f && transform.skewX == 0f
+                            val sameTransform = identityTransform && actualStyle.textGeometricTransform == transform
+                            val sameFamily = actualStyle.fontFamily == style.fontFamily
+                            val sameSpacing = actualStyle.letterSpacing == style.letterSpacing
+                            val sameDirection = input.layoutDirection == expectedHost.direction &&
+                                actualStyle.textDirection == style.textDirection
+                            val sameResolver = input.fontFamilyResolver === expectedHost.resolver
+                            val sameUnits = actualStyle.fontSize == 13.sp && actualStyle.lineHeight == 16.sp
+                            val styled = actualStyle == style && sameTransform && sameFamily && sameSpacing && sameDirection &&
+                                sameResolver && sameUnits && actualStyle.color == color && actualStyle.fontWeight == weight &&
+                                input.density.density == density && input.density.fontScale == fontScale &&
+                                input.softWrap && input.maxLines == Int.MAX_VALUE && input.overflow == TextOverflow.Clip
+                            val constrained = size.width in limits.minWidth..limits.maxWidth &&
+                                size.height in limits.minHeight..limits.maxHeight
+                            val placed = size.width > 0 && size.height > 0 && size == layout.size &&
+                                measured.width == size.width.toFloat() && ceil(measured.height).toInt() == size.height
+                            val origin = text.positionInRoot
+                            val box = Rect(origin.x, origin.y, origin.x + size.width, origin.y + size.height)
+                            val unclipped = box == visible
+                            val valid = literal && styled && constrained && placed && unclipped &&
+                                !widthOverflow && !heightOverflow && !exceeded
+                            check(wait.observe(valid, "$phase literal=$literal styled=$styled widthOverflow=$widthOverflow " +
+                                "units=$sameUnits family=$sameFamily spacing=$sameSpacing transform=$sameTransform " +
+                                "direction=$sameDirection resolver=$sameResolver heightOverflow=$heightOverflow exceeded=$exceeded input=$limits constrained=$constrained " +
+                                "paragraph=${measured.width}x${measured.height} lines=${measured.lineCount} " +
+                                "layout=${layout.size} placed=$size box=$box visible=$visible unclipped=$unclipped")) {
+                                "Invalid placed label $phase"
+                            }
+                            // A parent's maximum may exceed the placed width. Do not inherit the height or line cap.
+                            val intrinsics = ParagraphIntrinsics(title, style, density = expectedHost.density,
+                                fontFamilyResolver = expectedHost.resolver)
+                            val full = Paragraph(intrinsics, Constraints(maxWidth = size.width),
+                                maxLines = Int.MAX_VALUE, overflow = TextOverflow.Clip)
+                            val fresh = !intrinsics.hasStaleResolvedFonts && !measured.intrinsics.hasStaleResolvedFonts
+                            val equal = fresh && !full.didExceedMaxLines && full.lineCount > 0 &&
+                                full.lineCount == measured.lineCount && full.width == measured.width &&
+                                full.height == measured.height && full.firstBaseline == layout.firstBaseline &&
+                                full.lastBaseline == layout.lastBaseline
+                            check(wait.observe(equal, "$phase fresh=$fresh reference=${full.width}x${full.height} " +
+                                "lines=${full.lineCount}/${measured.lineCount} exceeded=${full.didExceedMaxLines} " +
+                                "baselines=${full.firstBaseline}/${layout.firstBaseline}..${full.lastBaseline}/${layout.lastBaseline}"))
+                            var next = 0
+                            for (line in 0 until full.lineCount) {
+                                val start = measured.getLineStart(line)
+                                val end = measured.getLineEnd(line)
+                                val shown = measured.getLineEnd(line, visibleEnd = true)
+                                val lastLine = line == full.lineCount - 1
+                                val complete = start == next && shown > start && end in shown..title.length &&
+                                    if (lastLine) end == title.length && shown == end
+                                    else title.substring(shown, end).all { it == ' ' }
+                                val sameRange = start == full.getLineStart(line) && end == full.getLineEnd(line) &&
+                                    shown == full.getLineEnd(line, visibleEnd = true)
+                                val ellipsis = measured.isLineEllipsized(line) || full.isLineEllipsized(line)
+                                val sameLine = measured.getLineBaseline(line) == full.getLineBaseline(line) &&
+                                    measured.getLineTop(line) == full.getLineTop(line) &&
+                                    measured.getLineBottom(line) == full.getLineBottom(line) &&
+                                    measured.getLineLeft(line) == full.getLineLeft(line) &&
+                                    measured.getLineRight(line) == full.getLineRight(line)
+                                check(wait.observe(complete && sameRange && sameLine && !ellipsis,
+                                    "$phase line=$line expected=$next..${full.getLineEnd(line)} visible=${full.getLineEnd(line, true)} " +
+                                    "actual=$start..$end visible=$shown ellipsis=$ellipsis sameLine=$sameLine " +
+                                    "baseline=${full.getLineBaseline(line)}/${measured.getLineBaseline(line)}"))
+                                next = end
+                            }
+                            return full
+                        }
+
+                        fun registeredInk(
+                            phase: String, full: Paragraph, chosen: Boolean, origin: Offset, clip: Rect, chipArea: Rect,
+                            shot: PixelMap, captureOrigin: IntOffset, wait: Observation
+                        ) {
+                            val fill = if (chosen) 0xFF345548.toInt() else 0xFF292F3C.toInt()
+                            val color = if (chosen) 0xFFF2F5F6.toInt() else 0xFFB1BBC4.toInt()
+                            val pad = 4
+                            val anchor = IntOffset(floor(origin.x).toInt(), floor(origin.y).toInt())
+                            val local = Offset(pad + origin.x - anchor.x, pad + origin.y - anchor.y)
+                            val mask = ImageBitmap(ceil(full.width).toInt() + 2 * pad + 1,
+                                ceil(full.height).toInt() + 2 * pad + 1)
+                            val painter = Canvas(mask)
+                            painter.translate(local.x, local.y)
+                            // Shape the complete run, including ligatures. Never assign an ink quota per code unit.
+                            full.paint(painter, color = ComposeColor.White, shadow = null, textDecoration = null, drawStyle = null)
+                            val pixels = mask.toPixelMap()
+                            val supported = IntArray(full.lineCount)
+                            val opaque = IntArray(full.lineCount)
+                            val right = IntArray(full.lineCount) { -1 }
+                            val bottom = IntArray(full.lineCount) { -1 }
+                            var background = 0
+                            fun channel(under: Int, over: Int, actual: Int, alpha: Int): Boolean {
+                                // Keep the reviewed 255-based envelope. Other rasterizers remain inconclusive.
+                                val source = over * alpha
+                                val behind = under * (255 - alpha)
+                                val low = source / 255 + behind / 255
+                                val high = (source + 254) / 255 + (behind + 254) / 255
+                                return actual in under..over && actual in low..high
+                            }
+                            fun alphaAt(x: Int, y: Int) = (pixels[x, y].alpha * 255f).roundToInt()
+                            fun lineAt(y: Int) = full.getLineForVerticalPosition((y + .5f - local.y).coerceIn(0f, full.height))
+                            fun rootPoint(x: Int, y: Int) = IntOffset(anchor.x + x - pad, anchor.y + y - pad)
+                            fun issue(x: Int, y: Int, effectiveClip: Rect, erased: IntOffset?): String? {
+                                val at = rootPoint(x, y)
+                                val cx = at.x - captureOrigin.x
+                                val cy = at.y - captureOrigin.y
+                                val center = Offset(at.x + .5f, at.y + .5f)
+                                val alpha = alphaAt(x, y)
+                                val inside = chipArea.contains(center) && (alpha == 0 || effectiveClip.contains(center))
+                                val truncated = alpha != 0 &&
+                                    (x == 0 || y == 0 || x == pixels.width - 1 || y == pixels.height - 1)
+                                if (truncated) return "inconclusive mask boundary"
+                                if (!inside) return "clip"
+                                if (cx !in 0 until shot.width || cy !in 0 until shot.height) return "missing capture"
+                                // An isolated single-pixel view. Neither the host image nor the reference is writable here.
+                                val actual = if (at == erased) fill else shot[cx, cy].toArgb()
+                                if (alpha == 0) return if (actual == fill) null else "unexpected foreground"
+                                if (actual == fill) return "indistinguishable from fill"
+                                val agrees = Color.alpha(actual) == 255 &&
+                                    channel(Color.red(fill), Color.red(color), Color.red(actual), alpha) &&
+                                    channel(Color.green(fill), Color.green(color), Color.green(actual), alpha) &&
+                                    channel(Color.blue(fill), Color.blue(color), Color.blue(actual), alpha)
+                                return if (agrees) null else "inconclusive foreground mismatch"
+                            }
+                            // Compare the complete, unmodified shot before any negative controls.
+                            for (y in 0 until pixels.height) {
+                                val line = lineAt(y)
+                                for (x in 0 until pixels.width) {
+                                    val alpha = alphaAt(x, y)
+                                    val reason = issue(x, y, clip, null)
+                                    if (reason != null) {
+                                        val at = rootPoint(x, y)
+                                        val cx = at.x - captureOrigin.x
+                                        val cy = at.y - captureOrigin.y
+                                        val actual = if (cx in 0 until shot.width && cy in 0 until shot.height)
+                                            shot[cx, cy].toArgb() else null
+                                        wait.observe(false, "$phase $reason line=$line alpha=$alpha at=$at capture=$cx,$cy " +
+                                            "clip=$clip hit=$chipArea image=${shot.width}x${shot.height} origin=$origin " +
+                                            "fill=$fill foreground=$color actual=$actual")
+                                        error("Unproven label $phase at $at")
+                                    }
+                                    if (alpha == 0) {
+                                        background++
+                                    } else {
+                                        supported[line]++
+                                        if (alpha == 255) opaque[line]++
+                                        right[line] = maxOf(right[line], x)
+                                        bottom[line] = maxOf(bottom[line], y)
+                                    }
+                                }
+                            }
+                            check(wait.observe(background > 0 && supported.all { it > 0 } && opaque.all { it > 0 },
+                                "$phase fill=$background ink=${supported.toList()} solid=${opaque.toList()} " +
+                                    "right=${right.toList()} bottom=${bottom.toList()}"))
+
+                            // Exercise every supported extremal pixel, including a faint fringe on any one line.
+                            val rightCuts = IntArray(full.lineCount)
+                            val bottomCuts = IntArray(full.lineCount)
+                            for (y in 0 until pixels.height) {
+                                val line = lineAt(y)
+                                for (x in 0..right[line]) {
+                                    if (x != right[line] && y != bottom[line] || alphaAt(x, y) == 0) continue
+                                    val at = rootPoint(x, y)
+                                    val loss = issue(x, y, clip, at)
+                                    check(loss == "indistinguishable from fill") {
+                                        "$phase failed capture control at $at alpha=${alphaAt(x, y)} reason=$loss"
+                                    }
+                                    if (x == right[line]) {
+                                        val cut = Rect(clip.left, clip.top, at.x + .5f, clip.bottom)
+                                        val reason = issue(x, y, cut, null)
+                                        check(reason == "clip") { "$phase failed right clip control at $at reason=$reason" }
+                                        rightCuts[line]++
+                                    }
+                                    if (y == bottom[line]) {
+                                        val cut = Rect(clip.left, clip.top, clip.right, at.y + .5f)
+                                        val reason = issue(x, y, cut, null)
+                                        check(reason == "clip") { "$phase failed bottom clip control at $at reason=$reason" }
+                                        bottomCuts[line]++
+                                    }
+                                    check(issue(x, y, clip, null) == null) { "$phase changed intact capture at $at" }
+                                }
+                            }
+                            check(rightCuts.all { it > 0 } && bottomCuts.all { it > 0 }) { "$phase missing edge controls" }
+                            wait.timely("$phase registered edge controls")
+                        }
+
+                        fun railAction(
+                            tag: String, index: Int, title: String, byAccess: Boolean,
+                            enabled: Boolean = true, alreadySelected: Boolean = false
+                        ): SemanticsNodeInteraction = bounded("$tag[$index] $title access=$byAccess enabled=$enabled selected=$alreadySelected") { budget ->
+                            val priorView = currentView()
+                            if (tag == "photo-tools" && index == EditTab.LOOKS.ordinal) {
+                                val noise = NativeRegularViewport("DETAIL", 1f, 0f, 0f,
+                                    developTarget = NativeRegularDevelopTarget.Slider("Noise reduction"))
+                                check(budget.observe(priorView == noise, "before Looks expected=$noise actual=$priorView"))
+                            }
+                            val railTag = hasTestTag(tag) and hasAnyAncestor(compactOwner)
+                            val row = compose.onNode(railTag)
+                            row.performScrollTo().performScrollToIndex(index)
+                            val match = hasText(title, substring = false) and hasAnyAncestor(railTag)
+                            val control = compose.onNode(match).performScrollTo().assertIsDisplayed()
+                            if (enabled) control.assertIsEnabled() else control.assertIsNotEnabled()
+                            if (alreadySelected) control.assertIsSelected() else control.assert(!isSelected())
+                            val node = control.fetchSemanticsNode()
+                            val receiverId = node.id
+                            val receiverLayout = node.layoutInfo
+                            val frameNode = compose.onNodeWithTag(controlsTag).fetchSemanticsNode()
+                            val rowNode = row.fetchSemanticsNode()
+                            val frame = frameNode.boundsInRoot.intersect(compact)
+                            val railClip = rowNode.boundsInRoot.intersect(frame)
+                            val area = scrollClip(node, node.touchBoundsInRoot.intersect(railClip))
+                            assertTrue("$tag $title visible hit=$area row=$railClip dock=$frame",
+                                area.width + 1f >= minTouch && area.height + 1f >= minTouch)
+                            val others = compose.onAllNodes(hasClickAction() and hasAnyAncestor(railTag))
+                                .fetchSemanticsNodes().filter { it.id != node.id }
+                            for (other in others) {
+                                val neighbor = scrollClip(other, other.touchBoundsInRoot.intersect(railClip))
+                                if (!neighbor.isEmpty) assertFalse("$tag $title hit=$area overlaps $neighbor",
+                                    area.overlaps(neighbor))
+                            }
+                            val leaf = compose.onNode(match and
+                                SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+                            val textNode = leaf.assertIsDisplayed().fetchSemanticsNode()
+                            val hadClick = hasClickAction().matches(node)
+                            val origin = textNode.positionInRoot
+                            val edgeTap = Offset(area.center.x, area.top + 4f * density)
+                            val expectedBounds = node.boundsInRoot
+                            val expectedWindow = node.boundsInWindow
+                            // LayoutInfo is inside the padding. Keep it pinned independently of the clickable box.
+                            val innerBox = receiverLayout.coordinates.boundsInRoot()
+                            fun outerBox(target: SemanticsNode): Rect {
+                                val p = target.positionInRoot
+                                val size = target.size
+                                return Rect(p.x, p.y, p.x + size.width, p.y + size.height)
+                            }
+                            val outer = outerBox(node)
+                            val windowTap = expectedWindow.topLeft + (edgeTap - outer.topLeft)
+                            fun insideChip(point: Offset): Boolean {
+                                if (!outer.contains(point)) return false
+                                val radius = minOf(14f * density, outer.width / 2f, outer.height / 2f)
+                                val dx = maxOf(0f, outer.left + radius - point.x, point.x - (outer.right - radius))
+                                val dy = maxOf(0f, outer.top + radius - point.y, point.y - (outer.bottom - radius))
+                                return dx * dx + dy * dy <= radius * radius
+                            }
+                            fun coordinates(r: Rect) = "[${r.left},${r.top},${r.right},${r.bottom}]"
+                            val expectedRail = rowNode.boundsInRoot
+                            val expectedFrame = frameNode.boundsInRoot
+                            // Text layout must fit. A glyph can extend into padding, but never outside chip paint.
+                            val chipPaint = rootBounds.intersect(compact).intersect(frame).intersect(railClip)
+                                .intersect(expectedBounds).intersect(outer).intersect(area)
+                            val textArea = scrollClip(textNode, textNode.boundsInRoot.intersect(chipPaint))
+                            val paintClip = scrollClip(textNode, chipPaint)
+                            val phase = "$tag[$index] $title native=$byAccess enabled=$enabled selected=$alreadySelected"
+                            val decor = compose.runOnIdle { activity.window.decorView }
+                            val window = compose.runOnIdle { requireNotNull(decor.windowToken) }
+                            fun focused() = compose.runOnIdle {
+                                sameTheme() && !activity.isFinishing && !activity.isDestroyed && activity.window.decorView === decor &&
+                                    decor.windowToken === window && decor.isAttachedToWindow && decor.isShown && decor.hasWindowFocus()
+                            }
+                            fun same(live: SemanticsNode, first: SemanticsNode) = live.id == first.id &&
+                                live.layoutInfo === first.layoutInfo && live.layoutInfo.coordinates.isAttached &&
+                                live.layoutInfo.isPlaced
+                            fun belongs(child: SemanticsNode, parent: SemanticsNode) =
+                                generateSequence(child.parent) { it.parent }.any { same(it, parent) }
+                            fun labelLayout(): TextLayoutResult {
+                                val reads = mutableListOf<TextLayoutResult>()
+                                leaf.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { read -> assertTrue(read(reads)) }
+                                return reads.single()
+                            }
+                            val initial = labelLayout()
+                            val peerBounds = others.associate { it.id to scrollClip(it, it.touchBoundsInRoot.intersect(railClip)) }
+                            fun receiverProblem(candidate: SemanticsNode): String? {
+                                val observedId = candidate.id
+                                if (observedId != receiverId) return "id expected=$receiverId observed=$observedId"
+                                val layout = candidate.layoutInfo
+                                if (layout !== receiverLayout) return "layout identity expected=same observed=replaced"
+                                val inner = layout.coordinates
+                                if (!inner.isAttached) return "attached expected=true observed=false"
+                                if (!layout.isPlaced) return "placed expected=true observed=false"
+                                val config = candidate.config
+                                val available = SemanticsProperties.Disabled !in config
+                                val canClick = SemanticsActions.OnClick in config
+                                if (available != enabled) return "enabled expected=$enabled observed=$available"
+                                val selectedNow = SemanticsProperties.Selected in config && config[SemanticsProperties.Selected]
+                                if (selectedNow != alreadySelected) return "selected expected=$alreadySelected observed=$selectedNow"
+                                if (hadClick != canClick) return "click availability expected=$hadClick observed=$canClick"
+                                if (enabled && !canClick) return "click required expected=true observed=false"
+                                if (enabled && config[SemanticsActions.OnClick].action == null)
+                                    return "click callback expected=present observed=null"
+                                val visible = candidate.boundsInRoot
+                                if (visible != expectedBounds)
+                                    return "root expected=${coordinates(expectedBounds)} observed=${coordinates(visible)}"
+                                val windowBounds = candidate.boundsInWindow
+                                if (windowBounds != expectedWindow)
+                                    return "window expected=${coordinates(expectedWindow)} observed=${coordinates(windowBounds)}"
+                                val innerNow = inner.boundsInRoot()
+                                if (innerNow != innerBox)
+                                    return "inner expected=${coordinates(innerBox)} observed=${coordinates(innerNow)}"
+                                val paint = outerBox(candidate)
+                                if (paint != outer) return "outer expected=${coordinates(outer)} observed=${coordinates(paint)}"
+                                if (visible != paint) return "paint expected=${coordinates(paint)} visible=${coordinates(visible)}"
+                                if (windowBounds.size != paint.size)
+                                    return "window extent paint=${coordinates(paint)} window=${coordinates(windowBounds)}"
+                                if (!insideChip(edgeTap))
+                                    return "rounded chip=${coordinates(paint)} excludes edge=${edgeTap.x},${edgeTap.y}"
+                                if (!windowBounds.contains(windowTap))
+                                    return "window=${coordinates(windowBounds)} excludes edge=${windowTap.x},${windowTap.y}"
+                                val hit = scrollClip(candidate, candidate.touchBoundsInRoot.intersect(railClip))
+                                if (hit != area) return "hit expected=${coordinates(area)} observed=${coordinates(hit)}"
+                                val effective = hit.intersect(paint).intersect(compact).intersect(rootBounds)
+                                val minimum = minTouch.roundToInt()
+                                if (effective.width < minimum || effective.height < minimum)
+                                    return "minimum=$minimum effective=${coordinates(effective)}"
+                                if (!effective.contains(edgeTap))
+                                    return "effective=${coordinates(effective)} excludes edge=${edgeTap.x},${edgeTap.y}"
+                                fun membership(part: String, expected: SemanticsNode): String? {
+                                    val ownerId = expected.id
+                                    val path = mutableListOf<Int>()
+                                    for (parent in generateSequence(candidate.parent) { it.parent }) {
+                                        val id = parent.id
+                                        path.add(id)
+                                        if (id != ownerId) continue
+                                        val ownerLayout = parent.layoutInfo
+                                        if (ownerLayout !== expected.layoutInfo) return "$part id=$id layout replaced"
+                                        if (!ownerLayout.coordinates.isAttached) return "$part id=$id detached"
+                                        if (!ownerLayout.isPlaced) return "$part id=$id unplaced"
+                                        return null
+                                    }
+                                    return "$part expected ancestor=$ownerId observed=$path"
+                                }
+                                return membership("rail", rowNode) ?: membership("frame", frameNode)
+                                    ?: membership("host", compactNode)
+                            }
+                            fun registered(step: String): TextLayoutResult {
+                                val layout = labelLayout()
+                                val text = leaf.fetchSemanticsNode()
+                                val now = control.fetchSemanticsNode()
+                                val nowRow = row.fetchSemanticsNode()
+                                val nowFrame = compose.onNodeWithTag(controlsTag).fetchSemanticsNode()
+                                val nowRoot = root.fetchSemanticsNode()
+                                val hostNow = hostNode.fetchSemanticsNode()
+                                val ownerProblem = when {
+                                    !currentHost() -> "original compact host not unique or replaced"
+                                    !focused() -> "theme, Activity or focused window changed"
+                                    !ownsNode(hostNow) -> "merged host expected=${compactNode.id} observed=${hostNow.id} or layout changed"
+                                    else -> {
+                                        val outerHost = hostNow.boundsInRoot
+                                        if (outerHost == compact) null else
+                                            "host expected=${coordinates(compact)} observed=${coordinates(outerHost)}"
+                                    }
+                                }
+                                val owner = ownerProblem == null
+                                val action = generateSequence(text.parent) { it.parent }.firstOrNull {
+                                    it.id == now.id || SemanticsActions.OnClick in it.config
+                                }
+                                val bound = action != null && same(action, now) && belongs(text, nowRow) &&
+                                    belongs(text, nowFrame) && belongs(text, hostNow) && belongs(text, nowRoot)
+                                val sameView = currentView() == priorView
+                                val liveFrame = nowFrame.boundsInRoot.intersect(compact)
+                                val liveClip = nowRow.boundsInRoot.intersect(liveFrame)
+                                val hit = scrollClip(now, now.touchBoundsInRoot.intersect(liveClip))
+                                val visible = now.boundsInRoot
+                                val currentPaint = nowRoot.boundsInRoot.intersect(hostNow.boundsInRoot)
+                                    .intersect(liveFrame).intersect(liveClip).intersect(visible).intersect(outer).intersect(hit)
+                                val visibleText = scrollClip(text, text.boundsInRoot.intersect(currentPaint))
+                                val livePaint = scrollClip(text, currentPaint)
+                                val hostStyle = layout.layoutInput.fontFamilyResolver === expectedHost.resolver &&
+                                    layout.layoutInput.layoutDirection == expectedHost.direction
+                                val stableLayout = hostStyle && livePaint == paintClip && same(text, textNode) && text.positionInRoot == origin && visibleText == textArea &&
+                                    layout.size == initial.size && layout.multiParagraph === initial.multiParagraph &&
+                                    layout.layoutInput == initial.layoutInput && !layout.multiParagraph.intrinsics.hasStaleResolvedFonts &&
+                                    layout.layoutInput.fontFamilyResolver === initial.layoutInput.fontFamilyResolver
+                                val stableRail = same(nowFrame, frameNode) && same(nowRow, rowNode) && same(nowRoot, originalRoot) &&
+                                    nowRoot.boundsInRoot == rootBounds && nowFrame.boundsInRoot == expectedFrame &&
+                                    nowRow.boundsInRoot == expectedRail && frame == liveFrame && liveClip == railClip &&
+                                    hit == area && hit.contains(edgeTap)
+                                val neighbors = compose.onAllNodes(hasClickAction() and hasAnyAncestor(railTag))
+                                    .fetchSemanticsNodes().filter { it.id != now.id }
+                                val peers = neighbors.size == peerBounds.size && neighbors.all { other ->
+                                    val old = others.singleOrNull { it.id == other.id }
+                                    val bounds = scrollClip(other, other.touchBoundsInRoot.intersect(liveClip))
+                                    old != null && same(other, old) && peerBounds[other.id] == bounds &&
+                                        (bounds.isEmpty || !bounds.overlaps(hit) && !bounds.contains(edgeTap))
+                                }
+                                val (clear, terms) = clearNeighbors(railTag, true, now, liveClip, hit, edgeTap)
+                                val problem = receiverProblem(now)
+                                val receiver = problem == null
+                                val valid = owner && receiver && bound && sameView && stableRail && stableLayout && peers && clear
+                                check(budget.observe(valid, "$phase $step owner=$owner receiver=$receiver id=${node.id}/${now.id} " +
+                                    "ownerIssue=${ownerProblem ?: "none"} firstReceiverMismatch=${problem ?: "none"} action=${action?.id} bound=$bound sameView=$sameView " +
+                                    "theme=$hostStyle layout=$stableLayout box=$textArea/$visibleText paint=$paintClip/$livePaint " +
+                                    "rail=$stableRail $railClip/$liveClip frame=$frame/$liveFrame hit=$area/$hit peers=$peers $terms")) {
+                                    "Changed mounted control $phase $step firstReceiverMismatch=${problem ?: "none"}"
+                                }
+                                return layout
+                            }
+                            fun contact(step: String) {
+                                val layout = registered("$step before")
+                                val full = labelReference("$phase $step", title, alreadySelected, textNode, layout, textArea, budget)
+                                // registeredInk samples a four-pixel padded mask. Its extreme pixel centers
+                                // bound the entire mask because the rounded chip is convex.
+                                val x = floor(origin.x)
+                                val y = floor(origin.y)
+                                for (px in listOf(x - 3.5f, x + ceil(full.width) + 4.5f)) {
+                                    for (py in listOf(y - 3.5f, y + ceil(full.height) + 4.5f)) {
+                                        check(insideChip(Offset(px, py))) {
+                                            "$phase $step mask at $px,$py outside rounded paint ${coordinates(outer)}"
+                                        }
+                                    }
+                                }
+                                val shot = hostNode.captureToImage().toPixelMap()
+                                registered("$step captured")
+                                check(shot.width == compact.width.roundToInt() && shot.height == compact.height.roundToInt())
+                                registeredInk("$phase $step", full, alreadySelected, origin, paintClip, chipPaint,
+                                    shot, IntOffset(compact.left.roundToInt(), compact.top.roundToInt()), budget)
+                                registered("$step after ink")
+                            }
+                            contact("initial")
+                            val anchor = if (byAccess || !enabled) {
+                                check(receiverLayout.coordinates.isAttached && receiverLayout.isPlaced) {
+                                    "Unplaced native contact $phase"
+                                }
+                                budget.timely("before native contact capture")
+                                requireNotNull(NativeWorkspaceControlAnchor.capture(
+                                    activity, receiverId, receiverLayout, expectedWindow
+                                )) { "Missing focused contact window $phase" }
+                            } else null
+                            compose.waitForIdle()
+                            budget.timely("pre-action idle")
+                            contact("refreshed")
+                            if (byAccess || !enabled) {
+                                // Throw on every matching replacement instead of filtering duplicates out of the query.
+                                val pinned = compose.onNode(match and SemanticsMatcher("same mounted $phase") { candidate ->
+                                    val problem = receiverProblem(candidate)
+                                    check(problem == null) { "Native target $phase firstReceiverMismatch=$problem" }
+                                    budget.timely("native anchor")
+                                    true
+                                })
+                                budget.timely("before native action")
+                                nativeWorkspaceControlWithContact(activity, pinned, title, enabled,
+                                    anchor = requireNotNull(anchor), beforeClick = { budget.timely("native click") },
+                                    click = enabled && !alreadySelected, selected = alreadySelected)
+                                budget.timely("native return")
+                            }
+                            if ((!byAccess || !enabled) && !alreadySelected) {
+                                if (!enabled) contact("after native refusal")
+                                budget.timely("before edge tap")
+                                root.performTouchInput {
+                                    budget.timely("inside edge tap")
+                                    click(edgeTap - rootBounds.topLeft)
+                                }
+                            }
+                            compose.waitForIdle()
+                            budget.timely("post-action idle")
+                            // Switching tabs may scroll the new deck and replace its nodes.
+                            val freshControl = compose.onNode(match)
+                            val result = freshControl.fetchSemanticsNode()
+                            val active = currentHost() && focused()
+                            val actionable = hasClickAction().matches(result)
+                            val available = SemanticsProperties.Disabled !in result.config
+                            val selectedNow = selectedNode(result)
+                            val view = currentView()
+                            val expected = when (tag) {
+                                "photo-tools" -> {
+                                    val tab = EditTab.entries[index]
+                                    NativeRegularViewport(tab.name, 1f, 0f, 0f, draw = if (tab == EditTab.DRAW)
+                                        com.greenezone.gzphotoeditor.editor.NativeRegularDrawState(-1, .012f, 1f, false, null) else null)
+                                }
+                                propertyRow -> NativeRegularViewport(priorView.tool, 1f, 0f, 0f,
+                                    developTarget = if (index == 0) null else NativeRegularDevelopTarget.Slider(title))
+                                else -> priorView
+                            }
+                            val looks = if (tag == "photo-tools" && index == EditTab.LOOKS.ordinal) {
+                                val tiles = compose.onAllNodesWithTag("regular-look-tiles").fetchSemanticsNodes()
+                                val tileRail = tiles.singleOrNull()
+                                tileRail != null && tileRail.layoutInfo.coordinates.isAttached && tileRail.layoutInfo.isPlaced &&
+                                    belongs(tileRail, compose.onNodeWithTag(controlsTag).fetchSemanticsNode()) &&
+                                    belongs(tileRail, compactNode) && horizontalScroll.matches(tileRail)
+                            } else true
+                            val unique = if (tag == "photo-tools" || tag == propertyRow) {
+                                val peers = compose.onAllNodes(hasAnyAncestor(railTag)).fetchSemanticsNodes()
+                                peers.filter { selectedNode(it) }.singleOrNull()?.id == result.id
+                            } else true
+                            val logical = view == expected && looks && unique
+                            val accepted = active && result.layoutInfo.coordinates.isAttached && logical &&
+                                available == enabled && actionable == hadClick && selectedNow == (enabled || alreadySelected)
+                            check(budget.observe(accepted, "result host=$active enabled=$available click=$actionable " +
+                                "selected=$selectedNow exclusive=$unique looks=$looks logical=$logical " +
+                                "prior=$priorView expected=$expected current=$view")) { "Wrong result $phase" }
+                            freshControl
+                        }
+
+                        fun assertSlider(name: String) {
+                            val active = hasAnyAncestor(controls) and
+                                SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+                            compose.onAllNodes(active).assertCountEquals(1)
+                            compose.onNode(active and hasContentDescription("Adjust " + name, substring = false))
+                                .performScrollTo().assertIsDisplayed().assertIsEnabled()
+                        }
+
+                        for ((index, title) in tabs.withIndex()) {
+                            val tab = EditTab.entries[index]
+                            val tabNode = railAction("photo-tools", index, title, byAccess = index % 2 == 1)
+                            tabNode.assertIsSelected()
+                            assertEquals(title, tab.name, currentView().tool)
+                            val choices = properties[tab]
+                            if (choices != null) {
+                                compose.onAllNodesWithTag(propertyRow).assertCountEquals(1)
+                                for ((i, choice) in choices.withIndex()) {
+                                    val button = railAction(propertyRow, i, choice, byAccess = i % 2 == 0,
+                                        alreadySelected = i == 0)
+                                    button.assertIsSelected()
+                                    val chosen = if (i == 0) null else NativeRegularDevelopTarget.Slider(choice)
+                                    assertEquals(choice, chosen, currentView().developTarget)
+                                    assertSlider(choice)
+                                }
+                            } else {
+                                compose.onNodeWithTag(propertyRow).assertDoesNotExist()
+                                when (tab) {
+                                    EditTab.LOOKS -> compose.onNodeWithTag("regular-look-tiles").assertExists()
+                                    EditTab.MIXER -> assertSlider("Red hue")
+                                    EditTab.CURVES -> compose.onNodeWithTag("regular-curve-channels").assertExists()
+                                    EditTab.PRIVACY -> compose.onNodeWithTag("privacy-edits").assertExists()
+                                    EditTab.TEXT -> compose.onNodeWithTag("regular-text-layers").assertExists()
+                                    EditTab.DRAW -> {
+                                        val draw = currentView()
+                                        railAction("regular-draw-actions", 2, "Remove last stroke", byAccess = false,
+                                            enabled = false).assertIsNotEnabled()
+                                        assertEquals(draw, currentView())
+                                        assertSlider("Brush thickness")
+                                    }
+                                    EditTab.SHAPES -> compose.onNodeWithTag("regular-shape-layers").assertExists()
+                                    EditTab.CROP -> compose.onNodeWithTag("crop-transforms").assertExists()
+                                    EditTab.STICKERS -> compose.onNodeWithTag("regular-sticker-layers").assertExists()
+                                    EditTab.FRAMES -> compose.onNodeWithTag("regular-frame-controls").assertExists()
+                                    else -> error("Missing ordinary controls for $title")
+                                }
+                            }
+                            val view = currentView()
+                            assertEquals(title, tab.name, view.tool)
+                            val settled = if (tab == EditTab.LOOKS) null else view
+                            exactView(title, selected.copy(viewport = settled))
+                        }
+
+                        railAction("photo-tools", 12, "Crop", byAccess = false).assertIsSelected()
+                        val crop = exactView("Crop before flip", selected.copy(viewport = afterViewport.copy(
+                            tool = "CROP", developTarget = null)))
+                        val flip = railAction("crop-transforms", 4, "Flip horizontal", byAccess = true)
+                        val flipped = revision(crop, crop.document.copy(mirrored = true))
+                        assertEquals(crop.copy(contentRevision = crop.contentRevision + 1,
+                            document = crop.document.copy(mirrored = true),
+                            history = EditHistory(undo = crop.history.undo + crop.document)), flipped)
+                        flip.performScrollTo().assertIsSelected()
+                        nativeWorkspaceControl(activity, flip, "Flip horizontal", enabled = true, selected = true)
+                        undo.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        val unflipped = revision(flipped, crop.document)
+                        assertEquals(crop.copy(contentRevision = flipped.contentRevision + 1,
+                            history = crop.history.copy(redo = listOf(flipped.document))), unflipped)
+                        flip.performScrollTo().assert(!isSelected())
                         assertPrecisionSourceBytes(source, bytes)
                     }
                 }
+            } catch (failure: Throwable) {
+                custody.unwind(failure)
+            } finally {
+                custody.finish()
             }
         }
     }
@@ -2776,11 +3778,280 @@ class AndroidRegularPrecisionRouteTest {
         }
     }
 
-    private class WorkspaceFixture(private val target: Context) : Closeable {
-        private val root = Files.createTempDirectory(target.cacheDir.toPath(), "r04-route-").toFile()
+    // Only the compact route opts in. This owner exists before the first constructor effect.
+    private class CompactRetirement(
+        val target: Context,
+        private val route: String,
+        private val awaitProgress: (Long, () -> Boolean) -> Unit
+    ) {
+        val lifetime = com.greenezone.gzphotoeditor.ui.PhotoEditorProducerLifetime()
+        var rootPath: java.nio.file.Path? = null
+        val prefs = Collections.synchronizedSet(mutableSetOf<String>())
+        private var resolver: android.content.ContentResolver? = null
+        private var inserting = false
+        private var media: Uri? = null
+        private var writerOpen = false
+        private var launchStarted = false
+        private var host: ActivityScenario<MainActivity>? = null
+        private var exposing = false
+        private var installed = false
+        private var started: Long? = null
+        private val limit = 15_000_000_000L
+        private var first: Throwable? = null
+
+        fun launch(): ActivityScenario<MainActivity> {
+            launchStarted = true
+            return ActivityScenario.launch(MainActivity::class.java).also { host = it }
+        }
+
+        fun install(owner: ActivityScenario<MainActivity>, content: (MainActivity) -> Unit) {
+            check(owner === host)
+            exposing = true
+            owner.onActivity { content(it) }
+            installed = true
+        }
+
+        fun createSource(
+            provider: android.content.ContentResolver, collection: Uri, values: ContentValues, bytes: ByteArray
+        ): Uri {
+            check(resolver == null)
+            resolver = provider
+            inserting = true
+            media = provider.insert(collection, values)
+            inserting = false
+            val uri = requireNotNull(media) { "Compact insert returned no URI" }
+            writerOpen = true
+            val stream = provider.openOutputStream(uri, "wt")
+            if (stream == null) {
+                writerOpen = false
+                error("Compact output stream absent")
+            }
+            try {
+                stream.write(bytes)
+            } catch (failure: Throwable) {
+                unwind(failure)
+                measured("failed write close") {
+                    stream.close()
+                    writerOpen = false
+                }
+                throw failure
+            }
+            stream.close()
+            writerOpen = false
+            return uri
+        }
+
+        // Producer completions may carry the same throwable through several cancellation paths.
+        private fun contains(root: Throwable, target: Throwable): Boolean {
+            val seen = java.util.IdentityHashMap<Throwable, Unit>()
+            val stack = java.util.ArrayDeque<Throwable>()
+            stack.addLast(root)
+            while (!stack.isEmpty()) {
+                val item = stack.removeLast()
+                if (item === target) return true
+                if (seen.put(item, Unit) != null) continue
+                item.cause?.let(stack::addLast)
+                item.suppressed.forEach(stack::addLast)
+            }
+            return false
+        }
+
+        private fun record(error: Throwable) {
+            val prior = first
+            if (prior == null) {
+                first = error
+                return
+            }
+            val seen = java.util.IdentityHashMap<Throwable, Unit>()
+            val pending = java.util.ArrayDeque<Throwable>()
+            pending.addLast(error)
+            while (!pending.isEmpty()) {
+                val item = pending.removeLast()
+                if (seen.put(item, Unit) != null || contains(prior, item)) continue
+                if (contains(item, prior)) {
+                    // The wrapper would introduce a cycle. Keep its independent branches.
+                    item.suppressed.reversed().forEach(pending::addLast)
+                    item.cause?.let(pending::addLast)
+                } else {
+                    prior.addSuppressed(item)
+                }
+            }
+        }
+
+        fun unwind(error: Throwable) {
+            if (started == null) started = System.nanoTime()
+            record(error)
+        }
+
+        private fun elapsed() = System.nanoTime() - checkNotNull(started)
+        private fun refuse(reason: String) = record(AssertionError("$route compact retirement $reason"))
+
+        private fun <T : Any> measured(step: String, call: () -> T): T? {
+            val before = elapsed()
+            if (before >= limit) {
+                refuse("$step not admitted elapsedNs=$before")
+                return null
+            }
+            val result = try {
+                call()
+            } catch (failure: Throwable) {
+                val returned = elapsed()
+                record(failure)
+                refuse("$step threw ${failure.javaClass.simpleName} elapsedNs=$returned late=${returned >= limit}")
+                return null
+            }
+            val returned = elapsed()
+            val outcome = when (result) {
+                is com.greenezone.gzphotoeditor.ui.PhotoEditorProducerLifetime.Settlement -> {
+                    result.failures.forEach(::record)
+                    "terminal failures=${result.failures.size}"
+                }
+                is Unit -> "returned"
+                else -> result.toString()
+            }
+            if (returned >= limit) {
+                refuse("$step late result=$outcome elapsedNs=$returned")
+                return null
+            }
+            return result
+        }
+
+        private fun settled(): Boolean {
+            val scenario = host
+            if (scenario == null && launchStarted) {
+                refuse("launch did not return an Activity owner")
+                return false
+            }
+            if (scenario != null && measured("Activity close") { scenario.close() } == null) return false
+            val state = measured("producer state") { lifetime.state() } ?: return false
+            if (!exposing) {
+                if (!state.mounted && !state.sealed && state.pendingJobs == 0) return true
+                refuse("unexpected exposure $state")
+                return false
+            }
+            if (!state.mounted) {
+                refuse("missing committed editor installed=$installed $state")
+                return false
+            }
+            // Activity closure can leave a producer continuation queued on this rule's scheduler.
+            data class ProgressSample(
+                val index: Int,
+                val beforeNs: Long,
+                val returnedNs: Long,
+                val state: com.greenezone.gzphotoeditor.ui.PhotoEditorProducerLifetime.State
+            )
+            var callbacks = 0
+            var reads = 0
+            var completed = 0
+            var lastStartNs: Long? = null
+            var firstRefusal: ProgressSample? = null
+            var latestRefusal: ProgressSample? = null
+            var lastCompleted: ProgressSample? = null
+            val ready = measured("producer progress") {
+                var last: com.greenezone.gzphotoeditor.ui.PhotoEditorProducerLifetime.State? = null
+                val left = limit - elapsed()
+                check(left > 0L) { "No time remaining for producer progress" }
+                awaitProgress((left + 999_999L) / 1_000_000L) {
+                    val before = elapsed()
+                    callbacks++
+                    lastStartNs = before
+                    check(before < limit) { "Producer sample not admitted elapsedNs=$before last=$last" }
+                    reads++
+                    val sample = lifetime.state()
+                    val returned = elapsed()
+                    completed++
+                    val observation = ProgressSample(completed, before, returned, sample)
+                    lastCompleted = observation
+                    var accepted = false
+                    try {
+                        check(returned < limit) { "Producer sample late elapsedNs=$returned state=$sample" }
+                        check(sample.mounted) { "Producer mount lost $sample" }
+                        last = sample
+                        accepted = sample.sealed && sample.pendingJobs == 0
+                        accepted
+                    } finally {
+                        if (!accepted) {
+                            if (firstRefusal == null) firstRefusal = observation
+                            latestRefusal = observation
+                        }
+                    }
+                }
+                val observed = last
+                check(observed != null && observed.mounted && observed.sealed && observed.pendingJobs == 0) {
+                    "Producer progress returned without readiness last=$observed"
+                }
+                observed
+            }
+            if (ready == null) {
+                // measured already retained the original failure and the exact return time.
+                refuse(
+                    "producer progress initial=$state callbacks=$callbacks reads=$reads completed=$completed " +
+                        "noSample=${lastCompleted == null} lastStartNs=$lastStartNs " +
+                        "firstRefusal=$firstRefusal latestRefusal=$latestRefusal lastCompleted=$lastCompleted"
+                )
+                return false
+            }
+            val terminal = measured("producer settlement") {
+                runBlocking {
+                    val left = limit - elapsed()
+                    check(left > 0L) { "No time remaining for editor producers" }
+                    kotlinx.coroutines.withTimeoutOrNull((left + 999_999L) / 1_000_000L) {
+                        check(elapsed() < limit) { "Editor settlement started late" }
+                        lifetime.awaitSettlement()
+                    } ?: error("Editor settlement timed out after $ready")
+                }
+            }
+            if (terminal == null) return false
+            val end = measured("terminal state") { lifetime.state() } ?: return false
+            if (installed && end.mounted && end.sealed && end.pendingJobs == 0) return true
+            refuse("incomplete exposure installed=$installed $end")
+            return false
+        }
+
+        private fun retire() {
+            if (!settled()) return
+            if (inserting || writerOpen) {
+                refuse("media unresolved inserting=$inserting writerOpen=$writerOpen")
+                return
+            }
+            media?.let { uri ->
+                val rows = measured("source delete") { checkNotNull(resolver).delete(uri, null, null) }
+                if (rows != null && rows != 1) refuse("source delete expected=1 observed=$rows")
+            }
+            val names = synchronized(prefs) { prefs.toList() }
+            names.forEachIndexed { index, name ->
+                if (measured("preference $index delete") { target.deleteSharedPreferences(name) } == false)
+                    refuse("preference $index delete expected=true observed=false")
+            }
+            rootPath?.let { path ->
+                if (measured("fixture root delete") { path.toFile().deleteRecursively() } == false)
+                    refuse("fixture root delete expected=true observed=false")
+                val absent = measured("fixture root absence") {
+                    Files.notExists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                }
+                if (absent == false) refuse("fixture root absence expected=true observed=false")
+            }
+        }
+
+        fun finish() {
+            if (started == null) started = System.nanoTime()
+            try {
+                retire()
+            } catch (failure: Throwable) {
+                record(failure)
+            }
+            first?.let { throw it }
+        }
+    }
+
+    private class WorkspaceFixture(
+        private val target: Context, private val compact: CompactRetirement? = null
+    ) : Closeable {
+        private val root = Files.createTempDirectory(target.cacheDir.toPath(), "r04-route-")
+            .also { compact?.rootPath = it }.toFile()
         private val files = File(root, "files").apply { check(mkdir()) }
         private val cache = File(root, "cache").apply { check(mkdir()) }
-        private val prefs = Collections.synchronizedSet(mutableSetOf<String>())
+        private val prefs = compact?.prefs ?: Collections.synchronizedSet(mutableSetOf<String>())
         private val resolver = target.contentResolver
         private val ownedMedia = mutableListOf<Uri>()
         val storage = contextFor(target)
@@ -2805,6 +4076,7 @@ class AndroidRegularPrecisionRouteTest {
             }
             val collection = if (mime == "image/tiff") MediaStore.Downloads.EXTERNAL_CONTENT_URI
                 else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            if (compact != null) return compact.createSource(resolver, collection, values, bytes)
             val uri = requireNotNull(resolver.insert(collection, values))
             ownedMedia += uri
             requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
