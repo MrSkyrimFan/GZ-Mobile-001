@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -104,6 +105,10 @@ internal fun RegularPhotoWorkspaceFrame(
                 if (maxHeight <= 400.dp && (!showEmptyPhotoFooter || collageChildTool != null)) {
                     CompactPhotoChrome(collageChildTool, standaloneToolScrollKey, headerBackground, dockBackground,
                         onHeaderHeight, onDockHeight, header, dock, footer)
+                } else if (!showEmptyPhotoFooter && maxHeight > maxWidth &&
+                    collageChildTool == null && standaloneToolScrollKey is EditTab) {
+                    PortraitPhotoChrome(standaloneToolScrollKey, measureExpandedDock,
+                        headerBackground, dockBackground, onHeaderHeight, onDockHeight, header, dock, footer)
                 } else {
                     regularChrome()
                 }
@@ -127,6 +132,64 @@ internal fun RegularPhotoWorkspaceFrame(
                     color = EditorWhite, fontSize = 13.sp
                 )
             }
+        }
+    }
+}
+
+// Ordinary standalone portraits can outgrow the available height even above the compact cutoff.
+// Measure the actual footer (including its inset) before giving the dock any space.
+@Composable
+private fun PortraitPhotoChrome(
+    tool: EditTab,
+    measureExpandedDock: Boolean,
+    headerBackground: Brush,
+    dockBackground: Color,
+    onHeaderHeight: (Int) -> Unit,
+    onDockHeight: (Int) -> Unit,
+    header: @Composable ColumnScope.() -> Unit,
+    dock: @Composable ColumnScope.() -> Unit,
+    footer: @Composable ColumnScope.() -> Unit
+) {
+    val controlsScroll = rememberScrollState()
+    LaunchedEffect(tool) { controlsScroll.scrollTo(0) }
+    val safeDrawing = WindowInsets.safeDrawing
+    Layout(modifier = Modifier.fillMaxSize(), content = {
+        Column(
+            Modifier.fillMaxWidth().onSizeChanged { onHeaderHeight(it.height) }
+                .background(headerBackground)
+                .windowInsetsPadding(safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .testTag("regular-portrait-header")
+                .verticalScroll(rememberScrollState()),
+            content = header
+        )
+        Column(
+            Modifier.fillMaxWidth().windowInsetsPadding(safeDrawing.only(WindowInsetsSides.Horizontal))
+                .background(dockBackground)
+                .testTag("regular-portrait-controls")
+                .verticalScroll(controlsScroll),
+            content = dock
+        )
+        Column(
+            Modifier.fillMaxWidth().testTag("regular-portrait-footer")
+                .windowInsetsPadding(safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                .background(dockBackground),
+            content = footer
+        )
+    }) { children, constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val bottom = children[2].measure(loose)
+        val available = constraints.maxHeight - bottom.height
+        // Leave room to tap the canvas and for both Crop margins on inset owners.
+        val canvas = minOf((if (measureExpandedDock) 96.dp else 48.dp).roundToPx(), available / 3)
+        val reserve = minOf(96.dp.roundToPx(), (available - canvas) / 2)
+        val top = children[0].measure(loose.copy(maxHeight = available - canvas - reserve))
+        val controls = children[1].measure(loose.copy(maxHeight = available - canvas - top.height))
+        val dockHeight = bottom.height + controls.height
+        if (measureExpandedDock) onDockHeight(dockHeight)
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            top.placeRelative(0, 0)
+            controls.placeRelative(0, constraints.maxHeight - dockHeight)
+            bottom.placeRelative(0, available)
         }
     }
 }

@@ -3,7 +3,7 @@ package com.greenezone.gzphotoeditor.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -44,7 +44,7 @@ internal fun RegularStickerDeck(
     val atLimit = stickers.size >= StickerOverlay.LIMIT
     val active = tool.selectedSticker(document)
     LazyRow(
-        modifier = Modifier.fillMaxWidth().height(46.dp).testTag("regular-sticker-layers"),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("regular-sticker-layers"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -91,7 +91,7 @@ internal fun RegularStickerDeck(
         onCommitAndSelect(changed(layers), tool.copy(stickerId = active.id))
     }
     LazyRow(
-        modifier = Modifier.fillMaxWidth().height(46.dp).testTag("regular-sticker-layer-actions"),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("regular-sticker-layer-actions"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {

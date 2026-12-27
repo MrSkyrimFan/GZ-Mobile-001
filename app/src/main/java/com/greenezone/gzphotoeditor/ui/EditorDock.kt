@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -42,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -59,9 +62,12 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick as onAccessibilityClick
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.CropAdjustment
@@ -208,13 +214,7 @@ fun EditorDock(
     curveGestureEpoch: Long? = null,
     ownsCaptionNumericGesture: ((EditDocument, EditDocument?) -> Boolean)? = null
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(EditorSurface)
-            .padding(top = 10.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
+    RegularDockSurface {
         when (tab) {
             EditTab.LOOKS -> LooksDeck(
                 original, thumbnails, savedLooks, activeLook, !busy,
@@ -271,7 +271,7 @@ fun EditorDock(
         LazyRow(
             contentPadding = PaddingValues(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
-            modifier = Modifier.fillMaxWidth().height(47.dp).testTag("photo-tools")
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("photo-tools")
         ) {
             items(EditTab.entries) { item ->
                 DockChip(
@@ -281,6 +281,25 @@ fun EditorDock(
                     onClick = { onTab(item) }
                 )
             }
+        }
+    }
+}
+
+// Only the photo dock supplies a width. Other workspaces share DockChip and own their sizing.
+private val LocalPhotoChipWidth = staticCompositionLocalOf<Dp?> { null }
+
+@Composable
+private fun RegularDockSurface(content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Both ends of the widest padded rail must fit even when the label wraps.
+        val limit = (maxWidth - 24.dp).coerceAtLeast(48.dp)
+        CompositionLocalProvider(LocalPhotoChipWidth provides limit) {
+            Column(
+                modifier = Modifier.fillMaxWidth().background(EditorSurface)
+                    .padding(top = 10.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+                content = content
+            )
         }
     }
 }
@@ -326,6 +345,7 @@ internal fun DockChip(
     modifier: Modifier,
     onClick: () -> Unit
 ) {
+    val photoWidth = LocalPhotoChipWidth.current
     val action = if (bindAccessibilityAction && enabled) Modifier.semantics {
         onAccessibilityClick {
             onClick()
@@ -344,16 +364,31 @@ internal fun DockChip(
             )
             .then(action)
             .clickable(enabled = enabled, onClick = onClick)
+            .then(if (photoWidth == null) Modifier else Modifier.sizeIn(
+                minWidth = 48.dp, maxWidth = photoWidth, minHeight = 48.dp
+            ))
             .padding(horizontal = 14.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            title,
-            color = if (selected) EditorWhite else EditorMuted,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1
-        )
+        if (photoWidth == null) {
+            Text(
+                title,
+                color = if (selected) EditorWhite else EditorMuted,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                lineHeight = TextUnit.Unspecified,
+                maxLines = 1
+            )
+        } else {
+            Text(
+                AnnotatedString(title),
+                color = if (selected) EditorWhite else EditorMuted,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                lineHeight = 16.sp,
+                maxLines = Int.MAX_VALUE
+            )
+        }
     }
 }
 
@@ -536,6 +571,13 @@ private fun GlobalDeck(
     } else null
     fun ownsControl(): Boolean =
         controlMount == null || (controlMount.value && displayedGeneration == controlGeneration)
+    val ordinary = onControlTargetChange != null && ownsReset == null
+    val resetMount = if (ordinary) {
+        // A document echo replaces Reset without interrupting the slider's live drag.
+        val mounted = remember(controlMount, displayedGeneration, document) { mutableStateOf(true) }
+        DisposableEffect(mounted) { onDispose { mounted.value = false } }
+        mounted
+    } else null
 
     val savedName = selectedTarget?.takeIf { it.tab == tab }?.name
     val index = savedName?.let(controlNames::indexOf)?.takeIf { it >= 0 }
@@ -544,10 +586,12 @@ private fun GlobalDeck(
     fun adjusted(value: Float): EditDocument =
         if (control != null) document.copy(grade = control.write(document.grade, value))
         else document.copy(edgeLightening = if (value == 0f) 0f else value)
-    val isDetail = tab == EditTab.DETAIL
+    val photoDock = LocalPhotoChipWidth.current != null
+    val measured = photoDock || tab == EditTab.DETAIL
     val minimumHeight = Modifier.heightIn(min = 48.dp)
     LazyRow(
-        modifier = Modifier.fillMaxWidth().then(if (isDetail) minimumHeight else Modifier.height(44.dp)),
+        modifier = Modifier.fillMaxWidth().then(if (measured) minimumHeight else Modifier.height(44.dp))
+            .then(if (photoDock) Modifier.testTag("regular-property-choices") else Modifier),
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -557,7 +601,7 @@ private fun GlobalDeck(
                 selected = index == i,
                 enabled = enabled,
                 bindAccessibilityAction = false,
-                modifier = if (isDetail) minimumHeight else Modifier,
+                modifier = if (measured) minimumHeight else Modifier,
                 onClick = {
                     if (i != index && ownsControl() && onControlTargetChange?.invoke() != false) {
                         if (controlMount != null) controlGeneration += 1
@@ -574,12 +618,21 @@ private fun GlobalDeck(
             low = control?.min ?: 0f,
             high = control?.max ?: 1f,
             enabled = enabled,
-            resetControlKey = controlMount?.let { Triple(it, displayedGeneration, document) },
+            resetControlKey = resetMount ?: controlMount?.let { Triple(it, displayedGeneration, document) },
             onReset = {
-                if (ownsControl() && ownsReset?.invoke() != false) onCommit(adjusted(0f))
+                if (ownsControl() && resetMount?.value != false && ownsReset?.invoke() != false) {
+                    if (ordinary) controlGeneration += 1
+                    onCommit(adjusted(0f))
+                }
             },
             onChange = { if (ownsControl()) onSlide(adjusted(it)) },
-            onFinished = { if (ownsControl()) onFinished() }
+            onFinished = {
+                if (ownsControl()) {
+                    // Even a net-zero gesture must retire its progress and finish callbacks.
+                    if (ordinary) controlGeneration += 1
+                    onFinished()
+                }
+            }
         )
     }
 }
@@ -786,7 +839,7 @@ private fun CropDeck(
         }
     }
     LazyRow(
-        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("crop-transforms"),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("crop-transforms"),
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -815,7 +868,7 @@ private fun CropDeck(
         } }
     }
     LazyRow(
-        modifier = Modifier.fillMaxWidth().height(44.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
