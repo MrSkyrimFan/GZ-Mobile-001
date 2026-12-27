@@ -18,6 +18,8 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -32,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -45,6 +48,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.LocalGifPausedFramePresentationGate
+import com.greenezone.gzphotoeditor.ui.LocalGifPreviewPreparation
 import com.greenezone.gzphotoeditor.ui.PendingGifRecipe
 import com.greenezone.gzphotoeditor.ui.VideoGifScreen
 import java.io.DataInputStream
@@ -53,6 +57,10 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -1582,6 +1590,248 @@ class AndroidGifWorkspacePlaybackTest {
             GifStore.deleteProject(context, name)
             resolver.delete(destination, null, null)
             resolver.delete(source, null, null)
+        }
+    }
+
+    @Test fun compactGifStackSelectsAndMovesOnlyTheNamedEqualRangeBar() {
+        fun retireReader(reader: Mutex) {
+            val started = SystemClock.uptimeMillis()
+            var first = "no sample"
+            var latest = first
+            fun detail(elapsed: Long) =
+                "GIF reader after unmount expected lock before 15000ms, first=$first latest=$latest " +
+                    "elapsed=${elapsed}ms. Source retained."
+            try {
+                val locked = reader.isLocked
+                val initial = SystemClock.uptimeMillis() - started
+                first = "locked=$locked at ${initial}ms"
+                latest = first
+                check(initial < 15_000L) { "Expired before acquiring reader" }
+                runBlocking {
+                    withTimeout(15_000L - initial) {
+                        reader.withLock {
+                            val elapsed = SystemClock.uptimeMillis() - started
+                            latest = "acquired at ${elapsed}ms"
+                            check(elapsed < 15_000L) { "Expired acquisition" }
+                        }
+                    }
+                }
+            } catch (failure: Throwable) {
+                throw AssertionError(detail(SystemClock.uptimeMillis() - started), failure)
+            }
+            val returned = SystemClock.uptimeMillis() - started
+            check(returned < 15_000L) { "Expired return " + detail(returned) }
+        }
+        val mounted = mutableStateOf(true)
+        var mounting = false
+        var readerOwner: Mutex? = null
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-equal-range-" + UUID.randomUUID() + ".gif")
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/gif")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val source = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+        java.io.Closeable {
+            if (mounting) {
+                rule.runOnUiThread { mounted.value = false }
+                rule.waitForIdle()
+                rule.onNodeWithTag("compact-gif-stack").assertDoesNotExist()
+                retireReader(checkNotNull(readerOwner) { "Missing GIF reader owner. Source retained." })
+            }
+            val deleted = resolver.delete(source, null, null)
+            check(deleted == 1) { "GIF cleanup expected one deletion, observed $deleted" }
+        }.use {
+            requireNotNull(resolver.openOutputStream(source, "wt")).use { out ->
+                val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+                val frames = colors.indices.map { "content://photo/$it" }
+                val clip = GifDocument(frames = frames, delayMs = 200, size = GifSize.SMALL, forever = false)
+                GifEncoder.write(out, clip) { i ->
+                    Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[i]) }
+                }
+            }
+            val published = resolver.update(source, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null)
+            check(published == 1) { "GIF setup expected one publication, observed $published" }
+            fun bytes() = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
+            val original = bytes()
+            fun bar(tone: GifCaptionTone) = GifTimedCaption(UUID.randomUUID().toString(), "", 20, 50,
+                kind = GifTimedOverlayKind.COLOR_BAR, initialTone = tone)
+            val a = bar(GifCaptionTone.GOLD)
+            val b = bar(GifCaptionTone.CYAN)
+            val c = bar(GifCaptionTone.WHITE)
+            val items = listOf(a, b, c)
+            val initial = VideoGifSource.document(context, source).copy(
+                timedCaptions = GifTimedCaptions(items, listOf(a.id, b.id, c.id)))
+            val moved = initial.copy(timedCaptions = GifTimedCaptions(items, listOf(a.id, c.id, b.id)))
+            val document = mutableStateOf(initial)
+            val updates = mutableListOf<GifDocument>()
+            var host: ComponentActivity? = null
+            var scale = 0f
+            var pixels = 0f
+            mounting = true
+            rule.setContent {
+                if (mounted.value) {
+                    val owner = LocalActivity.current as ComponentActivity
+                    val reader = LocalGifPreviewPreparation.current.videoReaderOwner
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                        val actual = LocalDensity.current
+                        SideEffect {
+                            host = owner
+                            readerOwner = reader
+                            scale = actual.fontScale
+                            pixels = actual.density
+                        }
+                        Box(Modifier.requiredSize(320.dp, 360.dp).testTag("compact-gif-stack")) {
+                            VideoGifScreen(document.value, { next ->
+                                updates += next
+                                document.value = next
+                            },
+                                { error("Unexpected Back") }, { error("Unexpected switch") }, { error("Replaced GIF") })
+                        }
+                    }
+                }
+            }
+            fun frame(index: Int) {
+                val expected = "GIF preview, frame $index"
+                val started = SystemClock.uptimeMillis()
+                var first = "no sample"
+                var latest = first
+                var matched = false
+                fun detail(elapsed: Long) =
+                    "gif-frame expected one node with [$expected] before 15000ms, first=$first latest=$latest elapsed=${elapsed}ms"
+                try {
+                    rule.waitUntil(15_000L) {
+                        val descriptions = rule.onAllNodesWithTag("gif-frame").fetchSemanticsNodes().map { node ->
+                            node.config.getOrNull(SemanticsProperties.ContentDescription)
+                        }
+                        val label = descriptions.singleOrNull()?.singleOrNull()
+                        val status = when {
+                            descriptions.isEmpty() -> "absent"
+                            descriptions.size > 1 -> "duplicate"
+                            label == expected -> "match"
+                            label == null || !label.matches(Regex("GIF preview, frame [1-9][0-9]*")) -> "malformed"
+                            else -> "wrong frame"
+                        }
+                        val elapsed = SystemClock.uptimeMillis() - started
+                        latest = "$status count=${descriptions.size} labels=$descriptions at ${elapsed}ms"
+                        if (first == "no sample") first = latest
+                        check(elapsed < 15_000L) { "Expired sample" }
+                        matched = label == expected
+                        matched
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    throw AssertionError("Timeout " + detail(SystemClock.uptimeMillis() - started), timeout)
+                } catch (failure: Throwable) {
+                    throw AssertionError("Failed " + detail(SystemClock.uptimeMillis() - started), failure)
+                }
+                val returned = SystemClock.uptimeMillis() - started
+                check(matched && returned < 15_000L) { "Rejected return " + detail(returned) }
+            }
+            frame(1)
+            val activity = requireNotNull(rule.runOnIdle { host })
+            val viewport = rule.onNodeWithTag("compact-gif-stack").fetchSemanticsNode().boundsInWindow
+            assertEquals("Mounted font scale", 2f, scale, 0f)
+            assertEquals("Viewport width", 320 * pixels, viewport.width, 1f)
+            assertEquals("Viewport height", 360 * pixels, viewport.height, 1f)
+            val caption = rule.onNode(hasText("Caption") and hasClickAction())
+            caption.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            caption.assertIsSelected()
+            rule.onNodeWithContentDescription("Scrub GIF frames").assertDoesNotExist()
+
+            fun target(index: Int) = "overlay $index, color bar, 0.2–0.5 s"
+            fun ready(node: SemanticsNodeInteraction, name: String, enabled: Boolean = true): SemanticsNodeInteraction {
+                node.performScrollTo().assertIsDisplayed().assert(hasContentDescription(name))
+                if (enabled) node.assertIsEnabled() else node.assertIsNotEnabled()
+                rule.waitForIdle()
+                assertSame("GIF Activity changed", activity, rule.runOnIdle { host })
+                caption.assertIsSelected()
+                val action = node.fetchSemanticsNode()
+                val area = action.boundsInWindow
+                assertTrue("$name minimum 48dp at $pixels observed $area",
+                    area.width + 1 >= 48 * pixels && area.height + 1 >= 48 * pixels)
+                assertTrue("$name clipped, size=" + action.size + " bounds=" + area + " viewport=" + viewport,
+                    area.width + 1 >= action.size.width && area.height + 1 >= action.size.height &&
+                        area.left >= viewport.left && area.right <= viewport.right &&
+                        area.top >= viewport.top && area.bottom <= viewport.bottom)
+                return node
+            }
+            fun selector(item: GifTimedCaption) = rule.onNodeWithTag("gif-select-overlay-" + item.id)
+            fun selection(frontToBack: List<GifTimedCaption>, chosen: GifTimedCaption) {
+                for ((i, item) in frontToBack.withIndex()) {
+                    val chip = selector(item).assert(hasContentDescription("Select " + target(i + 1)))
+                        .assert(hasText("${i + 1}. Color bar · 0.2–0.5 s"))
+                    if (item == chosen) chip.assertIsSelected() else chip.assertIsNotSelected()
+                }
+            }
+            fun state(vararg expected: GifDocument) {
+                val actual = rule.runOnIdle { updates.toList() }
+                assertEquals("GIF publications", expected.size, actual.size)
+                assertTrue("Unexpected current GIF", rule.runOnIdle { document.value } == (expected.lastOrNull() ?: initial))
+                expected.forEachIndexed { i, doc -> assertTrue("Wrong GIF or sibling payload at $i", doc == actual[i]) }
+                assertArrayEquals(original, bytes())
+            }
+            val order = listOf(c, b, a)
+            val forward = rule.onNodeWithTag("gif-move-overlay-forward")
+            val back = rule.onNodeWithTag("gif-move-overlay-back")
+            val undo = rule.onNodeWithContentDescription("Undo")
+            val redo = rule.onNodeWithContentDescription("Redo")
+            selection(order, c)
+            val blocked = "Move forward, " + target(1)
+            nativeWorkspaceControl(activity, ready(forward, blocked, false), blocked, enabled = false)
+            forward.performTouchInput { click(center) }
+            selection(order, c)
+            undo.assertIsNotEnabled()
+            state()
+
+            val choose = "Select " + target(2)
+            nativeWorkspaceControl(activity, ready(selector(b), choose), choose, true, click = true, selected = false)
+            selection(order, b)
+            nativeWorkspaceControl(activity, ready(selector(b), choose), choose, true, selected = true)
+            val row = hasAnyAncestor(hasTestTag("gif-overlay-row-" + b.id))
+            val preview = "Preview " + target(2)
+            nativeWorkspaceControl(activity, ready(rule.onNode(hasText("Preview") and row), preview),
+                preview, true, click = true)
+            frame(2)
+            selection(order, b)
+            ready(rule.onNode(hasText("Edit") and row), "Edit " + target(2)).performTouchInput { click(center) }
+            rule.onNodeWithTag("gif-start-tone-CYAN").performScrollTo().assertIsDisplayed().assertIsSelected()
+            rule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performTouchInput { click(center) }
+            rule.onNodeWithTag("gif-timed-caption-apply").assertDoesNotExist()
+            selection(order, b)
+            state()
+
+            val move = "Move forward, " + target(2)
+            val stale = requireNotNull(ready(forward, move).fetchSemanticsNode()
+                .config.getOrNull(SemanticsActions.OnClick)?.action)
+            ready(selector(a), "Select " + target(3)).performTouchInput { click(center) }
+            selection(order, a)
+            val last = "Move back, " + target(3)
+            nativeWorkspaceControl(activity, ready(back, last, false), last, false)
+            ready(selector(b), choose).performTouchInput { click(center) }
+            selection(order, b)
+            rule.runOnIdle { stale() }
+            undo.assertIsNotEnabled()
+            state()
+
+            ready(forward, move).performTouchInput { click(center) }
+            selection(listOf(b, c, a), b)
+            state(moved)
+            nativeWorkspaceControl(activity, ready(forward, blocked, false), blocked, false)
+            undo.assertIsEnabled().performTouchInput { click(center) }
+            selection(order, b)
+            undo.assertIsNotEnabled()
+            redo.assertIsEnabled()
+            state(moved, initial)
+            nativeWorkspaceControl(activity, ready(forward, move), move, true, click = true)
+            selection(listOf(b, c, a), b)
+            redo.assertIsNotEnabled()
+            state(moved, initial, moved)
+            val restore = "Move back, " + target(1)
+            nativeWorkspaceControl(activity, ready(back, restore), restore, true, click = true)
+            selection(order, b)
+            state(moved, initial, moved, initial)
         }
     }
 

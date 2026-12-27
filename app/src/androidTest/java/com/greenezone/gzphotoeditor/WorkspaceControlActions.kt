@@ -1,0 +1,195 @@
+package com.greenezone.gzphotoeditor
+
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Call from the instrumentation thread after revealing the whole control in its Activity. */
+@Suppress("DEPRECATION")
+internal fun nativeWorkspaceControl(
+    activity: ComponentActivity,
+    target: SemanticsNodeInteraction,
+    label: String,
+    enabled: Boolean,
+    click: Boolean = false,
+    selected: Boolean? = null
+) {
+    require(!click || enabled)
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val automation = instrumentation.uiAutomation
+    val service = requireNotNull(automation.serviceInfo)
+    val original = service.flags
+    val interactive = original or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+    val minPx = (activity.resources.displayMetrics.density * 48f).roundToInt()
+    val end = SystemClock.uptimeMillis() + 5_000L
+    data class Host(val window: Int, val x: Int, val y: Int)
+    fun host(): Host? {
+        var result: Host? = null
+        instrumentation.runOnMainSync {
+            val decor = activity.window.decorView
+            if (!activity.isFinishing && !activity.isDestroyed && decor.isAttachedToWindow &&
+                decor.hasWindowFocus() && decor.isShown) {
+                val screen = IntArray(2)
+                val local = IntArray(2)
+                decor.getLocationOnScreen(screen)
+                decor.getLocationInWindow(local)
+                val node = decor.createAccessibilityNodeInfo()
+                try {
+                    if (node.windowId >= 0) {
+                        result = Host(node.windowId, screen[0] - local[0], screen[1] - local[1])
+                    }
+                } finally { node.recycle() }
+            }
+        }
+        return result
+    }
+    fun measured(owner: Host): Pair<Int, Rect> {
+        val node = target.assertIsDisplayed().fetchSemanticsNode()
+        val rect = node.boundsInWindow
+        return node.id to Rect(rect.left.roundToInt() + owner.x, rect.top.roundToInt() + owner.y,
+            rect.right.roundToInt() + owner.x, rect.bottom.roundToInt() + owner.y)
+    }
+    fun AccessibilityNodeInfo.bounds() = Rect().also { getBoundsInScreen(it) }
+    fun AccessibilityNodeInfo.named() =
+        text?.toString() == label || contentDescription?.toString() == label
+    fun AccessibilityNodeInfo.offersClick() = actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+    fun AccessibilityNodeInfo.sameApp(owner: Host) =
+        windowId == owner.window && packageName?.toString() == activity.packageName
+    fun Rect.matches(other: Rect) =
+        abs(left - other.left) <= 1 && abs(right - other.right) <= 1 &&
+            abs(top - other.top) <= 1 && abs(bottom - other.bottom) <= 1
+    fun AccessibilityNodeInfo.focused(owner: Host): Boolean {
+        val current = window ?: return false
+        try {
+            return sameApp(owner) && current.id == owner.window && current.isActive && current.isFocused &&
+                current.type == AccessibilityWindowInfo.TYPE_APPLICATION
+        } finally { current.recycle() }
+    }
+
+    // Only setup may wait. A rejected action or a changed owner must never cause a second click.
+    fun sample(owner: Host, identity: Pair<Int, Rect>): String? {
+        val expected = identity.second
+        val root = automation.rootInActiveWindow ?: return "active root absent"
+        val nodes = mutableListOf(root to -1)
+        try {
+            if (!root.focused(owner)) return "active root mismatch expected=" + owner.window +
+                " actual=" + root.windowId
+            var index = 0
+            while (index < nodes.size) {
+                val node = nodes[index].first
+                if (!node.sameApp(owner)) return "foreign window during traversal"
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i) ?: return "missing child " + i + " of " + node.childCount
+                    nodes.add(child to index)
+                }
+                index++
+            }
+            fun path(from: Int) = generateSequence(from) { nodes[it].second.takeIf { p -> p >= 0 } }
+            val labels = nodes.indices.filter { i ->
+                val node = nodes[i].first
+                node.named() && Rect.intersects(node.bounds(), expected)
+            }
+            check(labels.size <= 1) { "Ambiguous scoped native labels, expected=1 actual=" + labels.size }
+            val name = labels.singleOrNull() ?: return "native labels expected=1 actual=0 bounds=" + expected
+            val candidates = path(name).filter { i ->
+                val node = nodes[i].first
+                node.isClickable || node.offersClick() || (!node.isEnabled && node.bounds().matches(expected))
+            }.toList()
+            check(candidates.size <= 1) {
+                "Ambiguous native action owners, expected=1 actual=" + candidates.size
+            }
+            val actionIndex = candidates.singleOrNull() ?: return "native action owners expected=1 actual=0"
+            val button = nodes[actionIndex].first
+            val caption = nodes[name].first
+            if (measured(owner) != identity) error("Mounted control identity or coordinates changed")
+            check(host() == owner && root.focused(owner)) { "Activity lost focus or ownership" }
+            if (!button.refresh() || (caption !== button && !caption.refresh())) return "stale action or label"
+            var member = name
+            while (member != actionIndex) {
+                val parent = nodes[member].first.parent ?: return "label detached"
+                try {
+                    member = nodes[member].second
+                    check(parent.sameApp(owner) && parent == nodes[member].first) { "Native label moved" }
+                } finally { parent.recycle() }
+            }
+            val actual = button.bounds()
+            val ink = caption.bounds()
+            if (!button.sameApp(owner) || !caption.sameApp(owner) || !caption.named() ||
+                !button.isVisibleToUser || !caption.isVisibleToUser || ink.isEmpty || !actual.contains(ink))
+                return "native action or label ownership or visibility changed"
+            if (!actual.matches(expected) || actual.width() < minPx || actual.height() < minPx)
+                return "native frame expected=" + expected + " actual=" + actual + " minimum=" + minPx
+            val offered = button.offersClick()
+            if (button.isEnabled != enabled || offered != enabled)
+                return "enabled/click expected=" + enabled + " actual=" + button.isEnabled + "/" + offered
+            val active = button.isSelected || (button.isCheckable && button.isChecked)
+            if (selected != null && active != selected)
+                return "selection expected=" + selected + " actual=" + active
+            // Refresh can itself cross a window or layout transition. Require a fresh owner at dispatch.
+            check(measured(owner) == identity) { "Control moved during native refresh" }
+            val activeRoot = automation.rootInActiveWindow ?: error("Active root lost during native refresh")
+            try {
+                check(activeRoot == root && activeRoot.focused(owner) && host() == owner) {
+                    "Activity or active root changed during native refresh"
+                }
+            } finally { activeRoot.recycle() }
+            check(SystemClock.uptimeMillis() < end) { "Native control matched too late" }
+            if (click) check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                "Native ACTION_CLICK rejected"
+            }
+            return null
+        } finally {
+            nodes.forEach { it.first.recycle() }
+        }
+    }
+
+    var primary: Throwable? = null
+    var first: String? = null
+    var last = "no sample"
+    var samples = 0
+    try {
+        if (interactive != original) {
+            service.flags = interactive
+            automation.serviceInfo = service
+        }
+        var bound: Host? = null
+        var anchor: Pair<Int, Rect>? = null
+        while (SystemClock.uptimeMillis() < end) {
+            val current = host()
+            if (current != null) {
+                val owner = bound ?: current.also { bound = it }
+                check(owner == current) { "Activity window replaced" }
+                val identity = anchor ?: measured(owner).also { anchor = it }
+                samples++
+                last = sample(owner, identity) ?: return
+            } else {
+                check(bound == null) { "Activity lost focus" }
+                last = "focused Activity window not registered"
+            }
+            if (first == null) first = last
+            SystemClock.sleep(32)
+        }
+        error("Native deadline, samples=" + samples + " first=" + first + " last=" + last)
+    } catch (failure: Throwable) {
+        primary = failure
+        throw failure
+    } finally {
+        if (interactive != original) {
+            try {
+                service.flags = original
+                automation.serviceInfo = service
+            } catch (cleanup: Throwable) {
+                val failure = primary ?: throw cleanup
+                if (failure !== cleanup) failure.addSuppressed(cleanup)
+            }
+        }
+    }
+}

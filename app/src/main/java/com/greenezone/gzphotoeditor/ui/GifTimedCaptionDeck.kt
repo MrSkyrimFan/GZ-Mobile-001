@@ -26,7 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -151,11 +150,11 @@ internal fun GifTimedCaptionDeck(
         val range = seconds(item.start) + "–" + seconds(item.end) + " s"
         val kind = if (item.kind == GifTimedOverlayKind.COLOR_BAR) "color bar" else "caption " + item.text
         val targetDescription = "overlay ${rowIndex + 1}, $kind, $range"
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).testTag("gif-overlay-row-${item.id}"),
-            verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp).testTag("gif-overlay-row-${item.id}"),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val label = if (item.kind == GifTimedOverlayKind.COLOR_BAR) "Color bar" else item.text
             if (stackOrder == null) {
-                Text(label, maxLines = 1, modifier = Modifier.weight(1f))
+                Text(label, modifier = Modifier.fillMaxWidth())
             } else {
                 FilterChip(selected = selectedId == item.id, enabled = enabled,
                     onClick = {
@@ -163,14 +162,15 @@ internal fun GifTimedCaptionDeck(
                             selection = GifCaptionSelection(item.id)
                         }
                     },
-                    modifier = Modifier.weight(1f).testTag("gif-select-overlay-${item.id}"),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("gif-select-overlay-${item.id}")
+                        .semantics { contentDescription = "Select $targetDescription" },
                     label = {
-                        Text("$label · $range", maxLines = 1)
+                        Text("${rowIndex + 1}. $label · $range")
                     })
             }
             TextButton(enabled = enabled && item.start < duration,
                 onClick = { if (canActOnList()) onInspect(item, null) },
-                modifier = Modifier.semantics { contentDescription = "Preview $targetDescription" }) {
+                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Preview $targetDescription" }) {
                 Text("Preview")
             }
             TextButton(enabled = enabled, onClick = {
@@ -189,19 +189,21 @@ internal fun GifTimedCaptionDeck(
                     initialTone = item.initialTone,
                     textSizePercent = (item.textSizePercent ?: GifTimedCaption.DEFAULT_TEXT_SIZE).toString(),
                     barOpacityPercent = item.barOpacityPercent.toString())
-            }, modifier = Modifier.testTag("gif-edit-timed-overlay-${item.id}").semantics {
+            }, modifier = Modifier.heightIn(min = 48.dp).testTag("gif-edit-timed-overlay-${item.id}").semantics {
                 contentDescription = "Edit $targetDescription"
             }) { Text("Edit") }
         }
         if (stackOrder != null && item.id == selectedId) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TextButton(enabled = enabled && item.id != stackOrder.last(),
                     onClick = { moveOverlay(item.id, towardFront = true) },
-                    modifier = Modifier.testTag("gif-move-overlay-forward")) { Text("Move forward") }
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("gif-move-overlay-forward")
+                        .semantics { contentDescription = "Move forward, $targetDescription" }) { Text("Move forward") }
                 TextButton(enabled = enabled && item.id != stackOrder.first(),
                     onClick = { moveOverlay(item.id, towardFront = false) },
-                    modifier = Modifier.testTag("gif-move-overlay-back")) { Text("Move back") }
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("gif-move-overlay-back")
+                        .semantics { contentDescription = "Move back, $targetDescription" }) { Text("Move back") }
             }
         }
         item.appearanceKeys?.items?.takeIf { it.isNotEmpty() }?.let { appearances ->
