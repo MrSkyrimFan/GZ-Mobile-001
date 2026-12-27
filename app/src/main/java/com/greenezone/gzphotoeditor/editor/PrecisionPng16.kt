@@ -699,7 +699,7 @@ internal object PrecisionPng16 {
                         sawExif = true
                     }
                     ITXT -> {
-                        checked(!requireRec2020Pq && !sawXmp, "Unsupported or repeated PNG XMP text.")
+                        checked((!requireRec2020Pq || (rec2020Pq && image == null)) && !sawXmp, "Unsupported or repeated PNG XMP text.")
                         input.readXmpChunk(chunk)
                         sawXmp = true
                         imageDataEnded = image != null
