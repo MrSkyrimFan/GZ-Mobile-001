@@ -1396,6 +1396,7 @@ internal fun ProWorkspaceScreenContent(
         ProProjectDialogState(initialNotice)
     }
     var busy by projectDialogs.busy
+    var savingProject by remember { mutableStateOf(false) }
     var exporting by projectDialogs.exporting
     var notice by projectDialogs.notice
     var showExport by projectDialogs.showExport
@@ -5247,6 +5248,7 @@ internal fun ProWorkspaceScreenContent(
             notice = "The work changed. Choose Save again for the current document."
             return
         }
+        savingProject = true
         busy = true
         saveError = null
         projectDialogs.saveRejectedTarget.value = null
@@ -5317,6 +5319,7 @@ internal fun ProWorkspaceScreenContent(
                 saveError = saveFailure(ProjectSaveFailure.STORAGE_FAILURE)
                 showSave = true
             } finally {
+                savingProject = false
                 busy = false
             }
         }
@@ -8102,6 +8105,7 @@ internal fun ProWorkspaceScreenContent(
     val panelHeight = screenHeight * if (screenHeight < 420.dp) .25f else .36f
     val progress = when {
         exporting -> "Exporting locally…"
+        savingProject -> "Saving project…"
         busy -> "Opening images…"
         rendering && (!pristine || showingFinishedOutput) && preview == null -> "Preparing preview…"
         else -> null
@@ -9394,43 +9398,65 @@ internal fun ProWorkspaceScreenContent(
                                         color = EditorMuted, fontSize = 12.sp,
                                         modifier = Modifier.padding(horizontal = 13.dp))
                                 } else if (active.kind == ProLayerKind.DRAWING) {
-                                    Row(Modifier.horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 9.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        DockChip("Paint", !eraserMode) { eraserMode = false }
-                                        DockChip("Eraser", eraserMode) { eraserMode = true }
-                                        DockChip("Brush dynamics", brushDynamicsEnabled) {
-                                            brushDynamicsEnabled = !brushDynamicsEnabled
+                                    val paintOwner = layerEditOwner(active)
+                                    val paintAvailable = available && paintOwner != null
+                                    val paintStripScroll = rememberScrollState()
+                                    val paintHistoryScroll = rememberScrollState()
+                                    key(paintAvailable, sliderControl) {
+                                        val paintLive = rememberProPaintGate(paintAvailable, sliderControl)
+                                        fun ownsPaint(): Boolean =
+                                            paintLive() && ownsDocumentDeck() &&
+                                                paintOwner != null && ownsLayerEdit(paintOwner)
+
+                                        Row(Modifier.horizontalScroll(paintStripScroll).padding(horizontal = 9.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            DockChip("Paint", !eraserMode, enabled = paintAvailable) {
+                                                if (ownsPaint()) eraserMode = false
+                                            }
+                                            DockChip("Eraser", eraserMode, enabled = paintAvailable,
+                                                bindAccessibilityAction = false, modifier = Modifier.heightIn(min = 48.dp)) {
+                                                if (ownsPaint()) eraserMode = true
+                                            }
+                                            DockChip("Brush dynamics", brushDynamicsEnabled, enabled = paintAvailable,
+                                                bindAccessibilityAction = false, modifier = Modifier.heightIn(min = 48.dp)) {
+                                                if (ownsPaint()) brushDynamicsEnabled = !brushDynamicsEnabled
+                                            }
                                         }
-                                    }
-                                    Text(if (eraserMode)
-                                        "Erase pixels from " + active.name + "."
-                                        else "Paint on " + active.name + ". Hold a canvas color to sample it.",
-                                        color = EditorMuted, fontSize = 12.sp,
-                                        modifier = Modifier.padding(horizontal = 13.dp))
-                                    if (!eraserMode) ProColorPalette(brushColor) { brushColor = it }
-                                    SingleAdjustment("Brush size", brushSize * 100, .3f, 8f, true,
-                                        onReset = { brushSize = .012f }, onChange = { brushSize = it / 100 },
-                                        onFinished = {}, valueSuffix = "%")
-                                    if (!eraserMode || brushDynamicsEnabled) SingleAdjustment(
-                                        if (eraserMode) "Eraser strength" else "Brush opacity",
-                                        brushOpacity * 100, 1f, 100f, true,
-                                        onReset = { brushOpacity = 1f }, onChange = { brushOpacity = it / 100 },
-                                        onFinished = {}, valueSuffix = "%")
-                                    if (brushDynamicsEnabled) {
-                                        ProBrushDynamicsDeck(brushSettings, brushSize, brushOpacity, brushColor, eraserMode,
-                                            ProMath.intendedCanvasSize(document), available, brushStylusTilt,
-                                            onStylusTilt = { brushStylusTilt = it }) { brushSettings = it }
-                                    }
-                                    Row(Modifier.horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 9.dp)) {
-                                        DockChip("Undo brush stroke", false,
-                                            enabled = active.edits.creative.strokes.isNotEmpty()) {
-                                            changeLayer { item -> item.keepBrushStrokes(item.edits.creative.strokes.size - 1) }
+                                        Text(if (eraserMode)
+                                            "Erase pixels from " + active.name + "."
+                                            else "Paint on " + active.name + ". Hold a canvas color to sample it.",
+                                            color = EditorMuted, fontSize = 12.sp,
+                                            modifier = Modifier.padding(horizontal = 13.dp))
+                                        if (!eraserMode) ProColorPalette(brushColor, paintAvailable, ::ownsPaint) {
+                                            brushColor = it
                                         }
-                                        DockChip("Clear brush", false,
-                                            enabled = active.edits.creative.strokes.isNotEmpty()) {
-                                            changeLayer { item -> item.keepBrushStrokes(0) }
+                                        SingleAdjustment("Brush size", brushSize * 100, .3f, 8f, paintAvailable,
+                                            onReset = { if (ownsPaint()) brushSize = .012f },
+                                            onChange = { if (ownsPaint()) brushSize = it / 100 },
+                                            onFinished = {}, valueSuffix = "%")
+                                        if (!eraserMode || brushDynamicsEnabled) SingleAdjustment(
+                                            if (eraserMode) "Eraser strength" else "Brush opacity",
+                                            brushOpacity * 100, 1f, 100f, paintAvailable,
+                                            onReset = { if (ownsPaint()) brushOpacity = 1f },
+                                            onChange = { if (ownsPaint()) brushOpacity = it / 100 },
+                                            onFinished = {}, valueSuffix = "%")
+                                        if (brushDynamicsEnabled) {
+                                            ProBrushDynamicsDeck(brushSettings, brushSize, brushOpacity, brushColor, eraserMode,
+                                                ProMath.intendedCanvasSize(document), paintAvailable, brushStylusTilt,
+                                                onStylusTilt = { if (ownsPaint()) brushStylusTilt = it }) {
+                                                if (ownsPaint()) brushSettings = it
+                                            }
+                                        }
+                                        val editStrokes = paintAvailable && active.edits.creative.strokes.isNotEmpty()
+                                        Row(Modifier.horizontalScroll(paintHistoryScroll).padding(horizontal = 9.dp)) {
+                                            DockChip("Undo brush stroke", false, enabled = editStrokes) {
+                                                if (ownsPaint()) changeLayer { item ->
+                                                    item.keepBrushStrokes(item.edits.creative.strokes.size - 1)
+                                                }
+                                            }
+                                            DockChip("Clear brush", false, enabled = editStrokes) {
+                                                if (ownsPaint()) changeLayer { item -> item.keepBrushStrokes(0) }
+                                            }
                                         }
                                     }
                                 } else TextButton(

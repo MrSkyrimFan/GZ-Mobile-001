@@ -1,19 +1,95 @@
 package com.greenezone.gzphotoeditor
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.Instrumentation
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Call from the instrumentation thread after revealing the whole control in its Activity. */
+private class NativeWorkspaceControlWindow(
+    val activity: ComponentActivity,
+    val decor: View,
+    val window: Int,
+    val x: Int,
+    val y: Int,
+) {
+    fun sameFrame(other: NativeWorkspaceControlWindow): Boolean =
+        window == other.window && x == other.x && y == other.y
+}
+
 @Suppress("DEPRECATION")
+private fun focusedNativeWorkspaceControlWindow(
+    activity: ComponentActivity,
+    instrumentation: Instrumentation,
+): NativeWorkspaceControlWindow? {
+    var result: NativeWorkspaceControlWindow? = null
+    instrumentation.runOnMainSync {
+        val decor = activity.window.decorView
+        if (!activity.isFinishing && !activity.isDestroyed && decor.isAttachedToWindow &&
+            decor.hasWindowFocus() && decor.isShown) {
+            val screen = IntArray(2)
+            val local = IntArray(2)
+            decor.getLocationOnScreen(screen)
+            decor.getLocationInWindow(local)
+            val node = decor.createAccessibilityNodeInfo()
+            try {
+                if (node.windowId >= 0) {
+                    result = NativeWorkspaceControlWindow(
+                        activity, decor, node.windowId, screen[0] - local[0], screen[1] - local[1]
+                    )
+                }
+            } finally { node.recycle() }
+        }
+    }
+    return result
+}
+
+/** The exact receiver and focused window from the caller's contact check. */
+internal class NativeWorkspaceControlAnchor private constructor(
+    private val window: NativeWorkspaceControlWindow,
+    private val receiverId: Int,
+    private val layoutInfo: LayoutInfo,
+    private val boundsInWindow: ComposeRect,
+) {
+    internal fun ownsWindow(activity: ComponentActivity, decor: View, id: Int, x: Int, y: Int): Boolean =
+        window.activity === activity && window.decor === decor &&
+            window.window == id && window.x == x && window.y == y
+
+    internal fun checkReceiver(id: Int, layout: LayoutInfo, frame: ComposeRect) {
+        check(id == receiverId) { "Native contact receiver expected=$receiverId observed=$id" }
+        check(layout === layoutInfo) { "Native contact layout changed" }
+        check(layout.coordinates.isAttached) { "Native contact layout is detached" }
+        check(layout.isPlaced) { "Native contact layout is unplaced" }
+        check(frame == boundsInWindow) {
+            "Native contact window frame expected=$boundsInWindow observed=$frame"
+        }
+    }
+
+    companion object {
+        fun capture(
+            activity: ComponentActivity,
+            receiverId: Int,
+            layoutInfo: LayoutInfo,
+            boundsInWindow: ComposeRect,
+        ): NativeWorkspaceControlAnchor? {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val window = focusedNativeWorkspaceControlWindow(activity, instrumentation) ?: return null
+            return NativeWorkspaceControlAnchor(window, receiverId, layoutInfo, boundsInWindow)
+        }
+    }
+}
+
+/** Call from the instrumentation thread after revealing the whole control in its Activity. */
 internal fun nativeWorkspaceControl(
     activity: ComponentActivity,
     target: SemanticsNodeInteraction,
@@ -21,6 +97,30 @@ internal fun nativeWorkspaceControl(
     enabled: Boolean,
     click: Boolean = false,
     selected: Boolean? = null
+) = nativeWorkspaceControlImpl(activity, target, label, enabled, click, selected, null, null)
+
+/** [beforeClick] only checks caller clocks. It must not read UI or suspend. */
+internal fun nativeWorkspaceControlWithContact(
+    activity: ComponentActivity,
+    target: SemanticsNodeInteraction,
+    label: String,
+    enabled: Boolean,
+    anchor: NativeWorkspaceControlAnchor,
+    beforeClick: () -> Unit,
+    click: Boolean = false,
+    selected: Boolean? = null
+) = nativeWorkspaceControlImpl(activity, target, label, enabled, click, selected, anchor, beforeClick)
+
+@Suppress("DEPRECATION")
+private fun nativeWorkspaceControlImpl(
+    activity: ComponentActivity,
+    target: SemanticsNodeInteraction,
+    label: String,
+    enabled: Boolean,
+    click: Boolean,
+    selected: Boolean?,
+    anchor: NativeWorkspaceControlAnchor?,
+    beforeClick: (() -> Unit)?,
 ) {
     require(!click || enabled)
     val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -30,30 +130,15 @@ internal fun nativeWorkspaceControl(
     val interactive = original or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
     val minPx = (activity.resources.displayMetrics.density * 48f).roundToInt()
     val end = SystemClock.uptimeMillis() + 5_000L
-    data class Host(val window: Int, val x: Int, val y: Int)
-    fun host(): Host? {
-        var result: Host? = null
-        instrumentation.runOnMainSync {
-            val decor = activity.window.decorView
-            if (!activity.isFinishing && !activity.isDestroyed && decor.isAttachedToWindow &&
-                decor.hasWindowFocus() && decor.isShown) {
-                val screen = IntArray(2)
-                val local = IntArray(2)
-                decor.getLocationOnScreen(screen)
-                decor.getLocationInWindow(local)
-                val node = decor.createAccessibilityNodeInfo()
-                try {
-                    if (node.windowId >= 0) {
-                        result = Host(node.windowId, screen[0] - local[0], screen[1] - local[1])
-                    }
-                } finally { node.recycle() }
-            }
-        }
-        return result
-    }
-    fun measured(owner: Host): Pair<Int, Rect> {
+    fun host() = focusedNativeWorkspaceControlWindow(activity, instrumentation)
+    fun ownsContactWindow(current: NativeWorkspaceControlWindow): Boolean =
+        anchor?.ownsWindow(current.activity, current.decor, current.window, current.x, current.y) ?: true
+    fun stillOwnsWindow(owner: NativeWorkspaceControlWindow): Boolean =
+        host()?.let { owner.sameFrame(it) && ownsContactWindow(it) } == true
+    fun measured(owner: NativeWorkspaceControlWindow): Pair<Int, Rect> {
         val node = target.assertIsDisplayed().fetchSemanticsNode()
         val rect = node.boundsInWindow
+        anchor?.checkReceiver(node.id, node.layoutInfo, rect)
         return node.id to Rect(rect.left.roundToInt() + owner.x, rect.top.roundToInt() + owner.y,
             rect.right.roundToInt() + owner.x, rect.bottom.roundToInt() + owner.y)
     }
@@ -61,12 +146,12 @@ internal fun nativeWorkspaceControl(
     fun AccessibilityNodeInfo.named() =
         text?.toString() == label || contentDescription?.toString() == label
     fun AccessibilityNodeInfo.offersClick() = actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
-    fun AccessibilityNodeInfo.sameApp(owner: Host) =
+    fun AccessibilityNodeInfo.sameApp(owner: NativeWorkspaceControlWindow) =
         windowId == owner.window && packageName?.toString() == activity.packageName
     fun Rect.matches(other: Rect) =
         abs(left - other.left) <= 1 && abs(right - other.right) <= 1 &&
             abs(top - other.top) <= 1 && abs(bottom - other.bottom) <= 1
-    fun AccessibilityNodeInfo.focused(owner: Host): Boolean {
+    fun AccessibilityNodeInfo.focused(owner: NativeWorkspaceControlWindow): Boolean {
         val current = window ?: return false
         try {
             return sameApp(owner) && current.id == owner.window && current.isActive && current.isFocused &&
@@ -75,7 +160,7 @@ internal fun nativeWorkspaceControl(
     }
 
     // Only setup may wait. A rejected action or a changed owner must never cause a second click.
-    fun sample(owner: Host, identity: Pair<Int, Rect>): String? {
+    fun sample(owner: NativeWorkspaceControlWindow, identity: Pair<Int, Rect>): String? {
         val expected = identity.second
         val root = automation.rootInActiveWindow ?: return "active root absent"
         val nodes = mutableListOf(root to -1)
@@ -110,7 +195,7 @@ internal fun nativeWorkspaceControl(
             val button = nodes[actionIndex].first
             val caption = nodes[name].first
             if (measured(owner) != identity) error("Mounted control identity or coordinates changed")
-            check(host() == owner && root.focused(owner)) { "Activity lost focus or ownership" }
+            check(stillOwnsWindow(owner) && root.focused(owner)) { "Activity lost focus or ownership" }
             // These are local node fields, before either refresh. Never emit the label or package.
             val wasText = caption.text?.toString() == label
             val wasDescription = caption.contentDescription?.toString() == label
@@ -173,13 +258,14 @@ internal fun nativeWorkspaceControl(
             check(measured(owner) == identity) { "Control moved during native refresh" }
             val activeRoot = automation.rootInActiveWindow ?: error("Active root lost during native refresh")
             try {
-                check(activeRoot == root && activeRoot.focused(owner) && host() == owner) {
+                check(activeRoot == root && activeRoot.focused(owner) && stillOwnsWindow(owner)) {
                     "Activity or active root changed during native refresh"
                 }
             } finally { activeRoot.recycle() }
             check(SystemClock.uptimeMillis() < end) { "Native control matched too late" }
-            if (click) check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                "Native ACTION_CLICK rejected"
+            if (click) {
+                beforeClick?.invoke()
+                check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Native ACTION_CLICK rejected" }
             }
             return null
         } finally {
@@ -196,18 +282,19 @@ internal fun nativeWorkspaceControl(
             service.flags = interactive
             automation.serviceInfo = service
         }
-        var bound: Host? = null
-        var anchor: Pair<Int, Rect>? = null
+        var bound: NativeWorkspaceControlWindow? = null
+        var measuredAnchor: Pair<Int, Rect>? = null
         while (SystemClock.uptimeMillis() < end) {
             val current = host()
             if (current != null) {
+                check(ownsContactWindow(current)) { "Native contact Activity window changed" }
                 val owner = bound ?: current.also { bound = it }
-                check(owner == current) { "Activity window replaced" }
-                val identity = anchor ?: measured(owner).also { anchor = it }
+                check(owner.sameFrame(current)) { "Activity window replaced" }
+                val identity = measuredAnchor ?: measured(owner).also { measuredAnchor = it }
                 samples++
                 last = sample(owner, identity) ?: return
             } else {
-                check(bound == null) { "Activity lost focus" }
+                check(bound == null && measuredAnchor == null && anchor == null) { "Activity lost focus" }
                 last = "focused Activity window not registered"
             }
             if (first == null) first = last
