@@ -93,9 +93,15 @@ internal class CanonCr2Sensor private constructor(
             CanonCr2Layout.EOS_1000D -> RegularRawCameraCapability.CANON_EOS_1000D_LOSSLESS_12.writeDemosaicedCameraRow(
                 y, left, count, target, redGain, blueGain, ::calibratedSample, { it }, checkActive
             )
-            CanonCr2Layout.EOS_500D -> RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14.writeDemosaicedCameraRow(
-                y, left, count, target, redGain, blueGain, ::calibratedSample, { it }, checkActive
-            )
+            CanonCr2Layout.EOS_500D -> {
+                // Resolve the shared tables on the first sample, after validation and cancellation checks.
+                var lookup: PreviewSamples? = null
+                RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14.writeDemosaicedCameraRow(
+                    y, left, count, target, redGain, blueGain,
+                    { x, row -> (lookup ?: previewSamples.also { lookup = it }).at(x, row) },
+                    { it }, checkActive
+                )
+            }
         }
     }
 
