@@ -17,6 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +81,7 @@ import com.greenezone.gzphotoeditor.editor.writeToneMappedSdrPng
 import com.greenezone.gzphotoeditor.editor.writeToneMappedSdrTiff
 import com.greenezone.gzphotoeditor.editor.writeHdrPqPng
 import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
+import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.isHdrLinear
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
@@ -676,14 +679,26 @@ internal data class PhotoExportRequest(
     }
 }
 
-private data class CompletedPhotoExport(
-    val nativeOwnerId: String?,
-    val source: Uri,
-    val document: EditDocument,
+private fun matchesExportPhoto(
+    owner: String?, source: Uri, edits: EditDocument,
+    liveOwner: String?, liveSource: Uri?, document: EditDocument
+): Boolean = owner != null && owner == liveOwner && source == liveSource && edits == document
+
+internal class CompletedPhotoExport(
+    private val nativeOwnerId: String?,
+    private val source: Uri,
+    private val document: EditDocument,
     val message: String
-)
+) {
+    fun currentMessage(owner: String, uri: Uri?, edits: EditDocument): String? =
+        message.takeIf { matchesExportPhoto(nativeOwnerId, source, document, owner, uri, edits) }
+}
 
 private data class RetainedPhotoExport(val record: PendingExport, val failure: String? = null)
+
+private class RecoveryPromptMount {
+    var active = false
+}
 
 internal val LocalRegularPngFirstWrite =
     staticCompositionLocalOf<((PendingExport, Uri, Int) -> Unit)?> { null }
@@ -723,8 +738,19 @@ internal class PhotoExportController(
     restorePending: Boolean,
     private val onExportStage: ((String) -> Unit)?,
     private val onRegularPngFirstWrite: ((PendingExport, Uri, Int) -> Unit)?,
+    private val onCompletion: ((CompletedPhotoExport) -> Unit)?,
     private val report: (String) -> Unit
 ) {
+    constructor(
+        context: Context,
+        scope: CoroutineScope,
+        journal: PendingExportJournal,
+        restorePending: Boolean,
+        onExportStage: ((String) -> Unit)?,
+        onRegularPngFirstWrite: ((PendingExport, Uri, Int) -> Unit)?,
+        report: (String) -> Unit
+    ) : this(context, scope, journal, restorePending, onExportStage, onRegularPngFirstWrite, null, report)
+
     constructor(
         context: Context,
         scope: CoroutineScope,
@@ -760,13 +786,14 @@ internal class PhotoExportController(
     private var completed by mutableStateOf<CompletedPhotoExport?>(null)
 
     fun completedMessage(nativeOwnerId: String, source: Uri?, document: EditDocument): String? =
-        completed?.takeIf { it.nativeOwnerId == nativeOwnerId && it.source == source && it.document == document }?.message
+        completed?.currentMessage(nativeOwnerId, source, document)
 
     private var retained by mutableStateOf(initial?.let { RetainedPhotoExport(it) })
     var pending: PendingExport?
         get() = retained?.record
         private set(record) {
             val previous = retained
+            if (previous?.record != record && recoveryVisible) recoveryVisible = record != null
             retained = if (record == null) null else RetainedPhotoExport(
                 record,
                 previous?.takeIf { it.record.id == record.id }?.failure
@@ -778,8 +805,12 @@ internal class PhotoExportController(
 
     var launchId by mutableStateOf<String?>(null)
         private set
-    var recoveryVisible by mutableStateOf(initial != null)
+    // Each presentation owns a distinct token, even across hide/reopen within one frame.
+    var recoveryId by mutableStateOf<Any?>(if (initial == null) null else Any())
         private set
+    var recoveryVisible: Boolean
+        get() = recoveryId != null
+        private set(visible) { recoveryId = if (visible) Any() else null }
     var dialogId by mutableStateOf<Any?>(null)
         private set
     val dialogVisible: Boolean get() = dialogId != null
@@ -790,6 +821,13 @@ internal class PhotoExportController(
     fun closeDialog() { dialogId = null }
     fun updateSettings(next: ExportSettings) { settings = next }
     fun hideRecovery() { recoveryVisible = false }
+
+    fun takeRecoveryAction(id: Any, record: PendingExport): Boolean {
+        if (recoveryId !== id || pending != record || running.value) return false
+        // Retire all callbacks before delivery. If the journal fails, render a fresh prompt.
+        recoveryId = Any()
+        return true
+    }
 
     fun consumeLaunch(id: String) {
         if (launchId == id) launchId = null
@@ -959,30 +997,58 @@ internal class PhotoExportController(
         false
     }
 
-    fun retry(record: PendingExport) {
-        if (running.value) return
-        try {
-            val active = journal.read(ExportWorkspace.PHOTO)?.takeIf { it.id == record.id } ?: return
-            val next = journal.retry(active)
-            completed = null
-            pending = next
-            recoveryVisible = false
-            launchId = next.id
-        } catch (error: Exception) {
-            report(error.message ?: "Could not retry the export")
+    private fun refreshRecovery(record: PendingExport, failure: String? = null) {
+        if (pending != record || running.value) return
+        // The attempted choice is spent. A refreshed snapshot never launches a picker on its own.
+        launchId = null
+        val current = try {
+            journal.readPhotoRecovery()
+        } catch (_: Exception) {
+            val message = "Could not check the export request. Check storage and the previous destination before trying again."
+            retained = RetainedPhotoExport(record, message)
+            recoveryVisible = true
+            report(message)
+            return
         }
+        if (current == null) {
+            pending = null
+            recoveryVisible = false
+            report("The export request is no longer available. Check the previous destination before exporting again.")
+            return
+        }
+        val message = when {
+            current != record -> "The export request changed. Review it before choosing again."
+            failure != null -> failure
+            else -> "The export request could not be confirmed. Review it before choosing again."
+        }
+        retained = RetainedPhotoExport(current, message)
+        recoveryVisible = true
+        report(message)
+    }
+
+    fun retry(record: PendingExport) {
+        if (running.value || pending != record) return
+        val next = try {
+            journal.retryPhotoRecovery(record)
+        } catch (_: Exception) {
+            return refreshRecovery(record, "Could not retry the export. Check the previous destination before trying again.")
+        } ?: return refreshRecovery(record)
+        completed = null
+        pending = next
+        recoveryVisible = false
+        launchId = next.id
     }
 
     fun discard(record: PendingExport) {
-        if (running.value) return
-        try {
-            if (journal.discard(record) && pending?.id == record.id) {
-                pending = null
-                recoveryVisible = false
-            }
-        } catch (error: Exception) {
-            report(error.message ?: "Could not clear the export request")
+        if (running.value || pending != record) return
+        val discarded = try {
+            journal.discardPhotoRecovery(record)
+        } catch (_: Exception) {
+            return refreshRecovery(record, "Could not clear the export request. Check storage and try again.")
         }
+        if (!discarded) return refreshRecovery(record)
+        pending = null
+        recoveryVisible = false
     }
 
     fun originalOutput(sourceSize: Pair<Int, Int>?, document: EditDocument): String {
@@ -1027,9 +1093,10 @@ internal class PhotoExportController(
                 if (journal.discard(record) && pending?.id == record.id) {
                     pending = null
                     val message = "Saved " + dimensions + " • Original unchanged"
-                    completed = CompletedPhotoExport(record.nativeOwnerId, request.source, request.edits, message)
+                    val receipt = CompletedPhotoExport(record.nativeOwnerId, request.source, request.edits, message)
+                    completed = receipt
                     onExportStage?.invoke("Completion acknowledged")
-                    report(message)
+                    if (onCompletion != null) onCompletion(receipt) else report(message)
                 }
             } catch (cancelled: CancellationException) {
                 // Keep the recorded phase so a new host can offer a new destination.
@@ -1158,6 +1225,7 @@ internal class PhotoExportController(
                 }
             }
             onExportStage?.invoke("Precision source decoded and verified")
+            val hdrInputs = if (managedHdr) (source as RegularHdrSource).recipe.inputs else emptyList()
             val catalogCameraRaw = request.protectCatalogOriginal &&
                 RegularRawCameraCapability.forFormat(request.precisionFormat) != null
             var outputWidth = identity.width
@@ -1165,7 +1233,7 @@ internal class PhotoExportController(
             writeStagedImage(context.cacheDir,
                 openDestination = {
                     onExportStage?.invoke("Stage complete; opening destination")
-                    if (assignedOriginal || importedPq || recheckHdr || protectedCameraOriginal != null ||
+                    if (managedHdr || assignedOriginal || importedPq || recheckHdr || protectedCameraOriginal != null ||
                         request.displayP3Png || request.protectCatalogOriginal || request.sizedPrecision ||
                         layeredOriginals.isNotEmpty()) {
                         val sourceChanged = when {
@@ -1188,6 +1256,7 @@ internal class PhotoExportController(
                                     (assignedOriginal && request.precisionFormat == RegularPrecisionFormat.TIFF16)
                             },
                             layeredOriginals = layeredOriginals,
+                            hdrInputs = hdrInputs,
                             checkActive = { ensureActive() }
                         )
                     } else {
@@ -1272,16 +1341,65 @@ internal class PhotoExportController(
         try { Os.fstat(descriptor.fileDescriptor).takeIf { OsConstants.S_ISREG(it.st_mode) } }
         catch (_: ErrnoException) { null }
 
+    private fun refuseHdrInputAlias(target: ExportDocumentIdentity, input: ExportDocumentIdentity) {
+        if (target.aliases(input) || target.uri == input.canonical || target.canonical == input.uri) {
+            throw IOException("Export cannot overwrite an HDR bracket photo. Choose a different file.")
+        }
+    }
+
+    // Check every contributing location, including the reference. A restored package has rebound locations.
+    private fun verifyHdrWriter(
+        target: ExportDocumentIdentity, inputs: List<ExportDocumentIdentity>,
+        writer: ParcelFileDescriptor, destination: StructStat, checkActive: () -> Unit
+    ) {
+        val actual = target.copy(fileKey = destination.st_dev to destination.st_ino)
+        var incomplete = false
+        for (prior in inputs) {
+            checkActive()
+            refuseHdrInputAlias(actual, prior)
+            val current = inspectExportDocument(resolver, prior.uri)
+            checkActive()
+            refuseHdrInputAlias(actual, current)
+            if (prior.fileKey == null || current.fileKey != prior.fileKey) incomplete = true
+        }
+        if (target.fileKey != null && target.fileKey != actual.fileKey) {
+            throw IOException("The destination changed. Choose a different file.")
+        }
+        // A session-only bracket may be inaccessible after reopening the frozen merge.
+        // Without distinct file identities, only an empty regular writer can be used.
+        val finalStat = regularFileStat(writer)
+        if (finalStat == null || finalStat.st_dev != destination.st_dev || finalStat.st_ino != destination.st_ino ||
+            (incomplete && (destination.st_size != 0L || finalStat.st_size != 0L))) {
+            throw IOException("Choose a new empty file to protect the HDR bracket photos.")
+        }
+        checkActive()
+    }
+
     private fun openProtectedPhotoDestination(
         output: Uri, source: StructStat, aliasMessage: String, record: PendingExport,
         sourceToRecheck: Uri?, sourceChangedMessage: String,
         exactSource: RegularPrecisionSource.Identity?, layeredOriginals: List<ProLayer> = emptyList(),
         exactOrdinarySource: ProMaskSourceRef? = null,
+        hdrInputs: List<RegularHdrSource.Input> = emptyList(),
         checkActive: () -> Unit
     ): OutputStream {
+        val hdrTarget = if (hdrInputs.isEmpty()) null else inspectExportDocument(resolver, output)
+        val bracket = if (hdrTarget == null) emptyList() else hdrInputs.map { input ->
+            checkActive()
+            val original = inspectExportDocument(resolver, Uri.parse(input.uri))
+            checkActive()
+            refuseHdrInputAlias(hdrTarget, original)
+            original
+        }
         // Open without truncation. The descriptor we verify must be the descriptor we write.
-        val writer = resolver.openFileDescriptor(output, "rw")
-            ?: throw IOException("The export destination could not be opened.")
+        val writer = try {
+            resolver.openFileDescriptor(output, "rw")
+                ?: throw IOException("The export destination could not be opened.")
+        } catch (failure: Exception) {
+            if (hdrTarget == null || failure is CancellationException) throw failure
+            checkActive()
+            throw IOException("Choose a different file that supports reading and writing.", failure)
+        }
         try {
             val destination = regularFileStat(writer)
                 ?: throw IOException("Choose a regular destination document so the original can be protected.")
@@ -1320,6 +1438,7 @@ internal class PhotoExportController(
                     if (!matches) throw IOException("A retained 16-bit original changed. Reconnect it in Pro.")
                 }
             }
+            if (hdrTarget != null) verifyHdrWriter(hdrTarget, bracket, writer, destination, checkActive)
             return startRegularPhotoCopy(writer, record)
         } catch (failure: Throwable) {
             try {
@@ -1542,13 +1661,29 @@ internal fun rememberPhotoExportController(
     restorePending: Boolean,
     onExportStage: ((String) -> Unit)?,
     report: (String) -> Unit
+): PhotoExportController = rememberPhotoExportController(
+    journal, restorePending, onExportStage, onCompletion = null, report = report
+)
+
+@Composable
+internal fun rememberPhotoExportController(
+    journal: PendingExportJournal,
+    restorePending: Boolean,
+    onExportStage: ((String) -> Unit)?,
+    onCompletion: ((CompletedPhotoExport) -> Unit)?,
+    report: (String) -> Unit
 ): PhotoExportController {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val latestReport by rememberUpdatedState(report)
+    val latestCompletion by rememberUpdatedState(onCompletion)
     val onRegularPngFirstWrite = LocalRegularPngFirstWrite.current
     val owner = remember(context, journal, restorePending) {
-        PhotoExportController(context, scope, journal, restorePending, onExportStage, onRegularPngFirstWrite) {
+        PhotoExportController(context, scope, journal, restorePending, onExportStage, onRegularPngFirstWrite,
+            onCompletion = { receipt ->
+                val deliver = latestCompletion
+                if (deliver != null) deliver(receipt) else latestReport(receipt.message)
+            }) {
             latestReport(it)
         }
     }
@@ -1600,16 +1735,41 @@ internal fun PhotoExportDialogs(
     ordinaryOriginalProof: ProMaskSourceRef? = null
 ) {
     val recovery = owner.pending
-    if (owner.recoveryVisible && recovery != null && !busy && !owner.inProgress.value) {
-        val recoverable = remember(recovery.id) { PhotoExportRequest.decode(recovery) != null }
-        RecoverableExportDialog(
-            request = recovery,
-            unavailable = if (recoverable) null else "The previous export recipe could not be restored.",
-            failure = owner.recoveryFailure(recovery),
-            onRetry = { owner.retry(recovery) },
-            onDiscard = { owner.discard(recovery) },
-            onDismiss = owner::hideRecovery
-        )
+    val recoveryId = owner.recoveryId
+    if (recoveryId != null && recovery != null && !busy && !owner.inProgress.value) {
+        val mount = remember(owner, recoveryId, recovery, nativeOwnerId, source, document) { RecoveryPromptMount() }
+        DisposableEffect(mount) {
+            mount.active = true
+            onDispose { mount.active = false }
+        }
+        fun takeAction() = mount.active && owner.takeRecoveryAction(recoveryId, recovery)
+        val request = remember(recovery) { PhotoExportRequest.decode(recovery) }
+        val failure = owner.recoveryFailure(recovery)
+        // Retry retains the original request, even when its draft is no longer open.
+        val earlier = request != null && !matchesExportPhoto(
+            recovery.nativeOwnerId ?: recovery.id, request.source, request.edits, nativeOwnerId, source, document)
+        val warning = "Retry uses the photo and edits from the earlier export request."
+        key(mount) {
+            RecoverableExportDialog(
+                request = recovery,
+                unavailable = when {
+                    request != null -> null
+                    recovery.phase == PendingExportPhase.COPYING ||
+                        recovery.phase == PendingExportPhase.DESTINATION_UNCERTAIN ->
+                        "The previous export recipe could not be restored. " +
+                            "The previous destination may contain an incomplete or already finished file."
+                    else -> "The previous export recipe could not be restored."
+                },
+                failure = when {
+                    !earlier -> failure
+                    failure == null -> warning
+                    else -> warning + "\n\n" + failure
+                },
+                onRetry = { if (request != null && takeAction()) owner.retry(recovery) },
+                onDiscard = { if (takeAction()) owner.discard(recovery) },
+                onDismiss = { if (takeAction()) owner.hideRecovery() }
+            )
+        }
     }
     val dialogId = owner.dialogId
     val photo = Triple(source, nativeOwnerId, catalogIdentity)
