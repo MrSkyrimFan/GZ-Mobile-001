@@ -230,6 +230,14 @@ private class ProWorkingSaveReceipt(val expected: NativeWorkState) {
     val result = CompletableDeferred<NativeWorkFailure?>()
 }
 
+private class HdrMotionRequest(
+    val token: WorkspaceOperationToken, val original: RegularPrecisionSource.Identity, val document: EditDocument
+) {
+    fun matches(owner: String, revision: Long, source: RegularDevelopSource?) =
+        token.ownerId == owner && token.contentRevision == revision && source is RegularHdrSource &&
+            source.identity == original
+}
+
 private data class PhotoReplacement(
     val uri: Uri,
     val edits: EditDocument? = null,
@@ -854,7 +862,7 @@ fun PhotoEditorScreen(
     var sizedPrecisionExportToken by remember(photoOwnerId) { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrSdrExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrPqExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
-    var hdrMotionToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var hdrMotionRequest by remember { mutableStateOf<HdrMotionRequest?>(null) }
     var showPhotoDelete by remember { mutableStateOf(false) }
     var photoDeleteError by remember { mutableStateOf<String?>(null) }
     var photoToolsExpanded by remember { mutableStateOf(true) }
@@ -1394,7 +1402,7 @@ fun PhotoEditorScreen(
         dngPreviewToken = null
         hdrSdrExportToken = null
         hdrPqExportToken = null
-        hdrMotionToken = null
+        hdrMotionRequest = null
         photoUiEpoch += 1
         photoToolsExpanded = true
         closeAfterProjectSave = false
@@ -2094,7 +2102,7 @@ fun PhotoEditorScreen(
         dngPreviewToken = null
         hdrSdrExportToken = null
         hdrPqExportToken = null
-        hdrMotionToken = null
+        hdrMotionRequest = null
         showRegularExit = false
         showSaveProject = false
         showProjects = false
@@ -5992,6 +6000,7 @@ fun PhotoEditorScreen(
                 fun ownsDevelopInput(): Boolean =
                     photoOwnerId == developOwner && precisionSource === developSource &&
                         contentRevision == developRevision && gestureEpoch == developEpoch &&
+                        hdrMotionRequest?.matches(developOwner, developRevision, developSource) != true &&
                         photoToolsExpanded && !busy && !exporting && pendingDeparture == null &&
                         !showCatalog && workspaceNavigation.current == WorkspaceMode.PHOTO
                 fun ownsVisibleProofHost(): Boolean =
@@ -6055,7 +6064,9 @@ fun PhotoEditorScreen(
                         onHdrMotion = if (developSource is RegularHdrSource && standaloneRegularRoot() != null) {
                             {
                                 if (ownsDevelopInput() && switchRequest == null && !cancelDraft()) {
-                                    hdrMotionToken = WorkspaceOperationToken(developOwner, developRevision)
+                                    hdrMotionRequest = HdrMotionRequest(
+                                        WorkspaceOperationToken(developOwner, developRevision), developSource.identity, document
+                                    )
                                 }
                             }
                         } else null,
@@ -6556,28 +6567,32 @@ fun PhotoEditorScreen(
                 }
             }
 
-            hdrMotionToken?.takeIf {
-                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
-            }?.let { token ->
+            hdrMotionRequest?.takeIf {
+                it.matches(photoOwnerId, contentRevision, precisionSource) && pendingDeparture == null
+            }?.let { request ->
+                val token = request.token
                 (precisionSource as? RegularHdrSource)?.let { source ->
-                    key(token.operationId) {
-                        RegularHdrMotionDialog(source, onCancel = {
-                            if (hdrMotionToken == token) hdrMotionToken = null
+                    key(token.operationId, source) {
+                        fun ownsRevision() = hdrMotionRequest === request && photoOwnerId == token.ownerId &&
+                            contentRevision == token.contentRevision && precisionSource === source &&
+                            document == request.document && gestureStart == null &&
+                            !busy && !exporting && pendingDeparture == null && switchRequest == null &&
+                            workspaceNavigation.current == WorkspaceMode.PHOTO
+                        RegularHdrMotionDialog(source, request.document, ::ownsRevision, onCancel = {
+                            if (hdrMotionRequest === request) hdrMotionRequest = null
                         }, onAdopt = adopt@{ stage ->
-                            if (hdrMotionToken != token || photoOwnerId != token.ownerId ||
-                                contentRevision != token.contentRevision || precisionSource !== source ||
-                                busy || exporting || pendingDeparture != null || switchRequest != null ||
-                                gestureStart != null || workspaceNavigation.current != WorkspaceMode.PHOTO) return@adopt false
+                            if (!ownsRevision()) return@adopt false
                             val root = standaloneRegularRoot() ?: return@adopt false
                             val prior = captureNativeWork(NativeWorkMode.REGULAR)
                             val old = prior.regular ?: return@adopt false
                             val revised = stage.revisedRecipe ?: return@adopt false
                             val retained = source.recipe
                             if (prior.id != root.ref.id || old.precision != source.identity ||
+                                old.document != request.document ||
                                 !RegularHdrDevelop.canAdoptRevision(retained, revised)) return@adopt false
                             val candidate = PhotoReplacement(stage.uri, edits = old.document,
                                 precisionFormat = RegularPrecisionFormat.HDR_FLOAT, hdrMerge = stage, reblendPrior = prior)
-                            hdrMotionToken = null
+                            hdrMotionRequest = null
                             pendingDeparture = PhotoDeparture(token, PhotoDepartureKind.REPLACE_PHOTO, replacement = candidate)
                             openPreparedPhoto(candidate)
                             true

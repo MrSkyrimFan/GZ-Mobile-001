@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
@@ -59,13 +60,17 @@ import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
 import com.greenezone.gzphotoeditor.editor.hdrGainmapPreview
 import com.greenezone.gzphotoeditor.editor.hdrSdrJpegSettings
 import com.greenezone.gzphotoeditor.editor.supportsRegularHdrPreview
 import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
+import com.greenezone.gzphotoeditor.editor.writeHdrPqPng
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
+import com.greenezone.gzphotoeditor.ui.prepareHdrMotionRevision
+import com.greenezone.gzphotoeditor.ui.verifyHdrMotionRevision
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataInputStream
@@ -74,6 +79,8 @@ import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
@@ -130,6 +137,139 @@ class AndroidRegularHdrRouteTest {
             assertEquals(0, AndroidColor.blue(highlighted))
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    private class RevisionCleanup(private val identity: (File) -> Pair<Long, Long>) : Closeable {
+        private val actions = ArrayList<() -> Unit>(12)
+        fun onClose(action: () -> Unit) { actions.add(action) }
+
+        fun acquired(path: Path): File {
+            var key: Pair<Long, Long>? = null
+            onClose {
+                check(key != null && identity(path.toFile()) == key) { "HDR fixture path changed" }
+                Files.delete(path) // Nonrecursive. Leave any unexpected child in place.
+            }
+            return path.toFile().also { key = identity(it) }
+        }
+
+        override fun close() {
+            var first: Throwable? = null
+            for (release in actions.asReversed()) {
+                try {
+                    release()
+                } catch (failure: Throwable) {
+                    val prior = first
+                    if (prior == null) first = failure
+                    else if (prior !== failure) prior.addSuppressed(failure)
+                }
+            }
+            first?.let { throw it }
+        }
+    }
+
+    @Test fun stagedHdrMotionPreviewUsesCapturedHighlightsAndDeliversTheRevisedPqPixels() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        RevisionCleanup { file -> Os.lstat(file.path).let { it.st_dev to it.st_ino } }.use { owned ->
+            val providerRoot = File(target.filesDir, "regular-hdr-v1").toPath()
+            if (!Files.isDirectory(providerRoot, LinkOption.NOFOLLOW_LINKS)) {
+                owned.acquired(Files.createDirectory(providerRoot))
+            }
+            val root = owned.acquired(Files.createTempDirectory(providerRoot, "revision-preview-"))
+            fun directory(name: String) = owned.acquired(Files.createDirectory(root.toPath().resolve(name)))
+            fun file(name: String) = owned.acquired(Files.createFile(root.toPath().resolve(name)))
+            val scratch = directory("scratch")
+            val stages = directory("regular-hdr-v1")
+            // prepareHdr retires stale parts under applicationContext.filesDir. Never give it the shared folder.
+            val scoped = object : ContextWrapper(target) {
+                override fun getApplicationContext(): Context = this
+                override fun getFilesDir(): File = root
+                override fun getCacheDir(): File = scratch
+            }
+            val authority = target.packageName + ".hdrmerge"
+            fun uri(file: File) = FileProvider.getUriForFile(target, authority, file)
+            fun read(location: Uri) = requireNotNull(target.contentResolver.openInputStream(location)).use { it.readBytes() }
+            val shortBytes = bracket(-1.0, 3, -2)
+            val referenceBytes = bracket(0.0, 0, 0)
+            fun original(name: String, bytes: ByteArray) = file(name).apply {
+                writeBytes(bytes)
+                assertArrayEquals(bytes, read(uri(this)))
+            }
+            val short = original("short.png", shortBytes)
+            val reference = original("reference.png", referenceBytes)
+            fun input(file: File, stops: Double) = RegularHdrDevelop.Bracket(uri(file).toString(), stops,
+                file.inputStream().use { RegularHdrDevelop.openBracket(it, file.length()) })
+            val prepared = RegularHdrDevelop.prepare(listOf(input(short, -1.0), input(reference, 0.0)), reference = 1)
+            val saved = file("original.gzhdr")
+            saved.outputStream().use { RegularHdrSource.write(it, prepared.recipe, prepared.plan) }
+            val retained = RegularHdrSource.open(read(uri(saved)).inputStream())
+            assertEquals(RegularHdrAlignment.Crop(0, 2, 61, 62), retained.recipe.crop)
+            assertEquals(listOf(sha(shortBytes), sha(referenceBytes)), retained.recipe.inputs.map { it.identity.sha256 })
+            assertEquals(uri(saved), FileProvider.getUriForFile(scoped.applicationContext, authority, saved))
+            val document = EditDocument(precisionTone = RegularPrecisionToneEdits(highlightsEv = -.75f))
+            val stops = listOf(-.75, 0.0)
+            val strong = RegularHdrMerge.MotionProtection.STRONG
+            val offsets = retained.recipe.inputs.map { it.offset }
+            fun prepare(requested: List<RegularHdrAlignment.Offset>) = runBlocking {
+                prepareHdrMotionRevision(scoped, retained, strong, stops, requested, document).also { result ->
+                    // The returned stage is ours until submission. This test never submits it.
+                    owned.onClose {
+                        result.stage.discard()
+                        check(requireNotNull(stages.list()).isEmpty()) { "HDR revision stage did not retire" }
+                    }
+                    owned.onClose { result.image.asAndroidBitmap().recycle() }
+                }
+            }
+            fun checkOriginals() {
+                assertEquals(retained.identity.sha256, sha(read(uri(saved))))
+                assertArrayEquals(shortBytes, read(uri(short)))
+                assertArrayEquals(referenceBytes, read(uri(reference)))
+            }
+
+            // Moving the short image one more column would read column 64 of a 64-wide input.
+            assertEquals(listOf(RegularHdrAlignment.Offset(3, -2), RegularHdrAlignment.Offset(0, 0)), offsets)
+            val outside = listOf(RegularHdrAlignment.Offset(4, -2), offsets[1])
+            assertThrows(IllegalArgumentException::class.java) { prepare(outside) }
+            assertTrue(requireNotNull(stages.list()).isEmpty())
+            assertTrue(requireNotNull(scratch.list()).isEmpty())
+            checkOriginals()
+
+            val motion = prepare(offsets)
+            val stage = motion.stage
+            assertEquals(uri(requireNotNull(stages.listFiles()).single()), stage.uri)
+            val revised = RegularHdrSource.open(read(stage.uri).inputStream(), stage.identity)
+            val image = motion.image.asAndroidBitmap()
+            runBlocking { verifyHdrMotionRevision(scoped, stage) }
+            assertEquals(strong, revised.recipe.motionProtection)
+            assertEquals(stops, revised.recipe.inputs.map { it.stops })
+            assertEquals(retained.recipe.crop, revised.recipe.crop)
+            assertEquals(retained.recipe.inputs.map { it.offset }, revised.recipe.inputs.map { it.offset })
+            val row = FloatArray(61 * 3)
+            revised.readLinearRow(26, row)
+            assertEquals(1.05112f, row[31 * 3], .00015f)
+            revised.readLinearRow(27, row)
+            assertEquals(.16f, row[13 * 3], .00015f)
+            // Short capture red .625 gains 2^.75, then Highlights reverses that gain.
+            // Ignoring the document yields (255,243,223), developing the old merge yields (224,208,191).
+            assertEquals(61, image.width)
+            assertEquals(62, image.height)
+            assertEquals(AndroidColor.rgb(207, 193, 177), image.getPixel(31, 26))
+            assertEquals(AndroidColor.rgb(111, 103, 94), image.getPixel(13, 27))
+
+            val output = file("revised.png")
+            requireNotNull(target.contentResolver.openOutputStream(uri(output), "wt")).use { stream ->
+                revised.writeHdrPqPng(stream, document, scratch)
+            }
+            val png = read(uri(output))
+            fun assertPq(x: Int, y: Int, expected: IntArray) {
+                val actual = readHdrPqPixel(png, x, y)
+                // Independent ST 2084 values at 203 nits per white, allowing for bracket quantization.
+                for (c in 0..2) assertEquals("PQ ($x,$y) channel $c",
+                    expected[c].toDouble(), actual[c].toDouble(), 2.0)
+            }
+            assertPq(31, 26, intArrayOf(34445, 33862, 32686))
+            assertPq(13, 27, intArrayOf(25836, 25316, 24275))
+            checkOriginals()
         }
     }
 
