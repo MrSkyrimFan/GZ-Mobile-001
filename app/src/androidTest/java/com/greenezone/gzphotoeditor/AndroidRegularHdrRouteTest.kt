@@ -11,20 +11,35 @@ import android.graphics.ColorSpace
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
+import android.view.View
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.*
@@ -78,6 +93,7 @@ import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
 import com.greenezone.gzphotoeditor.editor.writeHdrPqPng
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
+import com.greenezone.gzphotoeditor.ui.RegularHdrMotionDialog
 import com.greenezone.gzphotoeditor.ui.prepareHdrMotionRevision
 import com.greenezone.gzphotoeditor.ui.verifyHdrMotionRevision
 import java.io.ByteArrayOutputStream
@@ -94,6 +110,7 @@ import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.CRC32
 import java.util.zip.InflaterInputStream
@@ -101,9 +118,16 @@ import kotlin.math.ln
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -284,6 +308,1008 @@ class AndroidRegularHdrRouteTest {
             assertPq(13, 27, intArrayOf(25836, 25316, 24275))
             checkOriginals()
         }
+    }
+
+    private class DialogBudget {
+        // One deadline includes fixture setup. Reserve the final 10 s for cancellation and teardown.
+        private val end = SystemClock.elapsedRealtime() + 100_000L
+        private val first = AtomicReference<Throwable?>()
+
+        fun record(error: Throwable) {
+            if (!first.compareAndSet(null, error)) {
+                val cause = requireNotNull(first.get())
+                if (cause !== error) cause.addSuppressed(error)
+            }
+        }
+
+        fun <T> guarded(block: () -> T): T = try {
+            block()
+        } catch (error: Throwable) {
+            record(error)
+            throw requireNotNull(first.get())
+        }
+
+        fun left() = end - SystemClock.elapsedRealtime()
+
+        fun finished() {
+            first.get()?.let { throw it }
+            check(left() > 0L) { "HDR cleanup exceeded the route deadline" }
+        }
+
+        fun remaining(phase: String): Long {
+            first.get()?.let { throw it }
+            val available = left() - 10_000L
+            if (available <= 0L) throw AssertionError("HDR deadline: $phase")
+            return available
+        }
+    }
+
+    private inner class DialogCalls {
+        val pin = AtomicReference<DialogPin?>()
+        val first = AtomicInteger()
+        val second = AtomicInteger()
+        val armed = AtomicBoolean()
+        val live = AtomicBoolean()
+        val rejected = AtomicReference<Uri?>()
+
+        fun expect(phase: String, count: Int) {
+            val one = first.get()
+            val two = second.get()
+            val active = live.get()
+            val recorded = rejected.get() != null
+            check(one == 0 && two == count && active == (count == 1) && recorded == (count == 1)) {
+                "$phase: expected visits 0/$count and live dispatch only on rejection, " +
+                    "got $one/$two live=$active hasStage=$recorded"
+            }
+        }
+    }
+
+    // Only retain safe observations made by this attempt. Never fetch another node on failure.
+    private class DialogTrace(val phase: String) {
+        private var attempts = 0
+        private var completed = 0
+        private var first: String? = null
+        private var last = "no completed sample"
+        private var current = "no sample"
+        private var detail = "not started"
+        private var owner = "not observed"
+
+        fun owner(value: String) { owner = value }
+
+        fun note(value: String) { detail = value }
+
+        fun begin() {
+            attempts++
+            current = "partial"
+            note("started")
+        }
+
+        fun finish(mismatch: String?): Boolean {
+            completed++
+            if (mismatch != null && first == null) first = "$mismatch ($owner)"
+            current = if (mismatch == null) "matched" else "mismatch"
+            last = mismatch ?: "matched"
+            return mismatch == null
+        }
+
+        fun evidence() = "$phase: attempted=$attempts completed=$completed current=$current " +
+            "owner=$owner detail=$detail firstMismatch=$first last=$last"
+
+        fun <T> traced(block: () -> T): T = try {
+            block()
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("Timed out: ${evidence()}", timeout)
+        } catch (failure: Throwable) {
+            failure.addSuppressed(AssertionError(evidence()))
+            throw failure
+        }
+    }
+
+    @Test fun mountedHdrMotionShowsCapturedHighlightsAndRejectsStaleAdoption() {
+        val budget = DialogBudget()
+        budget.guarded { mountHdrDialog(budget) }
+        budget.finished()
+    }
+
+    // This selector owns only its isolated tree. Failed setup or exercise closes readers
+    // but keeps all inputs. Retire nothing until the entire tree is known and quiescent.
+    private class DialogInputs(private val budget: DialogBudget) : Closeable {
+        private val directories = linkedMapOf<File, Pair<Long, Long>>()
+        private val originals = linkedMapOf<File, Original>()
+
+        private class Original(val file: File, val bytes: ByteArray) : Closeable {
+            private val key = Os.lstat(file.path).let { it.st_dev to it.st_ino }
+            private val input = java.io.FileInputStream(file)
+            private var closing = false
+
+            fun checkIdentity() {
+                for (stat in listOf(Os.lstat(file.path), Os.fstat(input.fd))) {
+                    check(OsConstants.S_ISREG(stat.st_mode) && stat.st_nlink.toLong() == 1L &&
+                        stat.st_size == bytes.size.toLong() && (stat.st_dev to stat.st_ino) == key) {
+                        "Dialog input identity changed"
+                    }
+                }
+            }
+
+            fun verify() {
+                checkIdentity()
+                input.channel.position(0L)
+                val actual = ByteArray(bytes.size)
+                DataInputStream(input).readFully(actual)
+                check(input.read() == -1 && actual.contentEquals(bytes)) { "Dialog input bytes changed" }
+                checkIdentity()
+            }
+
+            fun unlink() {
+                checkIdentity()
+                Files.delete(file.toPath())
+                check(Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS) &&
+                    Os.fstat(input.fd).st_nlink.toLong() == 0L) { "Dialog input not retired" }
+                close()
+            }
+
+            override fun close() {
+                if (closing) return
+                closing = true
+                val descriptor = input.fd
+                input.close()
+                check(!descriptor.valid()) { "Dialog reader still open" }
+            }
+        }
+
+        private fun directoryKey(file: File): Pair<Long, Long> {
+            val stat = Os.lstat(file.path)
+            check(OsConstants.S_ISDIR(stat.st_mode)) { "Dialog directory replaced" }
+            return stat.st_dev to stat.st_ino
+        }
+
+        fun directory(path: Path): File = path.toFile().also { directories[it] = directoryKey(it) }
+
+        fun original(root: File, name: String, bytes: ByteArray): File {
+            check(bytes.size in 1..65_536)
+            val file = Files.write(root.toPath().resolve(name), bytes,
+                StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).toFile()
+            val original = Original(file, bytes)
+            originals[file] = original
+            original.verify()
+            return file
+        }
+
+        fun retire(root: File, stages: File, scratch: File) {
+            fun verifyTree() {
+                budget.finished()
+                for ((dir, key) in directories) {
+                    check(directoryKey(dir) == key) { "Dialog directory identity changed" }
+                }
+                val parent = requireNotNull(root.parentFile)
+                if (parent in directories) {
+                    check(requireNotNull(parent.listFiles()).singleOrNull() == root) { "Dialog parent changed" }
+                }
+                for (empty in listOf(stages, scratch)) {
+                    check(requireNotNull(empty.list()).isEmpty()) { "Dialog stages still present" }
+                }
+                check(requireNotNull(root.listFiles()).toSet() == originals.keys + stages + scratch) {
+                    "Unexpected dialog inventory"
+                }
+                for (original in originals.values) original.verify()
+                budget.finished()
+            }
+            check(originals.size == 3)
+            for (file in originals.keys.toList().asReversed()) {
+                verifyTree()
+                originals.getValue(file).unlink()
+                originals.remove(file)
+            }
+            verifyTree()
+            for (dir in directories.keys.toList().asReversed()) {
+                budget.finished()
+                check(directoryKey(dir) == directories.getValue(dir) && requireNotNull(dir.list()).isEmpty()) {
+                    "Dialog directory changed or not empty"
+                }
+                Files.delete(dir.toPath())
+                check(Files.notExists(dir.toPath(), LinkOption.NOFOLLOW_LINKS)) { "Directory not retired" }
+                directories.remove(dir)
+            }
+            budget.finished()
+        }
+
+        override fun close() {
+            // Readers are independent. A reader failure must never trigger more deletion.
+            var first: Throwable? = null
+            for (original in originals.values) {
+                try {
+                    original.close()
+                } catch (error: Throwable) {
+                    val prior = first
+                    if (prior == null) first = error else if (prior !== error) prior.addSuppressed(error)
+                }
+            }
+            first?.let { throw it }
+        }
+    }
+
+    private fun mountHdrDialog(budget: DialogBudget) {
+        check(Looper.myLooper() != Looper.getMainLooper())
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        var retired = true
+        DialogInputs(budget).use { owned ->
+            val providerRoot = File(target.filesDir, "regular-hdr-v1").toPath()
+            if (!Files.isDirectory(providerRoot, LinkOption.NOFOLLOW_LINKS)) {
+                owned.directory(Files.createDirectory(providerRoot))
+            }
+            val root = owned.directory(Files.createTempDirectory(providerRoot, "motion-dialog-"))
+            val scratch = owned.directory(Files.createDirectory(root.toPath().resolve("scratch")))
+            val stages = owned.directory(Files.createDirectory(root.toPath().resolve("regular-hdr-v1")))
+            val scoped = object : ContextWrapper(target) {
+                override fun getApplicationContext(): Context = this
+                override fun getFilesDir(): File = root
+                override fun getCacheDir(): File = scratch
+            }
+            val authority = target.packageName + ".hdrmerge"
+            fun uri(file: File) = FileProvider.getUriForFile(target, authority, file)
+            fun read(file: File): ByteArray {
+                val stat = Os.lstat(file.path)
+                check(OsConstants.S_ISREG(stat.st_mode)) { "Expected private regular input" }
+                check(stat.st_nlink.toLong() == 1L) { "Expected single-link input" }
+                check(stat.st_size in 1L..65_536L) { "Unexpected fixture length ${stat.st_size}" }
+                val bytes = ByteArray(stat.st_size.toInt())
+                DataInputStream(checkNotNull(target.contentResolver.openInputStream(uri(file)))).use { input ->
+                    input.readFully(bytes)
+                    check(input.read() == -1) { "Fixture changed during read" }
+                }
+                return bytes
+            }
+            val shortBytes = bracket(-1.0, 3, -2)
+            val referenceBytes = bracket(0.0, 0, 0)
+            val short = owned.original(root, "short.png", shortBytes)
+            val reference = owned.original(root, "reference.png", referenceBytes)
+            fun input(photo: File, stops: Double) = RegularHdrDevelop.Bracket(uri(photo).toString(), stops,
+                RegularHdrDevelop.openBracket(read(photo).inputStream(), photo.length()))
+            val prepared = RegularHdrDevelop.prepare(listOf(input(short, -1.0), input(reference, 0.0)), reference = 1)
+            val savedBytes = ByteArrayOutputStream().apply {
+                RegularHdrSource.write(this, prepared.recipe, prepared.plan)
+            }.toByteArray()
+            val saved = owned.original(root, "retained.gzhdr", savedBytes)
+            assertTrue("Retained URI mismatch", uri(saved) == FileProvider.getUriForFile(scoped, authority, saved))
+            val source = RegularHdrSource.open(read(saved).inputStream())
+            assertEquals(RegularHdrAlignment.Crop(0, 2, 61, 62), source.recipe.crop)
+            fun plate(file: File, bytes: ByteArray, stops: Double, x: Int, y: Int) =
+                RegularHdrSource.Input(uri(file).toString(),
+                    RegularPrecisionSource.Identity(sha(bytes), bytes.size.toLong(), 64, 64),
+                    stops, RegularHdrAlignment.Offset(x, y), RegularPrecisionFormat.PNG16,
+                    PrecisionTiff16.ColorSpace.SRGB)
+            val base = plate(short, shortBytes, -1.0, 3, -2)
+            val fixed = plate(reference, referenceBytes, 0.0, 0, 0)
+            val crop = RegularHdrAlignment.Crop(0, 2, 61, 62)
+            val retainedRecipe = RegularHdrSource.Recipe(crop, fixed.identity.sha256, listOf(base, fixed))
+            verifyDialogRecipe("Original merge", retainedRecipe, source.recipe)
+            val expectedRecipe = RegularHdrSource.Recipe(crop, fixed.identity.sha256,
+                listOf(base.copy(stops = -.75), fixed), RegularHdrMerge.MotionProtection.STRONG)
+            val document = EditDocument(precisionTone = RegularPrecisionToneEdits(highlightsEv = -.75f))
+            val showing = mutableIntStateOf(1)
+            val dismissed = AtomicInteger()
+            val mounted = AtomicBoolean()
+            val calls = DialogCalls()
+            val owner = SupervisorJob()
+            val ui = AndroidUiDispatcher.Main + owner + CoroutineExceptionHandler { _, cause -> budget.record(cause) }
+            val parent = Recomposer(ui)
+            var closed = true
+            Closeable {
+                parent.cancel()
+                owner.cancel()
+                val drained = runBlocking {
+                    withTimeoutOrNull(budget.left()) {
+                        parent.join()
+                        owner.join()
+                        true
+                    }
+                }
+                val inTime = budget.left() > 0L
+                check(drained == true && closed && !mounted.get() && inTime) {
+                    "HDR host retirement: jobs=$drained, closed=$closed, mounted=${mounted.get()}, in time=$inTime"
+                }
+                retired = true
+            }.use {
+                retired = false
+                budget.guarded {
+                    budget.remaining("start runner")
+                    val runner = compose.runOnUiThread {
+                        budget.remaining("launch recomposer")
+                        CoroutineScope(ui).launch(start = CoroutineStart.UNDISPATCHED) {
+                            parent.runRecomposeAndApplyChanges()
+                        }
+                    }
+                    fun running(phase: String): Long {
+                        val remaining = budget.remaining(phase)
+                        val state = parent.currentState.value
+                        check(runner.isActive && owner.isActive &&
+                            (state == Recomposer.State.Idle || state == Recomposer.State.PendingWork)) {
+                            "$phase: runner=${runner.isActive}, owner=${owner.isActive}, state=$state"
+                        }
+                        return remaining
+                    }
+                    running("launch activity")
+                    closed = false
+                    val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+                    Closeable { scenario.close(); closed = true }.use {
+                        budget.guarded {
+                            running("before mounting")
+                            lateinit var decor: View
+                            scenario.onActivity { activity ->
+                                running("attach host")
+                                decor = activity.window.decorView
+                                val host = object : ContextWrapper(activity) {
+                                    override fun getApplicationContext(): Context = scoped
+                                    override fun getFilesDir(): File = root
+                                    override fun getCacheDir(): File = scratch
+                                }
+                                activity.setContent(parent = parent) {
+                                    DisposableEffect(Unit) {
+                                        mounted.set(true)
+                                        onDispose { mounted.set(false) }
+                                    }
+                                    CompositionLocalProvider(LocalContext provides host) {
+                                        MaterialTheme(colorScheme = darkColorScheme()) {
+                                            val visit = showing.intValue
+                                            if (visit != 0) key(visit) {
+                                                DisposableEffect(visit) { onDispose { dismissed.set(visit) } }
+                                                RegularHdrMotionDialog(source, document,
+                                                    ownsRevision = { showing.intValue == visit },
+                                                    onCancel = { if (showing.intValue == visit) showing.intValue = 0 },
+                                                    onAdopt = { stage ->
+                                                        if (visit == 1) {
+                                                            calls.first.incrementAndGet()
+                                                        } else {
+                                                            calls.second.incrementAndGet()
+                                                            calls.live.set(visit == 2 && showing.intValue == 2 &&
+                                                                dismissed.get() == 1 && calls.armed.get() &&
+                                                                Looper.myLooper() == Looper.getMainLooper())
+                                                            calls.rejected.set(stage.uri)
+                                                            try {
+                                                                check(calls.live.get()) { "Unexpected callback owner" }
+                                                                running("live entry")
+                                                                checkNotNull(calls.pin.get()).capture(
+                                                                    stage.uri, stage.identity, stage.revisedRecipe, budget)
+                                                                running("live capture")
+                                                            } catch (failure: Throwable) {
+                                                                // Let the dialog discard its own stage.
+                                                                budget.record(failure)
+                                                            }
+                                                        }
+                                                        false
+                                                    })
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            fun settle(phase: String) {
+                                check(Looper.myLooper() != Looper.getMainLooper())
+                                val trace = DialogTrace(phase)
+                                trace.traced {
+                                    val ready = runBlocking {
+                                        withTimeoutOrNull(running(phase)) {
+                                            trace.owner("showing=${showing.intValue} disposed=${dismissed.get()}")
+                                            trace.note("apply notifications")
+                                            withContext(AndroidUiDispatcher.Main) {
+                                                running(phase)
+                                                Snapshot.sendApplyNotifications()
+                                            }
+                                            trace.note("await idle")
+                                            running(phase)
+                                            parent.awaitIdle()
+                                            trace.note("await frame")
+                                            running(phase)
+                                            withContext(AndroidUiDispatcher.Main) {
+                                                do {
+                                                    val visible = withFrameNanos {
+                                                        trace.begin()
+                                                        running(phase)
+                                                        val attached = decor.isAttachedToWindow
+                                                        val laidOut = decor.isLaidOut
+                                                        val shown = decor.isShown
+                                                        val active = mounted.get()
+                                                        val width = decor.width
+                                                        val height = decor.height
+                                                        val frame = "mounted=$active attached=$attached layout=$laidOut " +
+                                                            "shown=$shown decor=${width}x$height"
+                                                        trace.note(frame)
+                                                        val good = attached && laidOut && shown && active &&
+                                                            width > 0 && height > 0
+                                                        val matched = trace.finish(if (good) null else
+                                                            "need mounted attached laid out shown positive size, got $frame")
+                                                        running(phase)
+                                                        matched
+                                                    }
+                                                } while (!visible)
+                                            }
+                                            true
+                                        }
+                                    }
+                                    running(phase)
+                                    check(ready == true) { "No settled HDR frame: ${trace.evidence()}" }
+                                }
+                            }
+                            settle("initial mount")
+                            exerciseHdrDialog(showing, dismissed, calls, ::running, ::settle,
+                                stages, ::uri, ::read, expectedRecipe)
+                            settle("final disposal")
+                            compose.waitForIdle()
+                            running("terminal editor idle")
+                        }
+                    }
+                }
+            }
+            budget.finished()
+            check(retired) { "HDR host did not retire. Preserving its private inputs." }
+            calls.expect("after host retirement", 1)
+            assertTrue(requireNotNull(stages.list()).isEmpty())
+            assertTrue(requireNotNull(scratch.list()).isEmpty())
+            check(source.identity.sha256 == sha(read(saved))) { "Retained merge changed" }
+            check(shortBytes.contentEquals(read(short))) { "Short plate changed" }
+            check(referenceBytes.contentEquals(read(reference))) { "Reference plate changed" }
+            owned.retire(root, stages, scratch)
+        }
+    }
+
+    private class DialogStage(
+        val file: File, val uri: Uri, val key: Pair<Long, Long>, val bytes: ByteArray,
+        val identity: RegularPrecisionSource.Identity, val recipe: RegularHdrSource.Recipe
+    ) {
+        fun attributes(phase: String, stat: android.system.StructStat, links: Long) {
+            check(OsConstants.S_ISREG(stat.st_mode)) { "$phase expected regular file" }
+            check(stat.st_nlink.toLong() == links) { "$phase expected $links links, got ${stat.st_nlink}" }
+            check((stat.st_dev to stat.st_ino) == key) { "$phase file key mismatch" }
+            check(stat.st_size == bytes.size.toLong()) {
+                "$phase expected ${bytes.size} bytes, got ${stat.st_size}"
+            }
+        }
+    }
+
+    private fun verifyDialogRecipe(
+        phase: String, expected: RegularHdrSource.Recipe, actual: RegularHdrSource.Recipe
+    ) {
+        check(actual.crop == expected.crop) { "$phase crop mismatch" }
+        check(actual.referenceSha256 == expected.referenceSha256) { "$phase reference mismatch" }
+        check(actual.motionReferenceSha256 == expected.motionReferenceSha256) { "$phase motion reference mismatch" }
+        check(actual.motionProtection == expected.motionProtection) { "$phase protection mismatch" }
+        check(actual.motionRegion == expected.motionRegion) { "$phase local motion mismatch" }
+        check(actual.secondaryMotionRegion == expected.secondaryMotionRegion) { "$phase second motion mismatch" }
+        check(actual.inputs.size == expected.inputs.size) { "$phase plate count mismatch" }
+        expected.inputs.forEachIndexed { index, plate ->
+            val current = actual.inputs[index]
+            check(current.uri == plate.uri) { "$phase plate $index URI mismatch" }
+            check(current.identity == plate.identity) { "$phase plate $index identity mismatch" }
+            check(current.stops.toBits() == plate.stops.toBits()) { "$phase plate $index exposure mismatch" }
+            check(current.offset == plate.offset) { "$phase plate $index offset mismatch" }
+            check(current.format == plate.format) { "$phase plate $index format mismatch" }
+            check(current.colorSpace == plate.colorSpace) { "$phase plate $index color space mismatch" }
+        }
+    }
+
+    // Pin the private file across both actions. Capture exactly one bounded snapshot,
+    // allowing positive short reads during dispatch before onAdopt returns false.
+    private inner class DialogPin(val stage: DialogStage, private val input: java.io.FileInputStream) {
+        private val fd = input.fd
+        private val channel = input.channel
+        private val bytes = ByteBuffer.allocate(stage.bytes.size + 1)
+        private var identity: RegularPrecisionSource.Identity? = null
+        private var recipe: RegularHdrSource.Recipe? = null
+        @Volatile private var captured = false
+
+        fun linked(phase: String) {
+            stage.attributes("$phase path", Os.lstat(stage.file.path), 1L)
+            stage.attributes("$phase descriptor", Os.fstat(fd), 1L)
+        }
+
+        fun capture(
+            uri: Uri, delivered: RegularPrecisionSource.Identity?, revised: RegularHdrSource.Recipe?,
+            budget: DialogBudget
+        ) {
+            check(!captured) { "Duplicate live dispatch" }
+            check(uri == stage.uri) { "Live dispatch URI mismatch" }
+            linked("Live entry")
+            identity = delivered
+            recipe = revised
+            val size = stage.bytes.size
+            while (bytes.position() < size) {
+                budget.remaining("live positional read")
+                val offset = bytes.position()
+                val count = channel.read(bytes, offset.toLong())
+                check(count in 1..(size - offset) && bytes.position() == offset + count) {
+                    "Live read expected positive progress to $size bytes, offset=$offset count=$count"
+                }
+            }
+            budget.remaining("live positional EOF")
+            check(channel.read(bytes, size.toLong()) == -1) { "Live snapshot did not end at $size bytes" }
+            check(bytes.asReadOnlyBuffer().apply { flip() } == ByteBuffer.wrap(stage.bytes)) {
+                "Live snapshot bytes changed"
+            }
+            budget.remaining("live snapshot complete")
+            linked("Live snapshot")
+            captured = true
+        }
+
+        fun rejected() {
+            check(Looper.myLooper() != Looper.getMainLooper())
+            check(captured) { "No live file observation" }
+            check(identity == stage.identity) { "Dispatched source identity mismatch" }
+            verifyDialogRecipe("Dispatched stage", stage.recipe, checkNotNull(recipe) { "Missing revised recipe" })
+            check(bytes.position() == stage.bytes.size &&
+                bytes.array().copyOf(stage.bytes.size).contentEquals(stage.bytes)) { "Dispatched bytes changed" }
+            check(Files.notExists(stage.file.toPath(), LinkOption.NOFOLLOW_LINKS)) { "Rejected path not absent" }
+            stage.attributes("Rejected descriptor", Os.fstat(fd), 0L)
+            // Positional capture leaves the sequential position at zero.
+            val retained = ByteArray(stage.bytes.size)
+            DataInputStream(input).readFully(retained)
+            check(input.read() == -1) { "Rejected descriptor grew" }
+            check(retained.contentEquals(stage.bytes)) { "Rejected descriptor bytes changed" }
+            stage.attributes("Rejected EOF", Os.fstat(fd), 0L)
+        }
+    }
+
+    private enum class MotionUse { VIEW, TOUCH, EDIT }
+
+    // Freeze the visit and its vertical owner, not a text field's own horizontal scroll.
+    private class MotionFrame(val row: SemanticsNode, dialog: SemanticsNode, inside: Boolean, use: MotionUse) {
+        private val chain = generateSequence(row.parent) { it.parent }.toList()
+        private val owners = chain.filter { SemanticsProperties.VerticalScrollAxisRange in it.config }
+        private val owner = owners.singleOrNull()
+        private val axis = owner?.config?.getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+        val root = checkNotNull(row.root)
+        val viewport = owner?.boundsInRoot
+        val scroll = owner?.config?.getOrNull(SemanticsActions.ScrollByOffset)
+        val offset = axis?.value?.invoke() ?: 0f
+        val limit = axis?.maxValue?.invoke() ?: 0f
+        val origin = row.positionInRoot
+        val size = row.size
+        private val clip = row.boundsInRoot
+
+        private fun same(a: SemanticsNode, b: SemanticsNode) =
+            a.id == b.id && a.layoutInfo === b.layoutInfo && a.root === b.root
+
+        init {
+            val actual = chain.single { isDialog().matches(it) }
+            check(same(actual, dialog)) { "Motion dialog changed" }
+            check(owners.size == (if (inside) 1 else 0)) { "Unexpected Motion scroll hierarchy" }
+            if (owner != null) {
+                check(chain.indexOf(owner) < chain.indexOf(actual) && scroll != null)
+                check(!checkNotNull(axis).reverseScrolling && limit.isFinite() && offset in 0f..limit)
+            }
+            for (node in listOfNotNull(row, owner, actual)) {
+                check(node.root === root) { "Motion root changed" }
+                check(node.layoutInfo.isAttached) { "Motion target detached" }
+                check(node.layoutInfo.isPlaced) { "Motion target not placed" }
+            }
+            check(SemanticsProperties.Disabled !in row.config) { "Disabled Motion target" }
+            when (use) {
+                MotionUse.TOUCH -> checkNotNull(row.config.getOrNull(SemanticsActions.OnClick)?.action)
+                MotionUse.EDIT -> checkNotNull(row.config.getOrNull(SemanticsActions.SetText)?.action)
+                MotionUse.VIEW -> Unit
+            }
+            check(size.width > 0 && size.height > 0 && origin.x.isFinite() && origin.y.isFinite())
+        }
+
+        fun stable(first: MotionFrame) {
+            check(same(row, first.row) && root === first.root) { "Motion target changed" }
+            if (owner != null) check(same(owner, checkNotNull(first.owner))) { "Motion column changed" }
+            check(size == first.size && viewport == first.viewport && limit == first.limit &&
+                origin.x == first.origin.x) { "Motion layout changed" }
+        }
+
+        fun distance(): Float {
+            val area = viewport ?: return 0f
+            check(area.height >= size.height && origin.x >= area.left && origin.x + size.width <= area.right) {
+                "Motion target cannot fit"
+            }
+            if (origin.y >= area.top && origin.y + size.height <= area.bottom) return 0f
+            val delta = (origin.y + size.height / 2f - area.center.y).coerceIn(-offset, limit - offset)
+            check(delta.isFinite() && delta != 0f) { "No Motion scroll available" }
+            return delta
+        }
+
+        fun displayed() {
+            check(distance() == 0f && clip.width == size.width.toFloat() && clip.height == size.height.toFloat()) {
+                "Motion target clipped"
+            }
+        }
+    }
+
+    private fun exerciseHdrDialog(
+        showing: MutableIntState, dismissed: AtomicInteger, calls: DialogCalls,
+        timeLeft: (String) -> Long, frame: (String) -> Unit,
+        stages: File, uri: (File) -> Uri, read: (File) -> ByteArray, expected: RegularHdrSource.Recipe
+    ) {
+        val preview = "regular-hdr-motion-preview"
+        val adopt = "regular-hdr-motion-adopt"
+        val cancel = "regular-hdr-motion-cancel"
+        val status = "regular-hdr-motion-status"
+        var visit = 1
+        fun running(phase: String) = timeLeft("visit $visit $phase")
+        fun settle(phase: String) = frame("visit $visit $phase")
+        fun count(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().size
+        fun await(phase: String, sample: DialogTrace.() -> String?) {
+            val trace = DialogTrace("visit $visit $phase")
+            trace.traced {
+                compose.waitUntil(running(phase)) {
+                    running(phase)
+                    trace.begin()
+                    trace.owner("expected visit=$visit showing=${showing.intValue} disposed=${dismissed.get()} " +
+                        "consumers=${calls.first.get()}/${calls.second.get()}")
+                    val matched = trace.finish(trace.sample())
+                    running(phase)
+                    matched
+                }
+                running(phase)
+            }
+        }
+        fun observe(label: String, match: SemanticsMatcher, check: (androidx.compose.ui.semantics.SemanticsNode) -> String?) {
+            await(label) {
+                note("fetch one $label")
+                val found = compose.onAllNodes(match).fetchSemanticsNodes()
+                note("expected one $label, got ${found.size}")
+                val only = found.singleOrNull()
+                if (only == null) "expected one $label, got ${found.size}" else check(only)
+            }
+        }
+        fun present(tag: String) = observe(tag, hasTestTag(tag)) { null }
+        lateinit var dialog: SemanticsNode
+        class MotionControl(
+            val label: String, val match: SemanticsMatcher, val inside: Boolean, val use: MotionUse
+        ) {
+            private val active = visit
+            private val anchor = dialog
+            private val trace = DialogTrace("visit $active reveal $label")
+            private val first = MotionFrame(compose.onNode(match).fetchSemanticsNode(), anchor, inside, use)
+            private var delta = 0f
+            private var consumed = 0f
+            private var finalOffset = Float.NaN
+            private var finalTop = Float.NaN
+
+            private fun live() {
+                running("verify $label")
+                check(visit == active && showing.intValue == active && dismissed.get() == active - 1) {
+                    "Lost Motion visit"
+                }
+            }
+
+            private fun read(): SemanticsNode {
+                live()
+                val nodes = first.root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)
+                check(nodes.count { isDialog().matches(it) } == 1) { "Missing or duplicate Motion root" }
+                return nodes.single { match.matches(it) }
+            }
+
+            private fun verify(node: SemanticsNode): Boolean {
+                live()
+                val after = MotionFrame(node, anchor, inside, use)
+                after.stable(first)
+                val moved = first.origin.y - after.origin.y
+                val travel = after.offset - first.offset
+                trace.note("requested=$delta consumed=$consumed offset=$travel movement=$moved")
+                if (delta == 0f) {
+                    check(travel == 0f && moved == 0f)
+                } else {
+                    check(travel * delta > 0f && moved == travel &&
+                        kotlin.math.abs(travel - consumed) <= .5f && kotlin.math.abs(travel - delta) <= .5f)
+                }
+                after.displayed()
+                if (finalOffset.isNaN()) {
+                    finalOffset = after.offset
+                    finalTop = after.origin.y
+                }
+                check(after.offset == finalOffset && after.origin.y == finalTop) { "Motion moved after reveal" }
+                live()
+                return true
+            }
+
+            val action = compose.onNode(SemanticsMatcher("verified Motion $label") {
+                match.matches(it) && verify(it)
+            })
+
+            init {
+                trace.traced {
+                    trace.begin()
+                    trace.owner("visit=$active inside=$inside")
+                    trace.note("column entry")
+                    val done = runBlocking {
+                        withTimeoutOrNull(running("reveal $label")) {
+                            withContext(AndroidUiDispatcher.Main) {
+                                val before = MotionFrame(read(), anchor, inside, use)
+                                before.stable(first)
+                                check(before.offset == first.offset && before.origin == first.origin)
+                                delta = before.distance()
+                                if (delta != 0f) {
+                                    val scroll = checkNotNull(before.scroll)
+                                    trace.note("scroll requested=$delta")
+                                    live()
+                                    val used = scroll(Offset(0f, delta))
+                                    consumed = used.y
+                                    trace.note("scroll requested=$delta consumed=${used.x}/$consumed")
+                                    live()
+                                    check(used.x == 0f && delta * consumed > 0f &&
+                                        kotlin.math.abs(consumed - delta) <= .5f) { "Motion scroll mismatch" }
+                                }
+                                true
+                            }
+                        }
+                    }
+                    check(done == true) { "Motion reveal timed out" }
+                    live()
+                    settle("reveal $label")
+                    action.assertIsDisplayed().assertIsEnabled()
+                    live()
+                    trace.finish(null)
+                }
+            }
+
+            // Input dispatch follows the final node lookup. Validate the live tree again inside
+            // the dispatch block, without calling another synchronized Compose test operation.
+            fun dispatch() {
+                trace.traced {
+                    trace.begin()
+                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                        verify(read())
+                    } else {
+                        val ready = runBlocking {
+                            withTimeoutOrNull(running("confirm $label")) {
+                                withContext(AndroidUiDispatcher.Main) { verify(read()) }
+                            }
+                        }
+                        check(ready == true) { "Motion dispatch timed out" }
+                    }
+                    live()
+                    trace.finish(null)
+                }
+            }
+        }
+        fun touch(target: MotionControl) {
+            val label = target.label
+            try {
+                running("dispatch $label")
+                target.action.performTouchInput {
+                    target.dispatch()
+                    if (label == adopt) {
+                        check(visit == 2)
+                        calls.expect("before live touch", 0)
+                        check(calls.armed.compareAndSet(false, true))
+                    }
+                    running("inject $label")
+                    click(center)
+                }
+                running("injected $label")
+                settle("pressed $label")
+            } finally {
+                if (label == adopt) calls.armed.set(false)
+            }
+        }
+        fun press(tag: String) {
+            present(tag)
+            touch(MotionControl(tag, hasTestTag(tag), tag == "regular-hdr-bracket-exposures", MotionUse.TOUCH))
+        }
+        fun dismiss() {
+            press(cancel)
+            await("dismiss") {
+                val disposed = dismissed.get()
+                val showingNow = showing.intValue
+                note("disposed=$disposed showing=$showingNow reading dialogs")
+                val dialogs = count(cancel)
+                note("disposed=$disposed showing=$showingNow dialogs=$dialogs reading stages")
+                val roots = compose.onAllNodes(isDialog()).fetchSemanticsNodes().size
+                note("disposed=$disposed showing=$showingNow dialogs=$dialogs roots=$roots reading stages")
+                val remaining = requireNotNull(stages.list()).size
+                if (disposed == visit && showingNow == 0 && dialogs == 0 && roots == 0 && remaining == 0) null
+                else "expected disposed=$visit showing=0 dialogs=0 roots=0 files=0, got " +
+                    "disposed=$disposed showing=$showingNow dialogs=$dialogs roots=$roots files=$remaining"
+            }
+        }
+        fun singleStage(): File {
+            val entries = requireNotNull(stages.listFiles())
+            check(entries.size == 1) { "visit $visit expected one stage, found ${entries.size}" }
+            return entries.single()
+        }
+        fun key(file: File): Pair<Long, Long> {
+            val stat = Os.lstat(file.path)
+            check(OsConstants.S_ISREG(stat.st_mode) && stat.st_nlink.toLong() == 1L) {
+                "visit $visit expected private regular stage"
+            }
+            return stat.st_dev to stat.st_ino
+        }
+        fun verifyStage(stage: DialogStage, phase: String) {
+            running(phase)
+            fun sameFile() {
+                val file = singleStage()
+                check(file == stage.file) { "$phase: path changed" }
+                stage.attributes(phase, Os.lstat(file.path), 1L)
+                check(uri(file) == stage.uri) { "$phase: URI changed" }
+            }
+            sameFile()
+            check(read(stage.file).contentEquals(stage.bytes)) { "$phase: stage bytes changed" }
+            sameFile()
+            running(phase)
+        }
+        fun render(): DialogStage {
+            observe("motion dialog root", isDialog()) { node ->
+                dialog = node
+                null
+            }
+            present(cancel)
+            val strongLabel = hasText("Strong", substring = false)
+            observe("Strong", strongLabel) { null }
+            val strong = MotionControl("Strong", strongLabel, true, MotionUse.TOUCH)
+            touch(strong)
+            observe("Strong selection", strongLabel) { node ->
+                val selected = node.config.getOrNull(SemanticsProperties.Selected)
+                if (selected == true) null else "Strong selected=$selected"
+            }
+            compose.onNode(strongLabel).assertIsSelected()
+            press("regular-hdr-bracket-exposures")
+            val input = "regular-hdr-bracket-exposure-0"
+            present(input)
+            val field = MotionControl(input, hasTestTag(input), true, MotionUse.EDIT)
+            running("set exposure")
+            field.action.performSemanticsAction(SemanticsActions.SetText) { set ->
+                field.dispatch()
+                running("dispatch exposure")
+                assertTrue("visit $visit exposure was not handled", set(AnnotatedString("-0.75")))
+            }
+            settle("exposure edit")
+            observe("short exposure", hasTestTag(input)) { node ->
+                val value = node.config.getOrNull(SemanticsProperties.EditableText)?.text
+                if (value == "-0.75") null else "expected -0.75, present=${value != null} length=${value?.length}"
+            }
+            press("regular-hdr-motion-preview-action")
+            await("revision preview") {
+                note("reading status count")
+                val errors = count(status)
+                note("expected no status, found $errors, reading preview count")
+                if (errors != 0) throw AssertionError("Unexpected revision status count=$errors")
+                val images = count(preview)
+                if (images == 1) null else "expected one image, found $images"
+            }
+            present(adopt)
+            val image = MotionControl(preview, hasTestTag(preview), true, MotionUse.VIEW).action
+            settle("before capture")
+            observe("unclipped preview", hasTestTag(preview)) { node ->
+                val shown = node.boundsInRoot
+                val size = node.size
+                val details = "size=${size.width}x${size.height} visible=${shown.width}x${shown.height}"
+                when {
+                    !shown.width.isFinite() || !shown.height.isFinite() -> "need finite bounds, $details"
+                    size.width < 61 || size.height < 62 -> "need at least 61 x 62, $details"
+                    shown.width + 1f < size.width || shown.height + 1f < size.height ->
+                        "need entire image within 1 px, $details"
+                    else -> null
+                }
+            }
+            val bounds = image.fetchSemanticsNode().size
+            running("capture preview")
+            val capture = image.captureToImage()
+            Closeable { capture.asAndroidBitmap().recycle() }.use {
+                running("preview returned")
+                val pixels = capture.toPixelMap()
+                assertEquals(bounds.width, pixels.width)
+                assertEquals(bounds.height, pixels.height)
+                check(pixels.width >= 61 && pixels.height >= 62) { "visit $visit undersized capture" }
+                val fit = min(pixels.width / 61f, pixels.height / 62f)
+                assertTrue(fit.isFinite() && fit >= 1f)
+                val rw = (61 * fit).roundToInt()
+                val rh = (62 * fit).roundToInt()
+                val ox = ((pixels.width - rw) / 2f).roundToInt()
+                val oy = ((pixels.height - rh) / 2f).roundToInt()
+                val size = "${pixels.width}x${pixels.height}, fit=${rw}x$rh at ($ox,$oy)"
+                check(rw in 61..pixels.width && rh in 62..pixels.height &&
+                    ox in 0..(pixels.width - rw) && oy in 0..(pixels.height - rh)) {
+                    "visit $visit invalid fit: $size"
+                }
+                fun point(label: String, x: Int, y: Int, red: Int, green: Int, blue: Int) {
+                    val detail = "visit $visit $label ($x,$y) $size"
+                    check(x in ox until (ox + rw) && y in oy until (oy + rh)) { detail }
+                    val pixel = pixels[x, y]
+                    assertEquals("$detail alpha", 1f, pixel.alpha, 0f)
+                    assertEquals("$detail red", red.toDouble(), pixel.red * 255.0, 2.0)
+                    assertEquals("$detail green", green.toDouble(), pixel.green * 255.0, 2.0)
+                    assertEquals("$detail blue", blue.toDouble(), pixel.blue * 255.0, 2.0)
+                }
+                // The highlight alone also matches the original bracket at global -1 EV.
+                point("highlight", ox + (63L * rw / 122).toInt(), oy + (53L * rh / 124).toInt(),
+                    207, 193, 177)
+                // Fit center of columns 17..18 and rows 22..23. All four developed pixels
+                // are (184..185,171..172,157), versus (146..149,136..139,124..127) at -1 EV.
+                point("transition", ox + (18L * rw / 61).toInt(), oy + (23L * rh / 62).toInt(),
+                    184, 171, 157)
+            }
+            running("read rendered stage")
+            val file = singleStage()
+            val id = key(file)
+            val bytes = read(file)
+            val decoded = RegularHdrSource.open(bytes.inputStream())
+            verifyDialogRecipe("Visit $visit decoded", expected, decoded.recipe)
+            val stage = DialogStage(file, uri(file), id, bytes, decoded.identity, decoded.recipe)
+            verifyStage(stage, "visit $visit rendered")
+            return stage
+        }
+
+        val first = render()
+        val target = MotionControl(adopt, hasTestTag(adopt), false, MotionUse.TOUCH).action
+        var retained: (() -> Boolean)? = null
+        observe("retain adoption", hasTestTag(adopt)) { node ->
+            val verified = target.fetchSemanticsNode()
+            check(node.id == verified.id) { "Retained adoption ID changed" }
+            check(node.layoutInfo === verified.layoutInfo) { "Retained adoption layout changed" }
+            check(node.root === verified.root) { "Retained adoption root changed" }
+            val enabled = node.config.getOrNull(SemanticsProperties.Disabled) == null
+            val action = node.config.getOrNull(SemanticsActions.OnClick)?.action
+            when {
+                !enabled || action == null -> "expected enabled with click, enabled=$enabled click=${action != null}"
+                !target.isDisplayed() -> "expected displayed adoption, hidden"
+                else -> {
+                    retained = action
+                    null
+                }
+            }
+        }
+        val stale = requireNotNull(retained)
+        calls.expect("before first dismissal", 0)
+        dismiss()
+        calls.expect("after first dismissal", 0)
+        check(Files.notExists(first.file.toPath(), LinkOption.NOFOLLOW_LINKS)) { "First path not absent" }
+        visit = 2
+        compose.runOnUiThread {
+            running("reopen")
+            check(showing.intValue == 0 && dismissed.get() == 1)
+            showing.intValue = 2
+        }
+        settle("remounted dialog")
+        val second = render()
+        // The first inode may be recycled after unlink. Require a fresh path and URI,
+        // then anchor this visit to its own file key and complete retained bytes.
+        check(first.file != second.file) { "Second stage reused first path" }
+        check(first.uri != second.uri) { "Second stage reused first URI" }
+        running("pin second stage")
+        second.attributes("Before pin", Os.lstat(second.file.path), 1L)
+        val descriptor = java.io.FileInputStream(second.file).use { input ->
+            val pin = DialogPin(second, input)
+            pin.linked("Second stage")
+            calls.expect("before disposed action", 0)
+            val handled = compose.runOnUiThread {
+                check(Looper.myLooper() == Looper.getMainLooper())
+                check(showing.intValue == 2 && dismissed.get() == 1)
+                running("disposed action")
+                stale()
+            }
+            running("disposed action returned")
+            assertTrue("Retained adoption did not handle the click", handled)
+            settle("disposed action returned")
+            calls.expect("after disposed action", 0)
+            verifyStage(second, "after disposed action")
+            compose.onNodeWithTag(status).assertDoesNotExist()
+            compose.onNodeWithTag(preview).assertExists()
+            pin.linked("Before touch")
+            check(calls.pin.compareAndSet(null, pin)) { "Unexpected active pin" }
+            try {
+                press(adopt)
+            } finally {
+                calls.pin.set(null)
+            }
+            calls.expect("after live touch", 1)
+            assertTrue("Rejected stage URI mismatch", second.uri == calls.rejected.get())
+            running("check rejected descriptor")
+            pin.rejected()
+            running("rejected EOF")
+            input.fd
+        }
+        check(!descriptor.valid()) { "Private read descriptor still open" }
+        running("pin closed")
+        present(status)
+        val refusal = MotionControl(status, hasTestTag(status), true, MotionUse.VIEW).action
+        refusal.assertIsDisplayed().assertTextEquals("This HDR merge changed. Open Motion protection again.")
+        check(requireNotNull(stages.list()).isEmpty()) { "Unexpected staged files after rejection" }
+        check(Files.notExists(second.file.toPath(), LinkOption.NOFOLLOW_LINKS)) { "Rejected path reappeared" }
+        compose.onNodeWithTag(preview).assertDoesNotExist()
+        compose.onNodeWithTag(adopt).assertDoesNotExist()
+        dismiss()
+        calls.expect("after second dismissal", 1)
     }
 
     @Test fun bracketPickerBuildsSceneLinearFloatAndReopensTheExactNamedWork() {
