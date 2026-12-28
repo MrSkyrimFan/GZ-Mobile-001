@@ -2,11 +2,17 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.DataInputStream
 import java.io.EOFException
 import java.io.IOException
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.concurrent.CancellationException
+import java.util.zip.CRC32
+import java.util.zip.InflaterInputStream
 import kotlin.math.pow
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
@@ -40,6 +46,89 @@ class RegularHdrDevelopTest {
         val display = restored.displayProxy(128, 0f, {})
         assertEquals(255, (display.straightArgb[(28 - 2) * 61 + 31] ushr 16) and 255)
         assertEquals(1.25f, red[31 * 3], .00015f)
+    }
+
+    @Test
+    fun revisedBracketHighlightsReachTheDevelopedPreviewAndRec2020PqPng() {
+        val inputs = listOf(selected("short", -1.0, bracket(-1.0, 3, -2)),
+            selected("reference", 0.0, bracket(0.0, 0, 0)))
+        val saved = encode(RegularHdrDevelop.prepare(inputs, reference = 1))
+        val retained = RegularHdrSource.open(saved.inputStream())
+        val strong = RegularHdrMerge.MotionProtection.STRONG
+        val revised = encode(RegularHdrDevelop.revise(retained.recipe, inputs, strong))
+        val source = RegularHdrSource.open(revised.inputStream())
+        assertEquals(strong, source.recipe.motionProtection)
+        assertEquals(retained.recipe.inputs, source.recipe.inputs)
+        assertEquals(RegularHdrAlignment.Crop(0, 2, 61, 62), source.recipe.crop)
+        assertNotEquals(retained.identity, source.identity)
+        val row = FloatArray(61 * 3)
+        source.readLinearRow(26, row)
+        assertEquals(1.25f, row[31 * 3], .00015f)
+        source.readLinearRow(27, row)
+        assertEquals(.16f, row[13 * 3], .00015f)
+
+        val scratch = Files.createTempDirectory("hdr-revision-")
+        Closeable { Files.delete(scratch) }.use {
+            fun verify(document: EditDocument, highlight: Int, pqHighlight: IntArray) {
+                val preview = source.developedProxy(480, document, {}, scratchDirectory = scratch.toFile())
+                assertEquals(61, preview.width)
+                assertEquals(62, preview.height)
+                assertEquals(highlight, preview.straightArgb[26 * 61 + 31])
+                assertEquals(0xff6f675e.toInt(), preview.straightArgb[27 * 61 + 13])
+                val png = ByteArrayOutputStream()
+                source.writeHdrPqPng(png, document, scratch.toFile())
+                assertRevisedPq(png.toByteArray(), pqHighlight)
+            }
+            // The two scene RGB triplets are (1.25, 1.0625, .875) and (.16, .136, .112).
+            // Only the bright one gains 2^(-.75). Standard preview uses clipped sRGB, no tone map.
+            verify(EditDocument(), 0xfffffff0.toInt(), intArrayOf(39147, 38541, 37318))
+            verify(EditDocument(precisionTone = RegularPrecisionToneEdits(highlightsEv = -.75f)),
+                0xffe0d0bf.toInt(), intArrayOf(35604, 35015, 33826))
+        }
+    }
+
+    private fun assertRevisedPq(bytes: ByteArray, highlight: IntArray) {
+        val compressed = ByteArrayOutputStream()
+        DataInputStream(bytes.inputStream()).use { png ->
+            assertEquals(0x89504e470d0a1a0aUL.toLong(), png.readLong())
+            fun chunk(type: String): ByteArray {
+                val size = png.readInt()
+                assertTrue(size in 0..bytes.size)
+                val name = ByteArray(4).also(png::readFully)
+                assertEquals(type, name.toString(Charsets.US_ASCII))
+                val data = ByteArray(size).also(png::readFully)
+                val crc = CRC32().apply { update(name); update(data) }
+                assertEquals(crc.value.toInt(), png.readInt())
+                return data
+            }
+            assertArrayEquals(byteArrayOf(0, 0, 0, 61, 0, 0, 0, 62, 16, 2, 0, 0, 0), chunk("IHDR"))
+            assertArrayEquals(byteArrayOf(9, 16, 0, 1), chunk("cICP"))
+            do {
+                compressed.write(chunk("IDAT"))
+            } while (png.available() > 12)
+            assertEquals(0, chunk("IEND").size)
+            assertEquals(-1, png.read())
+        }
+        // Independent BT.2020 matrix and ST 2084 calculation at 203 nits per white.
+        // Allow two codes for 16-bit bracket quantization, merge and rounding.
+        DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
+            repeat(62) { y ->
+                assertEquals(0, rows.readUnsignedByte())
+                repeat(61) { x ->
+                    val expected = when {
+                        x == 31 && y == 26 -> highlight
+                        x == 13 && y == 27 -> intArrayOf(25836, 25316, 24275)
+                        else -> null
+                    }
+                    repeat(3) { channel ->
+                        val actual = rows.readUnsignedShort()
+                        if (expected != null) assertEquals("PQ ($x,$y) channel $channel",
+                            expected[channel].toDouble(), actual.toDouble(), 2.0)
+                    }
+                }
+            }
+            assertEquals(-1, rows.read())
+        }
     }
 
     @Test

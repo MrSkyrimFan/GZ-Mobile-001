@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
@@ -44,7 +45,9 @@ internal fun regularHdrPreviewAvailable(): Boolean {
 
 /** The active Regular canvas owns one display color mode and restores the previous mode on exit. */
 @Composable
-internal fun useRegularPreviewColorWindow(wideRequested: Boolean, hdrRequested: Boolean): RegularPreviewColor {
+internal fun useRegularPreviewColorWindow(
+    wideRequested: Boolean, hdrRequested: Boolean, onHdrRefused: () -> Unit
+): RegularPreviewColor {
     val view = LocalView.current
     val configuration = LocalConfiguration.current
     val window = remember(view) { regularPreviewWindow(view.context) }
@@ -55,22 +58,37 @@ internal fun useRegularPreviewColorWindow(wideRequested: Boolean, hdrRequested: 
         wideSupported -> RegularPreviewColor.DISPLAY_P3
         else -> RegularPreviewColor.SDR
     }
-    val active = remember(window, color) { mutableStateOf(RegularPreviewColor.SDR) }
+    // Null is the initial composition, before the window has answered the request.
+    val active = remember(window, color) { mutableStateOf<RegularPreviewColor?>(null) }
     DisposableEffect(window, color) {
         if (window != null && color != RegularPreviewColor.SDR) {
             val previous = window.colorMode
             val mode = if (color == RegularPreviewColor.HDR) ActivityInfo.COLOR_MODE_HDR
                 else ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-            window.colorMode = mode
-            if (window.colorMode == mode && (color != RegularPreviewColor.DISPLAY_P3 || window.isWideColorGamut)) {
-                active.value = color
+            val accepted = try {
+                window.colorMode = mode
+                window.colorMode == mode
+            } catch (_: IllegalArgumentException) {
+                false
+            } catch (_: UnsupportedOperationException) {
+                false
             }
+            active.value = if (accepted && (color != RegularPreviewColor.DISPLAY_P3 || window.isWideColorGamut))
+                color else RegularPreviewColor.SDR
             onDispose {
-                if (window.colorMode == mode) window.colorMode = previous
+                if (accepted && previous != mode && window.colorMode == mode) window.colorMode = previous
             }
-        } else onDispose { }
+        } else {
+            active.value = RegularPreviewColor.SDR
+            onDispose { }
+        }
     }
-    return active.value
+    val acquired = active.value ?: return RegularPreviewColor.SDR
+    if (hdrRequested && (acquired != RegularPreviewColor.HDR || window?.colorMode != ActivityInfo.COLOR_MODE_HDR)) {
+        SideEffect { onHdrRefused() }
+        return RegularPreviewColor.SDR
+    }
+    return acquired
 }
 
 private fun regularPreviewWindow(context: Context): Window? {

@@ -79,6 +79,7 @@ import com.greenezone.gzphotoeditor.editor.writeToneMappedSdrPng
 import com.greenezone.gzphotoeditor.editor.writeToneMappedSdrTiff
 import com.greenezone.gzphotoeditor.editor.writeHdrPqPng
 import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
+import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.isHdrLinear
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
@@ -1158,6 +1159,7 @@ internal class PhotoExportController(
                 }
             }
             onExportStage?.invoke("Precision source decoded and verified")
+            val hdrInputs = if (managedHdr) (source as RegularHdrSource).recipe.inputs else emptyList()
             val catalogCameraRaw = request.protectCatalogOriginal &&
                 RegularRawCameraCapability.forFormat(request.precisionFormat) != null
             var outputWidth = identity.width
@@ -1165,7 +1167,7 @@ internal class PhotoExportController(
             writeStagedImage(context.cacheDir,
                 openDestination = {
                     onExportStage?.invoke("Stage complete; opening destination")
-                    if (assignedOriginal || importedPq || recheckHdr || protectedCameraOriginal != null ||
+                    if (managedHdr || assignedOriginal || importedPq || recheckHdr || protectedCameraOriginal != null ||
                         request.displayP3Png || request.protectCatalogOriginal || request.sizedPrecision ||
                         layeredOriginals.isNotEmpty()) {
                         val sourceChanged = when {
@@ -1188,6 +1190,7 @@ internal class PhotoExportController(
                                     (assignedOriginal && request.precisionFormat == RegularPrecisionFormat.TIFF16)
                             },
                             layeredOriginals = layeredOriginals,
+                            hdrInputs = hdrInputs,
                             checkActive = { ensureActive() }
                         )
                     } else {
@@ -1272,16 +1275,65 @@ internal class PhotoExportController(
         try { Os.fstat(descriptor.fileDescriptor).takeIf { OsConstants.S_ISREG(it.st_mode) } }
         catch (_: ErrnoException) { null }
 
+    private fun refuseHdrInputAlias(target: ExportDocumentIdentity, input: ExportDocumentIdentity) {
+        if (target.aliases(input) || target.uri == input.canonical || target.canonical == input.uri) {
+            throw IOException("Export cannot overwrite an HDR bracket photo. Choose a different file.")
+        }
+    }
+
+    // Check every contributing location, including the reference. A restored package has rebound locations.
+    private fun verifyHdrWriter(
+        target: ExportDocumentIdentity, inputs: List<ExportDocumentIdentity>,
+        writer: ParcelFileDescriptor, destination: StructStat, checkActive: () -> Unit
+    ) {
+        val actual = target.copy(fileKey = destination.st_dev to destination.st_ino)
+        var incomplete = false
+        for (prior in inputs) {
+            checkActive()
+            refuseHdrInputAlias(actual, prior)
+            val current = inspectExportDocument(resolver, prior.uri)
+            checkActive()
+            refuseHdrInputAlias(actual, current)
+            if (prior.fileKey == null || current.fileKey != prior.fileKey) incomplete = true
+        }
+        if (target.fileKey != null && target.fileKey != actual.fileKey) {
+            throw IOException("The destination changed. Choose a different file.")
+        }
+        // A session-only bracket may be inaccessible after reopening the frozen merge.
+        // Without distinct file identities, only an empty regular writer can be used.
+        val finalStat = regularFileStat(writer)
+        if (finalStat == null || finalStat.st_dev != destination.st_dev || finalStat.st_ino != destination.st_ino ||
+            (incomplete && (destination.st_size != 0L || finalStat.st_size != 0L))) {
+            throw IOException("Choose a new empty file to protect the HDR bracket photos.")
+        }
+        checkActive()
+    }
+
     private fun openProtectedPhotoDestination(
         output: Uri, source: StructStat, aliasMessage: String, record: PendingExport,
         sourceToRecheck: Uri?, sourceChangedMessage: String,
         exactSource: RegularPrecisionSource.Identity?, layeredOriginals: List<ProLayer> = emptyList(),
         exactOrdinarySource: ProMaskSourceRef? = null,
+        hdrInputs: List<RegularHdrSource.Input> = emptyList(),
         checkActive: () -> Unit
     ): OutputStream {
+        val hdrTarget = if (hdrInputs.isEmpty()) null else inspectExportDocument(resolver, output)
+        val bracket = if (hdrTarget == null) emptyList() else hdrInputs.map { input ->
+            checkActive()
+            val original = inspectExportDocument(resolver, Uri.parse(input.uri))
+            checkActive()
+            refuseHdrInputAlias(hdrTarget, original)
+            original
+        }
         // Open without truncation. The descriptor we verify must be the descriptor we write.
-        val writer = resolver.openFileDescriptor(output, "rw")
-            ?: throw IOException("The export destination could not be opened.")
+        val writer = try {
+            resolver.openFileDescriptor(output, "rw")
+                ?: throw IOException("The export destination could not be opened.")
+        } catch (failure: Exception) {
+            if (hdrTarget == null || failure is CancellationException) throw failure
+            checkActive()
+            throw IOException("Choose a different file that supports reading and writing.", failure)
+        }
         try {
             val destination = regularFileStat(writer)
                 ?: throw IOException("Choose a regular destination document so the original can be protected.")
@@ -1320,6 +1372,7 @@ internal class PhotoExportController(
                     if (!matches) throw IOException("A retained 16-bit original changed. Reconnect it in Pro.")
                 }
             }
+            if (hdrTarget != null) verifyHdrWriter(hdrTarget, bracket, writer, destination, checkActive)
             return startRegularPhotoCopy(writer, record)
         } catch (failure: Throwable) {
             try {

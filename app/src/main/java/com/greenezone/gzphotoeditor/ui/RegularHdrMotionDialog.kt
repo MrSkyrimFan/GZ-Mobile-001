@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
 import com.greenezone.gzphotoeditor.editor.RegularHdrDevelop
 import com.greenezone.gzphotoeditor.editor.RegularHdrMerge
@@ -63,6 +64,8 @@ internal fun parseHdrOffset(text: String): Int? = text.toIntOrNull()?.takeIf {
 @Composable
 internal fun RegularHdrMotionDialog(
     source: RegularHdrSource,
+    document: EditDocument,
+    ownsRevision: () -> Boolean,
     onCancel: () -> Unit,
     onAdopt: (PreparedHdrMerge) -> Boolean
 ) {
@@ -167,7 +170,7 @@ internal fun RegularHdrMotionDialog(
     }
 
     fun render() {
-        if (working) return
+        if (working || preview != null || !scope.isActive || !ownsRevision()) return
         val stops = approvedStops() ?: return
         val offsets = approvedOffsets() ?: return
         val region = approvedRegion()
@@ -184,11 +187,11 @@ internal fun RegularHdrMotionDialog(
         scope.launch {
             var unsubmitted: HdrMotionPreview? = null
             try {
-                val revised = prepareHdrMotionRevision(context, source, requested, stops, offsets, region, second,
-                    motionReferenceSha256 = requestedMotionReference)
+                val revised = prepareHdrMotionRevision(context, source, requested, stops, offsets, document,
+                    region, second, motionReferenceSha256 = requestedMotionReference)
                 unsubmitted = revised
                 currentCoroutineContext().ensureActive()
-                if (policy == requested && motionReference == requestedMotionReference &&
+                if (ownsRevision() && policy == requested && motionReference == requestedMotionReference &&
                     approvedRegion() == region && approvedRegion(second = true) == second &&
                     exposureText === approvedExposureText && offsetText === approvedOffsetText) {
                     preview = revised
