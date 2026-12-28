@@ -13,17 +13,22 @@ import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.Os
+import android.system.OsConstants
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
@@ -36,13 +41,18 @@ import com.greenezone.gzphotoeditor.editor.HDR_PQ_REFERENCE_WHITE
 import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
+import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkCatalog
+import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
 import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkState
+import com.greenezone.gzphotoeditor.editor.NativeWorkStore
+import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
@@ -59,13 +69,17 @@ import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
 import com.greenezone.gzphotoeditor.editor.hdrGainmapPreview
 import com.greenezone.gzphotoeditor.editor.hdrSdrJpegSettings
 import com.greenezone.gzphotoeditor.editor.supportsRegularHdrPreview
 import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
+import com.greenezone.gzphotoeditor.editor.writeHdrPqPng
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
+import com.greenezone.gzphotoeditor.ui.prepareHdrMotionRevision
+import com.greenezone.gzphotoeditor.ui.verifyHdrMotionRevision
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataInputStream
@@ -74,16 +88,22 @@ import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.CRC32
 import java.util.zip.InflaterInputStream
 import kotlin.math.ln
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -130,6 +150,139 @@ class AndroidRegularHdrRouteTest {
             assertEquals(0, AndroidColor.blue(highlighted))
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    private class RevisionCleanup(private val identity: (File) -> Pair<Long, Long>) : Closeable {
+        private val actions = ArrayList<() -> Unit>(12)
+        fun onClose(action: () -> Unit) { actions.add(action) }
+
+        fun acquired(path: Path): File {
+            var key: Pair<Long, Long>? = null
+            onClose {
+                check(key != null && identity(path.toFile()) == key) { "HDR fixture path changed" }
+                Files.delete(path) // Nonrecursive. Leave any unexpected child in place.
+            }
+            return path.toFile().also { key = identity(it) }
+        }
+
+        override fun close() {
+            var first: Throwable? = null
+            for (release in actions.asReversed()) {
+                try {
+                    release()
+                } catch (failure: Throwable) {
+                    val prior = first
+                    if (prior == null) first = failure
+                    else if (prior !== failure) prior.addSuppressed(failure)
+                }
+            }
+            first?.let { throw it }
+        }
+    }
+
+    @Test fun stagedHdrMotionPreviewUsesCapturedHighlightsAndDeliversTheRevisedPqPixels() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        RevisionCleanup { file -> Os.lstat(file.path).let { it.st_dev to it.st_ino } }.use { owned ->
+            val providerRoot = File(target.filesDir, "regular-hdr-v1").toPath()
+            if (!Files.isDirectory(providerRoot, LinkOption.NOFOLLOW_LINKS)) {
+                owned.acquired(Files.createDirectory(providerRoot))
+            }
+            val root = owned.acquired(Files.createTempDirectory(providerRoot, "revision-preview-"))
+            fun directory(name: String) = owned.acquired(Files.createDirectory(root.toPath().resolve(name)))
+            fun file(name: String) = owned.acquired(Files.createFile(root.toPath().resolve(name)))
+            val scratch = directory("scratch")
+            val stages = directory("regular-hdr-v1")
+            // prepareHdr retires stale parts under applicationContext.filesDir. Never give it the shared folder.
+            val scoped = object : ContextWrapper(target) {
+                override fun getApplicationContext(): Context = this
+                override fun getFilesDir(): File = root
+                override fun getCacheDir(): File = scratch
+            }
+            val authority = target.packageName + ".hdrmerge"
+            fun uri(file: File) = FileProvider.getUriForFile(target, authority, file)
+            fun read(location: Uri) = requireNotNull(target.contentResolver.openInputStream(location)).use { it.readBytes() }
+            val shortBytes = bracket(-1.0, 3, -2)
+            val referenceBytes = bracket(0.0, 0, 0)
+            fun original(name: String, bytes: ByteArray) = file(name).apply {
+                writeBytes(bytes)
+                assertArrayEquals(bytes, read(uri(this)))
+            }
+            val short = original("short.png", shortBytes)
+            val reference = original("reference.png", referenceBytes)
+            fun input(file: File, stops: Double) = RegularHdrDevelop.Bracket(uri(file).toString(), stops,
+                file.inputStream().use { RegularHdrDevelop.openBracket(it, file.length()) })
+            val prepared = RegularHdrDevelop.prepare(listOf(input(short, -1.0), input(reference, 0.0)), reference = 1)
+            val saved = file("original.gzhdr")
+            saved.outputStream().use { RegularHdrSource.write(it, prepared.recipe, prepared.plan) }
+            val retained = RegularHdrSource.open(read(uri(saved)).inputStream())
+            assertEquals(RegularHdrAlignment.Crop(0, 2, 61, 62), retained.recipe.crop)
+            assertEquals(listOf(sha(shortBytes), sha(referenceBytes)), retained.recipe.inputs.map { it.identity.sha256 })
+            assertEquals(uri(saved), FileProvider.getUriForFile(scoped.applicationContext, authority, saved))
+            val document = EditDocument(precisionTone = RegularPrecisionToneEdits(highlightsEv = -.75f))
+            val stops = listOf(-.75, 0.0)
+            val strong = RegularHdrMerge.MotionProtection.STRONG
+            val offsets = retained.recipe.inputs.map { it.offset }
+            fun prepare(requested: List<RegularHdrAlignment.Offset>) = runBlocking {
+                prepareHdrMotionRevision(scoped, retained, strong, stops, requested, document).also { result ->
+                    // The returned stage is ours until submission. This test never submits it.
+                    owned.onClose {
+                        result.stage.discard()
+                        check(requireNotNull(stages.list()).isEmpty()) { "HDR revision stage did not retire" }
+                    }
+                    owned.onClose { result.image.asAndroidBitmap().recycle() }
+                }
+            }
+            fun checkOriginals() {
+                assertEquals(retained.identity.sha256, sha(read(uri(saved))))
+                assertArrayEquals(shortBytes, read(uri(short)))
+                assertArrayEquals(referenceBytes, read(uri(reference)))
+            }
+
+            // Moving the short image one more column would read column 64 of a 64-wide input.
+            assertEquals(listOf(RegularHdrAlignment.Offset(3, -2), RegularHdrAlignment.Offset(0, 0)), offsets)
+            val outside = listOf(RegularHdrAlignment.Offset(4, -2), offsets[1])
+            assertThrows(IllegalArgumentException::class.java) { prepare(outside) }
+            assertTrue(requireNotNull(stages.list()).isEmpty())
+            assertTrue(requireNotNull(scratch.list()).isEmpty())
+            checkOriginals()
+
+            val motion = prepare(offsets)
+            val stage = motion.stage
+            assertEquals(uri(requireNotNull(stages.listFiles()).single()), stage.uri)
+            val revised = RegularHdrSource.open(read(stage.uri).inputStream(), stage.identity)
+            val image = motion.image.asAndroidBitmap()
+            runBlocking { verifyHdrMotionRevision(scoped, stage) }
+            assertEquals(strong, revised.recipe.motionProtection)
+            assertEquals(stops, revised.recipe.inputs.map { it.stops })
+            assertEquals(retained.recipe.crop, revised.recipe.crop)
+            assertEquals(retained.recipe.inputs.map { it.offset }, revised.recipe.inputs.map { it.offset })
+            val row = FloatArray(61 * 3)
+            revised.readLinearRow(26, row)
+            assertEquals(1.05112f, row[31 * 3], .00015f)
+            revised.readLinearRow(27, row)
+            assertEquals(.16f, row[13 * 3], .00015f)
+            // Short capture red .625 gains 2^.75, then Highlights reverses that gain.
+            // Ignoring the document yields (255,243,223), developing the old merge yields (224,208,191).
+            assertEquals(61, image.width)
+            assertEquals(62, image.height)
+            assertEquals(AndroidColor.rgb(207, 193, 177), image.getPixel(31, 26))
+            assertEquals(AndroidColor.rgb(111, 103, 94), image.getPixel(13, 27))
+
+            val output = file("revised.png")
+            requireNotNull(target.contentResolver.openOutputStream(uri(output), "wt")).use { stream ->
+                revised.writeHdrPqPng(stream, document, scratch)
+            }
+            val png = read(uri(output))
+            fun assertPq(x: Int, y: Int, expected: IntArray) {
+                val actual = readHdrPqPixel(png, x, y)
+                // Independent ST 2084 values at 203 nits per white, allowing for bracket quantization.
+                for (c in 0..2) assertEquals("PQ ($x,$y) channel $c",
+                    expected[c].toDouble(), actual[c].toDouble(), 2.0)
+            }
+            assertPq(31, 26, intArrayOf(34445, 33862, 32686))
+            assertPq(13, 27, intArrayOf(25836, 25316, 24275))
+            checkOriginals()
         }
     }
 
@@ -2165,4 +2318,475 @@ class AndroidRegularHdrRouteTest {
 
     private fun sha(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 255) }
+}
+
+// Continue only the isolated 23-draft adoption, on a fresh host with its own publication receipt.
+internal class HdrNamedDelivery(
+    private val compose: ComposeTestRule,
+    private val pickers: RegularDngPickers,
+    private val storage: Context,
+    private val target: Context,
+    private val store: NativeWorkStore,
+    private val left: (String) -> Long,
+    private val frames: (String) -> Unit
+) {
+    private val journal by lazy { PendingExportJournal(storage.filesDir) }
+    private val events = java.util.concurrent.CopyOnWriteArrayList<Pair<String, PendingExport?>>()
+    private val fault = AtomicReference<Throwable?>()
+    private var acceptedEvents = 0
+
+    // These notifications straddle the writer's IO and Main dispatches. Sample the journal
+    // synchronously at each boundary, but never throw back through the product callback.
+    val onExportStage: (String) -> Unit = { stage ->
+        try {
+            events.add(stage to journal.read(ExportWorkspace.PHOTO))
+        } catch (error: Throwable) {
+            fault.compareAndSet(null, error)
+        }
+        Unit
+    }
+
+    private fun time(phase: String): Long {
+        fault.get()?.let { throw it }
+        return left(phase).also { check(it > 0L) { "Expired: $phase" } }
+    }
+
+    private fun await(phase: String, sample: () -> String?) {
+        var first: String? = null
+        var last = "no sample"
+        fun state() = "$phase first=$first last=$last events=${events.size}"
+        try {
+            compose.waitUntil(time(phase)) {
+                frames(state())
+                time(state())
+                val unmet = sample()
+                first = first ?: unmet
+                last = unmet ?: "matched"
+                time(state())
+                unmet == null
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            timeout.addSuppressed(AssertionError(state()))
+            throw timeout
+        }
+        time(state())
+    }
+
+    private fun show(phase: String, match: SemanticsMatcher, scroll: Boolean = false): SemanticsNodeInteraction {
+        val node = compose.onNode(match)
+        await(phase) {
+            val found = compose.onAllNodes(match).fetchSemanticsNodes().size
+            if (found == 1) null else "expected one node, found $found"
+        }
+        if (scroll) {
+            time("scroll $phase")
+            node.performScrollTo()
+            frames("scrolled $phase")
+        }
+        await("visible $phase") {
+            val count = compose.onAllNodes(match).fetchSemanticsNodes().size
+            if (count != 1) "expected one node, found $count" else if (node.isDisplayed()) null else "hidden"
+        }
+        return node.assertIsDisplayed()
+    }
+
+    private fun tap(label: String, tag: Boolean = false, scroll: Boolean = false) {
+        val match = if (tag) hasTestTag(label) else hasText(label, substring = false)
+        val node = show(label, match and isEnabled(), scroll).assertIsEnabled()
+        time("touch $label")
+        node.performTouchInput { click(center) }
+        frames("touched $label")
+        time("returned $label")
+    }
+
+    private fun option(label: String, tag: Boolean = false) {
+        tap("workspace-options", tag = true)
+        tap(label, tag, scroll = true)
+    }
+
+    private fun <T> NativeWorkResult<T>.ok(): T = when (this) {
+        is NativeWorkResult.Ok -> value
+        is NativeWorkResult.Failed -> error("Named HDR work: $reason")
+    }
+
+    private data class Active(val catalog: NativeWorkCatalog, val state: NativeWorkState, val leases: Int)
+
+    private fun active(phase: String): Active? {
+        try {
+            val result = runBlocking {
+                withTimeout(time(phase)) {
+                    val catalog = store.recover().ok()
+                    val ref = checkNotNull(catalog.active).ref
+                    val work = when (val loaded = store.load(ref)) {
+                        is NativeWorkResult.Ok -> loaded.value.state
+                        is NativeWorkResult.Failed -> {
+                            check(loaded.reason == NativeWorkFailure.STALE) { "$phase failed: ${loaded.reason}" }
+                            return@withTimeout null
+                        }
+                    }
+                    Active(catalog, work, store.outstandingStageLeasesForTest())
+                }
+            }
+            time("returned $phase")
+            return result
+        } catch (timeout: TimeoutCancellationException) {
+            timeout.addSuppressed(AssertionError("Reading active owner: $phase"))
+            throw timeout
+        }
+    }
+
+    private fun expect(
+        phase: String, prior: Active, expected: NativeWorkState, reopen: Boolean
+    ): Active {
+        var receipt: Active? = null
+        await(phase) {
+            val snapshot = active(phase) ?: return@await "revision changed during read"
+            check(snapshot.catalog.drafts == prior.catalog.drafts) { "$phase changed parked roots" }
+            val actual = snapshot.state
+            val photo = checkNotNull(actual.regular)
+            val saved = checkNotNull(expected.regular)
+            val rootChanged = actual.id != expected.id
+            val ownerChanged = photo.ownerId != saved.ownerId
+            val same = actual == expected.copy(id = actual.id, regular = saved.copy(ownerId = photo.ownerId))
+            val advanced = snapshot.catalog.revision > prior.catalog.revision
+            if (rootChanged == reopen && ownerChanged == reopen && same && advanced && snapshot.leases == 0) {
+                receipt = snapshot
+                null
+            } else "rootChanged=$rootChanged ownerChanged=$ownerChanged reopen=$reopen same=$same " +
+                "saved=${photo.savedRef == saved.savedRef} document=${photo.document == saved.document} " +
+                "advanced=$advanced leases=${snapshot.leases}"
+        }
+        return checkNotNull(receipt)
+    }
+
+    fun verify(edited: NativeWorkState) {
+        time("verify isolated project store")
+        val root = storage.dataDir
+        check(root.canonicalFile.parentFile == target.cacheDir.canonicalFile &&
+            root.canonicalFile != target.dataDir.canonicalFile)
+        check(storage.filesDir.canonicalFile == File(root.canonicalFile, "files") &&
+            storage.cacheDir.canonicalFile == File(root.canonicalFile, "cache"))
+        for (dir in listOf(root, storage.filesDir, storage.cacheDir)) key(dir, true)
+        // The legacy index reader goes directly to dataDir/shared_prefs, bypassing getSharedPreferences.
+        check(Files.notExists(File(root, "shared_prefs").toPath(), LinkOption.NOFOLLOW_LINKS))
+        check(!started)
+        started = true
+        check(events.isEmpty() && !pickers.destinationReady && pickers.destinationLaunches == 0)
+        checkNoJournal()
+        val before = checkNotNull(active("adopted work"))
+        check(before.catalog.drafts.size == 24 && before.leases == 0 && before.state == edited)
+        val photo = checkNotNull(edited.regular)
+        check(edited.mode == NativeWorkMode.REGULAR && edited.link == null && edited.pro == null)
+        check(photo.savedRef == null && photo.precisionFormat == RegularPrecisionFormat.HDR_FLOAT)
+        check(photo.document == EditDocument(precisionTone = RegularPrecisionToneEdits(highlightsEv = -.75f)))
+        check(photo.clean == photo.document && photo.entry == photo.document)
+        val identity = checkNotNull(photo.precision)
+        val master = read(photo.uri)
+        val native = RegularHdrSource.open(master.inputStream(), identity)
+        check(native.identity == identity && native.recipe.crop == RegularHdrAlignment.Crop(0, 2, 61, 62))
+        check(native.recipe.motionProtection == RegularHdrMerge.MotionProtection.STRONG)
+        check(native.recipe.inputs.map { it.stops } == listOf(-.75, 0.0))
+        check(checkNotNull(ProjectStore.listMetadata(storage)).isEmpty())
+
+        val name = "Revised HDR delivery"
+        option("Save project")
+        show("name dialog", hasText("Save editable project"))
+        val match = hasSetTextAction() and hasAnyAncestor(isDialog())
+        val field = show("project name", match).assertIsEnabled()
+        time("set project name")
+        field.performSemanticsAction(SemanticsActions.SetText) { set -> check(set(AnnotatedString(name))) }
+        frames("named text applied")
+        await("project text") {
+            val nodes = compose.onAllNodes(match).fetchSemanticsNodes()
+            val actual = nodes.singleOrNull()?.config?.getOrNull(SemanticsProperties.EditableText)?.text
+            if (actual == name) null else "inputs=${nodes.size} expected=$name actual=$actual"
+        }
+        tap("Save")
+        show("named save", hasText("Project saved on your phone"))
+        val named = checkNotNull(ProjectStore.loadNamed(storage, name))
+        check(named.project.name == name && named.content.linkedWork != null)
+        check(named.content.image == photo.uri && named.content.document == photo.document)
+        val saved = expect("Save checkpoint", before,
+            edited.copy(regular = photo.copy(savedRef = named.project)), reopen = false)
+
+        option("Open project…")
+        tap(name, scroll = true)
+        tap("Open project")
+        val opened = expect("named reopen", saved, saved.state, reopen = true)
+        val current = checkNotNull(opened.state.regular)
+        check(opened.state.id != current.ownerId) { "Reopened root and Regular owner must be distinct" }
+        fun verifyUnchanged() {
+            check(active("reopened owner") == opened)
+            check(ProjectStore.loadNamed(storage, named.project) == named)
+            assertArrayEquals(master, read(current.uri))
+            time("named owner verified")
+        }
+        verifyUnchanged()
+        deliver(current, pq = true)
+        verifyUnchanged()
+        deliver(current, pq = false)
+        verifyUnchanged()
+        check(outputs.size == 2 && outputs.all { it.known != null })
+        verifyReceipts()
+        time("both deliveries verified")
+    }
+
+    private fun read(uri: Uri): ByteArray =
+        checkNotNull(target.contentResolver.openInputStream(uri)).use { it.readBytes() }
+
+    private fun checkNoJournal() {
+        val directory = File(storage.filesDir, "pending-exports")
+        for (suffix in listOf("", ".new", ".bak")) {
+            check(Files.notExists(File(directory, "PHOTO.json$suffix").toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                "Pending or uncertain photo export"
+            }
+        }
+        check(journal.read(ExportWorkspace.PHOTO) == null)
+    }
+
+    private data class Directory(val file: File, val id: Pair<Long, Long>)
+    private class Output(val file: File, val id: Pair<Long, Long>, val uri: Uri, var known: ByteArray?)
+    private val outputs = mutableListOf<Output>()
+    private var provider: Directory? = null
+    private var createdProvider = false
+    private var folder: Directory? = null
+    private var allocating = false
+    private var started = false
+
+    private fun key(file: File, directory: Boolean = false): Pair<Long, Long> {
+        val stat = Os.lstat(file.absolutePath)
+        if (directory) check(OsConstants.S_ISDIR(stat.st_mode))
+        else check(OsConstants.S_ISREG(stat.st_mode) && stat.st_nlink.toLong() == 1L)
+        return stat.st_dev to stat.st_ino
+    }
+
+    private fun verified(dir: Directory): File {
+        check(key(dir.file, true) == dir.id) { "Output directory replaced" }
+        return dir.file
+    }
+
+    private fun reserve(pq: Boolean): Output {
+        allocating = true
+        if (provider == null) {
+            val root = File(target.filesDir, "regular-focus-v1")
+            createdProvider = Files.notExists(root.toPath(), LinkOption.NOFOLLOW_LINKS)
+            if (createdProvider) Files.createDirectory(root.toPath())
+            provider = Directory(root, key(root, true))
+            val dir = Files.createTempDirectory(root.toPath(), "hdr-delivery-").toFile()
+            folder = Directory(dir, key(dir, true))
+        }
+        verified(checkNotNull(provider))
+        val dir = verified(checkNotNull(folder))
+        val file = File(dir, if (pq) "pq.png" else "sdr.png")
+        val sentinel = if (pq) byteArrayOf(71, 90, 80) else byteArrayOf(71, 90, 83)
+        Files.write(file.toPath(), sentinel, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+        val id = key(file)
+        val uri = FileProvider.getUriForFile(target, target.packageName + ".focusstack", file)
+        check(outputs.none { it.id == id || it.uri == uri })
+        val output = Output(file, id, uri, sentinel)
+        outputs.add(output)
+        allocating = false
+        verifyReceipts()
+        return output
+    }
+
+    private fun checkedBytes(output: Output): ByteArray {
+        check(key(output.file) == output.id)
+        val length = output.file.length()
+        check(length in 1L..65_536L)
+        fun readBounded(input: java.io.FileInputStream): ByteArray {
+            fun verifyFile() {
+                val stat = Os.fstat(input.fd)
+                check((stat.st_dev to stat.st_ino) == output.id && stat.st_size == length)
+                check(OsConstants.S_ISREG(stat.st_mode) && stat.st_nlink.toLong() == 1L)
+            }
+            verifyFile()
+            val data = ByteArray(length.toInt())
+            DataInputStream(input).readFully(data)
+            check(input.read() == -1) { "HDR destination grew while reading" }
+            verifyFile()
+            return data
+        }
+        val bytes = checkNotNull(target.contentResolver.openFileDescriptor(output.uri, "r")).let { fd ->
+            ParcelFileDescriptor.AutoCloseInputStream(fd).use { input -> readBounded(input) }
+        }
+        check(key(output.file) == output.id)
+        assertArrayEquals(bytes, output.file.inputStream().use { input -> readBounded(input) })
+        check(key(output.file) == output.id && output.file.length() == length)
+        return bytes
+    }
+
+    private fun verifyReceipts() {
+        check(!allocating)
+        verified(checkNotNull(provider))
+        val dir = verified(checkNotNull(folder))
+        check(checkNotNull(dir.listFiles()).toSet() == outputs.map { it.file }.toSet())
+        for (output in outputs) assertArrayEquals(checkNotNull(output.known), checkedBytes(output))
+    }
+
+    // Called by the fixture only after the second host and every writer have drained.
+    fun retire() {
+        if (!started) return
+        fault.get()?.let { throw it }
+        check(!allocating && events.size == acceptedEvents && !pickers.destinationReady)
+        checkNoJournal()
+        if (provider == null) return
+        verifyReceipts()
+        for (output in outputs) {
+            check(key(output.file) == output.id)
+            Files.delete(output.file.toPath())
+        }
+        Files.delete(verified(checkNotNull(folder)).toPath())
+        if (createdProvider) Files.delete(verified(checkNotNull(provider)).toPath())
+    }
+
+    private fun deliver(photo: NativeRegularState, pq: Boolean) {
+        val title = if (pq) "HDR PQ" else "Tone-mapped SDR"
+        val launches = if (pq) 1 else 2
+        checkNoJournal()
+        check(!pickers.destinationReady && pickers.destinationLaunches == launches - 1)
+        val output = reserve(pq)
+        if (pq) {
+            option("workspace-command-export_hdr_pq_png", tag = true)
+            show("PQ range", hasText("203 nits", substring = true) and hasText("1000 nits", substring = true))
+            tap("regular-hdr-pq-export", tag = true)
+        } else {
+            option("workspace-command-export_alternate", tag = true)
+            tap("regular-hdr-sdr-white-2", tag = true, scroll = true)
+            show("white point", hasText("SDR proof · 2× white"), scroll = true)
+            show("SDR render", hasTestTag("regular-hdr-sdr-proof"), scroll = true)
+            compose.runOnUiThread {
+                time("arm SDR destination")
+                pickers.expectHdrSdrDestination = true
+            }
+            tap("regular-hdr-sdr-export", tag = true)
+        }
+        await("$title picker") {
+            val ready = pickers.destinationReady
+            val count = pickers.destinationLaunches
+            if (ready && count == launches) null else "ready=$ready launches=$count expected=$launches"
+        }
+        val pending = checkNotNull(journal.read(ExportWorkspace.PHOTO))
+        val filename = if (pq) "GZEditorPro_16bit.png" else "GZEditorPro_HDR_to_SDR.png"
+        val request = PhotoExportRequest(photo.uri,
+            ExportSettings(format = ImageExportFormat.PNG, background = ExportBackground.TRANSPARENT),
+            photo.document, checkNotNull(photo.precision), RegularPrecisionFormat.HDR_FLOAT,
+            hdrPqOutput = pq, hdrWhitePoint = if (pq) null else RegularHdrWhitePoint.TWO)
+        check(PhotoExportRequest.decode(pending) == request)
+        check(pending == PendingExport(ExportWorkspace.PHOTO, pending.id, PendingExportPhase.PICKING,
+            "image/png", filename, request.encode(), nativeOwnerId = photo.ownerId))
+        check(events.size == acceptedEvents && events.none { it.second?.id == pending.id })
+        val claimed = pending.copy(phase = PendingExportPhase.PREPARING, destination = output.uri.toString())
+        val expected = listOf(
+            "Destination claimed" to claimed,
+            "Precision source open and decode started" to claimed,
+            "Precision source decoded and verified" to claimed,
+            "Develop and encode started" to claimed,
+            "Develop and encode finished" to claimed,
+            "Stage complete; opening destination" to claimed,
+            "Destination write closed" to claimed.copy(phase = PendingExportPhase.COPYING),
+            "Completion acknowledged" to null
+        )
+        verifyReceipts()
+        time("dispatch $title")
+        compose.runOnUiThread {
+            time("return $title destination")
+            check(pickers.destinationReady && pickers.destinationLaunches == launches)
+            output.known = null
+            pickers.deliverDestination(output.uri)
+        }
+        await("$title writer") {
+            val observed = events.drop(acceptedEvents)
+            check(observed == expected.take(observed.size)) {
+                "$title unexpected writer sequence " + observed.map { it.first to it.second?.phase }
+            }
+            if (observed.size == expected.size) null else "stages=${observed.size} next=${expected[observed.size].first}"
+        }
+        val message = "Saved 61 × 62 · $title · 16-bit PNG • Original unchanged"
+        show("$title completion", hasTestTag("regular-export-completion") and hasText(message))
+        checkNoJournal()
+        check(!pickers.destinationReady && pickers.destinationLaunches == launches)
+        check(events.drop(acceptedEvents) == expected)
+        val bytes = checkedBytes(output)
+        provePng(bytes, pq)
+        time("decoded $title")
+        acceptedEvents += expected.size
+        output.known = bytes
+        verifyReceipts()
+    }
+
+    // Native renders only. This route has no alpha, resize or author metadata.
+    private fun provePng(bytes: ByteArray, pq: Boolean) {
+        val width = 61
+        val height = 62
+        val channels = 3
+        val image = ByteArrayOutputStream()
+        val names = mutableListOf<String>()
+        DataInputStream(bytes.inputStream()).use { png ->
+            assertEquals(0x89504e470d0a1a0aUL.toLong(), png.readLong())
+            while (true) {
+                val size = png.readInt()
+                assertTrue(size in 0..bytes.size)
+                val type = ByteArray(4).also(png::readFully)
+                val name = type.toString(Charsets.US_ASCII)
+                if (name == "IDAT") assertTrue(size in 1..16_384)
+                val payload = ByteArray(size).also(png::readFully)
+                val checksum = CRC32().apply { update(type); update(payload) }
+                assertEquals(checksum.value.toInt(), png.readInt())
+                names += name
+                when (name) {
+                    "IHDR" -> DataInputStream(payload.inputStream()).use {
+                        assertEquals(width, it.readInt())
+                        assertEquals(height, it.readInt())
+                        assertArrayEquals(byteArrayOf(16, 2, 0, 0, 0), it.readBytes())
+                    }
+                    "cICP" -> assertArrayEquals(byteArrayOf(9, 16, 0, 1), payload)
+                    "sRGB" -> assertArrayEquals(byteArrayOf(0), payload)
+                    "gAMA" -> assertArrayEquals(ByteBuffer.allocate(4).putInt(45_455).array(), payload)
+                    "IDAT" -> image.write(payload)
+                    "IEND" -> {
+                        assertEquals(0, size)
+                        assertEquals(-1, png.read())
+                        break
+                    }
+                    else -> error("Unexpected HDR PNG chunk $name")
+                }
+            }
+        }
+        val signal = if (pq) listOf("cICP") else listOf("sRGB", "gAMA")
+        val prefix = listOf("IHDR") + signal
+        val dataCount = names.size - prefix.size - 1
+        assertTrue(dataCount > 0)
+        assertEquals(prefix + List(dataCount) { "IDAT" } + "IEND", names)
+        val stride = 1 + width * channels * 2
+        val rows = ByteArray(stride * height)
+        val compressed = image.toByteArray().inputStream()
+        val inflater = java.util.zip.Inflater()
+        try {
+            DataInputStream(InflaterInputStream(compressed, inflater)).use {
+                it.readFully(rows)
+                assertEquals(-1, it.read())
+                assertTrue(inflater.finished())
+                assertEquals(0, inflater.remaining)
+                assertEquals(0, compressed.available())
+            }
+        } finally {
+            inflater.end()
+        }
+        repeat(height) { assertEquals(0, rows[it * stride].toInt()) }
+        val samples = ByteBuffer.wrap(rows)
+        fun sample(x: Int, y: Int, hdr: IntArray, sdr: IntArray) {
+            val expected = if (pq) hdr else sdr
+            for (channel in 0..2) {
+                val actual = samples.getShort(y * stride + 1 + (x * channels + channel) * 2).toInt() and 65_535
+                assertEquals("PQ=$pq ($x,$y) channel $channel", expected[channel].toDouble(),
+                    actual.toDouble(), if (pq) 2.0 else 4.0)
+            }
+        }
+        // Independent D65 primary conversion, ST 2084 and 2x-white Reinhard, allowing
+        // bracket RGB16 quantization. The first site alone also matches the old -1 EV edit.
+        sample(31, 26, intArrayOf(34445, 33862, 32686), intArrayOf(46412, 43138, 39505))
+        sample(13, 27, intArrayOf(25836, 25316, 24275), intArrayOf(27348, 25322, 23074))
+        sample(17, 22, intArrayOf(32714, 32141, 30988), intArrayOf(42306, 39300, 35965))
+    }
 }

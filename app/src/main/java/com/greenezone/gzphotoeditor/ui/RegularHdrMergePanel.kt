@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
 import com.greenezone.gzphotoeditor.editor.RegularHdrDevelop
@@ -52,6 +53,7 @@ import com.greenezone.gzphotoeditor.editor.RegularHdrMerge.MotionProtection
 import com.greenezone.gzphotoeditor.editor.RegularHdrMerge.MotionRegion
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.developedProxy
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -107,7 +109,8 @@ private suspend fun prepareHdr(
     motionRegion: MotionRegion? = retained?.motionRegion,
     secondaryMotionRegion: MotionRegion? = retained?.secondaryMotionRegion?.takeIf { motionRegion != null },
     manualOffsets: List<RegularHdrAlignment.Offset>? = null,
-    motionReferenceSha256: String? = retained?.motionReferenceSha256
+    motionReferenceSha256: String? = retained?.motionReferenceSha256,
+    revisionDocument: EditDocument? = null
 ): HdrPreparation {
     var unsubmitted: PreparedHdrMerge? = null
     var transferred = false
@@ -167,7 +170,8 @@ private suspend fun prepareHdr(
                         RegularHdrSource.open(it, checkActive = ::ensureActive)
                     }
                     val preview = if (retained == null) null else {
-                        val proxy = verified.displayProxy(480, 0f, ::ensureActive)
+                        val proxy = verified.developedProxy(480, requireNotNull(revisionDocument), ::ensureActive,
+                            scratchDirectory = appContext.cacheDir)
                         Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
                             .asImageBitmap()
                     }
@@ -198,7 +202,8 @@ private suspend fun prepareHdr(
 
 internal suspend fun prepareHdrMotionRevision(
     context: Context, source: RegularHdrSource, motionProtection: MotionProtection, stops: List<Double>,
-    offsets: List<RegularHdrAlignment.Offset>, motionRegion: MotionRegion? = source.recipe.motionRegion,
+    offsets: List<RegularHdrAlignment.Offset>, document: EditDocument,
+    motionRegion: MotionRegion? = source.recipe.motionRegion,
     secondaryMotionRegion: MotionRegion? = source.recipe.secondaryMotionRegion?.takeIf { motionRegion != null },
     motionReferenceSha256: String = source.recipe.motionReferenceSha256
 ): HdrMotionPreview {
@@ -207,7 +212,8 @@ internal suspend fun prepareHdrMotionRevision(
     val selected = recipe.inputs.zip(stops) { input, value -> Uri.parse(input.uri) to value }
     val reference = recipe.inputs.indexOfFirst { it.identity.sha256 == recipe.referenceSha256 }
     val prepared = prepareHdr(context, selected, reference, motionProtection, recipe, offsets,
-        motionRegion, secondaryMotionRegion, motionReferenceSha256 = motionReferenceSha256)
+        motionRegion, secondaryMotionRegion, motionReferenceSha256 = motionReferenceSha256,
+        revisionDocument = document)
     return HdrMotionPreview(prepared.stage, requireNotNull(prepared.image))
 }
 
