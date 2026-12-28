@@ -1,6 +1,6 @@
 # Parallel pre-Video handoff
 
-<!-- gz-workflow sha256=2a108470f69d34e8daafd4a306cfaee3c7a4a096b62e97d96811d1d4f8565d36 -->
+<!-- gz-workflow sha256=11fe6869b470913ea268a53f5d670804b54aad7b305d2c82fc463948c121e469 -->
 
 Use the [unified operating agreement][workflow] for shared policy and [repository instructions][agents] for engineering gates. This guide assigns responsibility for handoffs, shared paths and the single Standard queue. At kickoff or resume, start with Lance’s latest applicable instruction through Astra Main. Reconcile the live claim and holds in [#463][board], [#251 and its carried decisions][index] and the [active work ledger][ledger] with actual refs, open work, custody and evidence. Verify the current mode, assigned lead, exact scope and revision, authorized contact route and release conditions before acting. The current owner release establishes who may work and on what. A checkpoint time, branch or saved route grants no authority. Use rosters and qualified baselines as reference evidence. Route shared wording changes through [Astra’s synchronization procedure][sync]. Astra 1 owns repository readback and exact integration.
 
