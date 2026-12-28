@@ -169,6 +169,7 @@ import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProSaveTarget
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.NativeRegularNamedOpen
+import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.NativeWorkCatalog
 import com.greenezone.gzphotoeditor.editor.NativeWorkLoaded
@@ -224,10 +225,19 @@ import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
 private class ProWorkingSaveReceipt(val expected: NativeWorkState) {
     val result = CompletableDeferred<NativeWorkFailure?>()
+}
+
+private class HdrMotionRequest(
+    val token: WorkspaceOperationToken, val original: RegularPrecisionSource.Identity, val document: EditDocument
+) {
+    fun matches(owner: String, revision: Long, source: RegularDevelopSource?) =
+        token.ownerId == owner && token.contentRevision == revision && source is RegularHdrSource &&
+            source.identity == original
 }
 
 private data class PhotoReplacement(
@@ -854,7 +864,7 @@ fun PhotoEditorScreen(
     var sizedPrecisionExportToken by remember(photoOwnerId) { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrSdrExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrPqExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
-    var hdrMotionToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var hdrMotionRequest by remember { mutableStateOf<HdrMotionRequest?>(null) }
     var showPhotoDelete by remember { mutableStateOf(false) }
     var photoDeleteError by remember { mutableStateOf<String?>(null) }
     var photoToolsExpanded by remember { mutableStateOf(true) }
@@ -1074,6 +1084,7 @@ fun PhotoEditorScreen(
         provisionalOriginalGrant: Boolean = false,
         beforePreparing: suspend () -> Boolean = { true },
         onPrecisionProfileRequired: ((RegularPrecisionSource.OpenResult.AssignmentRequired) -> Unit)? = null,
+        hdrStage: PreparedHdrMerge? = null,
         onLoadFinished: () -> Unit = {},
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
             { _, _, install -> install() }
@@ -1083,12 +1094,15 @@ fun PhotoEditorScreen(
             it.kind == PhotoDepartureKind.PICK_DNG && recoverStandaloneRegular &&
                 precisionFormat == RegularPrecisionFormat.DNG && expectedPrecision == null && !restoringExport
         }
-        scope.launch {
+        val unstartedHdr = hdrStage?.let { AtomicReference<PreparedHdrMerge?>(it) }
+        val load = scope.launch {
             operationBusy = true
             if (!restoringExport) notice = "Opening photo…"
             var unownedPhoto: PreparedRegularPhoto? = null
             var originalGrant: ProLinkGrantLeases.Lease? = null
             try {
+                // From here the load's finally owns cleanup, including uncertain publication.
+                unstartedHdr?.set(null)
                 if (!beforePreparing()) return@launch
                 if (provisionalOriginalGrant) {
                     withContext(Dispatchers.IO) { originalGrant = holdRegularOriginalGrant(resolver, uri) }
@@ -1228,6 +1242,8 @@ fun PhotoEditorScreen(
                 }
             }
         }
+        // A cancelled default launch may never enter the body. Only release its private file here.
+        if (unstartedHdr != null) load.invokeOnCompletion { unstartedHdr.getAndSet(null)?.discard() }
     }
 
     fun chooseWorkspace(mode: WorkspaceMode) { requestWorkspaceChange(mode) }
@@ -1394,7 +1410,7 @@ fun PhotoEditorScreen(
         dngPreviewToken = null
         hdrSdrExportToken = null
         hdrPqExportToken = null
-        hdrMotionToken = null
+        hdrMotionRequest = null
         photoUiEpoch += 1
         photoToolsExpanded = true
         closeAfterProjectSave = false
@@ -2094,7 +2110,7 @@ fun PhotoEditorScreen(
         dngPreviewToken = null
         hdrSdrExportToken = null
         hdrPqExportToken = null
-        hdrMotionToken = null
+        hdrMotionRequest = null
         showRegularExit = false
         showSaveProject = false
         showProjects = false
@@ -2356,6 +2372,7 @@ fun PhotoEditorScreen(
                     notice = ""
                 }
             } else null,
+            hdrStage = hdrMerge,
             onLoadFinished = {
                 if (packageInstallation) packaged?.finishInstallation()
                 if (!compositePublicationSubmitted) discardUnsubmittedComposite()
@@ -2440,6 +2457,7 @@ fun PhotoEditorScreen(
                     var catalogRejected = false
                     var namedRejected = false
                     var reblendExportHeld = false
+                    var hdrDraftsFull = false
                     val failed = commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
                         write = { catalog ->
                             if (verifiedNamed != null && (!namedVersionUnchanged() || !stillOwned())) {
@@ -2457,6 +2475,13 @@ fun PhotoEditorScreen(
                                     } -> {
                                         reblendExportHeld = true
                                         NativeWorkResult.Failed(NativeWorkFailure.STALE)
+                                    }
+                                    // Mirror acknowledge's draft count before surrendering the HDR stage.
+                                    hdrMotionRevision && parked != null && catalog.drafts.count { draft ->
+                                        draft.ref.id != staged.state.id && draft.ref.id != parked.state.id
+                                    } >= NativeWorkFiles.MAX_DRAFTS -> {
+                                        hdrDraftsFull = true
+                                        NativeWorkResult.Failed(NativeWorkFailure.LIMIT)
                                     }
                                     parked == null && outgoing != null &&
                                         !suppressStandalonePhotoRestore(pending.token.ownerId) ->
@@ -2516,6 +2541,7 @@ fun PhotoEditorScreen(
                         if (namedRejected) cancelDeparture()
                         reportOpenFailure(when {
                             namedRejected -> "This saved project changed. Open it again. Your photo is unchanged."
+                            hdrDraftsFull -> "Working drafts are full. Free a draft slot before opening a revised copy. Your HDR merge is unchanged."
                             reblendExportHeld -> when {
                                 hdrMotionRevision -> "Finish or dismiss the previous export before revising this HDR merge. Your HDR merge is unchanged."
                                 focusRevision -> "Finish or dismiss the previous export before revising this focus stack. Your focus stack is unchanged."
@@ -4708,31 +4734,43 @@ fun PhotoEditorScreen(
     val hdrPreviewSupported = regularHdrPreviewAvailable()
     val previewHostActive = previewOriginal != null && nativeReady &&
         workspaceNavigation.current == WorkspaceMode.PHOTO && !showCatalog
+    val previewOwner = photoOwnerId
+    val previewRevision = contentRevision
+    val previewEpoch = gestureEpoch
     val previewColor = useRegularPreviewColorWindow(
         wideRequested = widePreviewRequested && loadedPrecision != null && previewHostActive,
         hdrRequested = hdrPreviewSupported && hdrPreviewRequested &&
             loadedPrecision is RegularHdrLinearSource && outputProof == null && previewHostActive
-    )
+    ) {
+        if (photoOwnerId == previewOwner && precisionSource === loadedPrecision && original === previewOriginal &&
+            hdrPreviewRequested && outputProof == null && nativeReady && !showCatalog &&
+            workspaceNavigation.current == WorkspaceMode.PHOTO) {
+            hdrPreviewRequested = false
+            notice = "HDR preview unavailable on this display. Showing SDR."
+        }
+    }
     val hdrPreviewActive = previewColor == RegularPreviewColor.HDR
     val widePreviewActive = previewColor == RegularPreviewColor.DISPLAY_P3
-    val wideBefore = widePreviewActive && compare
-    val precisionPreviewDocument = if (compare) {
+    val previewBefore = compare
+    val previewProof = outputProof
+    val requestedHdr = hdrPreviewRequested
+    val requestedWide = widePreviewRequested
+    val precisionPreviewDocument = if (previewBefore) {
         EditDocument(
             precisionPerspective = document.precisionPerspective,
             precisionLens = document.precisionLens.copy(edgeLight = 0f, useVignetteWithCalibration = false)
         )
     } else document
-    val precisionPreviewProof = if (compare) null else outputProof
-    val expectedPrecisionPreview = previewOriginal?.let {
+    val precisionPreviewProof = if (previewBefore) null else previewProof
+    val expectedPrecisionPreview = previewOriginal?.takeIf { loadedPrecision != null }?.let {
         PreviewStamp(it, precisionPreviewDocument, precisionPreviewProof, wideGamut = widePreviewActive,
             hdr = hdrPreviewActive)
     }
-    val precisionBeforeImage = previewState.precisionBefore
-        ?.takeIf { it.first == expectedPrecisionPreview }?.second
-    val widePreviewReady = widePreviewActive && if (wideBefore) precisionBeforeImage != null
-        else previewState.processedStamp == expectedPrecisionPreview
-    val hdrPreviewReady = hdrPreviewActive && if (compare) precisionBeforeImage != null
-        else previewState.processedStamp == expectedPrecisionPreview
+    val precisionFrame = expectedPrecisionPreview?.let {
+        previewState.selectPrecisionFrame(it, document, previewBefore)
+    }
+    val showingHdr = hdrPreviewActive && precisionFrame?.stamp?.hdr == true
+    val showingWide = widePreviewActive && precisionFrame?.stamp?.wideGamut == true
     if (loadedPrecision != null && previewOriginal != null) {
         RenderRegularPrecisionPreview(previewState, previewOriginal, loadedPrecision, precisionPreviewDocument,
             precisionPreviewProof, wideGamut = widePreviewActive, hdr = hdrPreviewActive, before = compare,
@@ -5472,22 +5510,8 @@ fun PhotoEditorScreen(
     // Only attach handles when the matching uncropped image is actually shown.
     val readyCrop = previewState.cropPreview?.takeIf { cropTab && it.source === original && it.edits == previewEdits }
     val selectedImage = when {
-        compare && loadedPrecision != null -> precisionBeforeImage ?: if (precisionPreviewDocument == EditDocument() &&
-            !widePreviewActive && !hdrPreviewActive) {
-            original
-        } else {
-            // Keep the matching edited geometry visible until the neutral render arrives.
-            previewState.processed.takeIf {
-                val stamp = previewState.processedStamp
-                stamp != null && stamp.source === previewOriginal && stamp.edits == document &&
-                    stamp.wideGamut == widePreviewActive && stamp.hdr == hdrPreviewActive
-            } ?: original
-        }
-        hdrPreviewActive -> previewState.processed.takeIf { hdrPreviewReady } ?: original
-        widePreviewActive -> previewState.processed.takeIf { widePreviewReady } ?: original
+        loadedPrecision != null -> precisionFrame?.bitmap
         compare -> previewState.beforeImage ?: original
-        precisionSource != null && (previewState.processedStamp?.proof != outputProof ||
-            previewState.processedStamp?.wideGamut == true || previewState.processedStamp?.hdr == true) -> original
         else -> readyCrop?.bitmap ?: previewState.processed ?: original
     }
     val cropEditing = readyCrop != null && !compare && !busy && !exporting && zoom <= 1.001f
@@ -5513,6 +5537,31 @@ fun PhotoEditorScreen(
     // Keep Sticker placement and its handles clear of the expanded dock.
     // The selection still reserves this space when Before or a busy state hides the handles.
     val controlsInsetCanvas = cropTab || selectedTab == EditTab.PRIVACY || stickerTarget != null
+
+    fun ownsPreviewDialog(token: WorkspaceOperationToken?) = token != null &&
+        token.ownerId == photoOwnerId && token.contentRevision == contentRevision
+    fun canAdjustPreview() = scope.isActive && nativeReady && chromeVisible && !showCatalog &&
+        workspaceNavigation.current == WorkspaceMode.PHOTO && !busy && !exporting && gestureStart == null &&
+        !optionsExpanded && pendingDeparture == null && switchRequest == null && !showRegularExit &&
+        !showPhotoHelp && !showPhotoReset && !showPhotoDelete && !showSaveProject && !showProjects &&
+        hdrMotionRequest?.matches(photoOwnerId, contentRevision, precisionSource) != true &&
+        !ownsPreviewDialog(hdrSdrExportToken) && !ownsPreviewDialog(hdrPqExportToken) &&
+        !photoExport.dialogVisible && !photoExport.recoveryVisible
+    val previewEnabled = loadedPrecision != null && previewOriginal != null && canAdjustPreview()
+    // Retained accessibility actions cannot outlive their visible owner or a change of display intent.
+    val previewAction = if (previewEnabled) {
+        val mounted = remember(previewOwner, previewRevision, loadedPrecision, previewOriginal, previewEpoch,
+            previewBefore, previewProof, requestedHdr, requestedWide, hdrPreviewSupported, previewColor,
+            showingHdr, showingWide) {
+            mutableStateOf(true)
+        }
+        DisposableEffect(mounted) { onDispose { mounted.value = false } }
+        mounted
+    } else null
+    fun ownsPreviewChoice() = previewAction?.value == true && canAdjustPreview() &&
+        photoOwnerId == previewOwner && contentRevision == previewRevision && gestureEpoch == previewEpoch &&
+        precisionSource === loadedPrecision && original === previewOriginal && compare == previewBefore &&
+        outputProof == previewProof && hdrPreviewRequested == requestedHdr && widePreviewRequested == requestedWide
 
     RegularPhotoWorkspaceFrame(
         showEmptyPhotoFooter = original == null,
@@ -5954,19 +6003,18 @@ fun PhotoEditorScreen(
             )
             if (isHdrSource) {
                 val sourceLabel = if (isHdrMerge) "Scene-linear HDR" else "HDR PQ source"
-                val previewLabel = if (hdrPreviewReady) "HDR preview" else "SDR preview"
+                val previewLabel = if (showingHdr) "HDR preview" else "SDR preview"
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("$sourceLabel · $previewLabel", color = EditorWhite, fontSize = 12.sp,
                         modifier = Modifier.weight(1f))
                     if (hdrPreviewSupported && outputProof == null) {
                         TextButton(onClick = {
-                            if (precisionSource === loadedPrecision && previewHostActive) {
-                                hdrPreviewRequested = !hdrPreviewRequested
-                                if (hdrPreviewRequested) widePreviewRequested = false
+                            if (ownsPreviewChoice()) {
+                                hdrPreviewRequested = !requestedHdr
+                                if (!requestedHdr) widePreviewRequested = false
                             }
-                        }, enabled = !busy && !exporting && gestureStart == null && previewHostActive,
-                            modifier = Modifier.testTag("regular-live-hdr-preview")) {
-                            Text(if (hdrPreviewRequested) "Show SDR" else "Show HDR")
+                        }, enabled = previewEnabled, modifier = Modifier.testTag("regular-live-hdr-preview")) {
+                            Text(if (showingHdr) "Show SDR" else if (requestedHdr) "Cancel HDR" else "Show HDR")
                         }
                     }
                 }
@@ -5992,6 +6040,7 @@ fun PhotoEditorScreen(
                 fun ownsDevelopInput(): Boolean =
                     photoOwnerId == developOwner && precisionSource === developSource &&
                         contentRevision == developRevision && gestureEpoch == developEpoch &&
+                        hdrMotionRequest?.matches(developOwner, developRevision, developSource) != true &&
                         photoToolsExpanded && !busy && !exporting && pendingDeparture == null &&
                         !showCatalog && workspaceNavigation.current == WorkspaceMode.PHOTO
                 fun ownsVisibleProofHost(): Boolean =
@@ -6006,9 +6055,8 @@ fun PhotoEditorScreen(
                     RegularDevelopDock(
                         document = document, enabled = !busy && !exporting,
                         proof = outputProof,
-                        proofReady = original?.let {
-                            previewState.processedStamp == PreviewStamp(it, document, outputProof, widePreviewActive)
-                        } == true,
+                        proofReady = !previewBefore && previewProof != null &&
+                            expectedPrecisionPreview != null && precisionFrame?.stamp == expectedPrecisionPreview,
                         lookAccess = lookProfile?.let { profile ->
                             val ownsLookInput = {
                                 ownsDevelopInput() && gestureStart == null && switchRequest == null
@@ -6018,7 +6066,7 @@ fun PhotoEditorScreen(
                                     commit(look.applyTo(document, scopes))
                             }
                         },
-                        onProofChange = { if (ownsVisibleProofHost()) outputProof = it },
+                        onProofChange = { if (ownsVisibleProofHost() && ownsPreviewChoice()) outputProof = it },
                         onCancel = { if (ownsDevelopInput()) cancelDraft() },
                         readSelectedControl = if (retainDevelopControl) ({ dockPrecisionControl }) else null,
                         onSelectControl = if (retainDevelopControl) {
@@ -6044,10 +6092,10 @@ fun PhotoEditorScreen(
                         onWorkingProfileCommit = { if (ownsVisibleProofHost()) commit(it) },
                         widePreviewRequested = widePreviewRequested,
                         widePreviewActive = widePreviewActive,
-                        widePreviewReady = widePreviewReady,
-                        widePreviewBefore = wideBefore,
+                        widePreviewReady = showingWide,
+                        comparing = previewBefore,
                         onWidePreviewChange = { requested ->
-                            if (ownsVisibleProofHost()) {
+                            if (ownsVisibleProofHost() && ownsPreviewChoice()) {
                                 widePreviewRequested = requested
                                 if (requested) hdrPreviewRequested = false
                             }
@@ -6055,7 +6103,9 @@ fun PhotoEditorScreen(
                         onHdrMotion = if (developSource is RegularHdrSource && standaloneRegularRoot() != null) {
                             {
                                 if (ownsDevelopInput() && switchRequest == null && !cancelDraft()) {
-                                    hdrMotionToken = WorkspaceOperationToken(developOwner, developRevision)
+                                    hdrMotionRequest = HdrMotionRequest(
+                                        WorkspaceOperationToken(developOwner, developRevision), developSource.identity, document
+                                    )
                                 }
                             }
                         } else null,
@@ -6392,7 +6442,11 @@ fun PhotoEditorScreen(
         footer = {
             if (original != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { compare = !compare }, enabled = !busy && !exporting) {
+                    TextButton(onClick = {
+                        if (loadedPrecision == null) {
+                            if (precisionSource == null) compare = !compare
+                        } else if (ownsPreviewChoice()) compare = !previewBefore
+                    }, enabled = if (loadedPrecision == null) !busy && !exporting else previewEnabled) {
                         Text(if (compare) "Edited" else "Before", color = EditorWhite)
                     }
                     if (zoom > 1.01f) TextButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }) {
@@ -6556,28 +6610,32 @@ fun PhotoEditorScreen(
                 }
             }
 
-            hdrMotionToken?.takeIf {
-                it.ownerId == photoOwnerId && it.contentRevision == contentRevision && pendingDeparture == null
-            }?.let { token ->
+            hdrMotionRequest?.takeIf {
+                it.matches(photoOwnerId, contentRevision, precisionSource) && pendingDeparture == null
+            }?.let { request ->
+                val token = request.token
                 (precisionSource as? RegularHdrSource)?.let { source ->
-                    key(token.operationId) {
-                        RegularHdrMotionDialog(source, onCancel = {
-                            if (hdrMotionToken == token) hdrMotionToken = null
+                    key(token.operationId, source) {
+                        fun ownsRevision() = hdrMotionRequest === request && photoOwnerId == token.ownerId &&
+                            contentRevision == token.contentRevision && precisionSource === source &&
+                            document == request.document && gestureStart == null &&
+                            !busy && !exporting && pendingDeparture == null && switchRequest == null &&
+                            workspaceNavigation.current == WorkspaceMode.PHOTO
+                        RegularHdrMotionDialog(source, request.document, ::ownsRevision, onCancel = {
+                            if (hdrMotionRequest === request) hdrMotionRequest = null
                         }, onAdopt = adopt@{ stage ->
-                            if (hdrMotionToken != token || photoOwnerId != token.ownerId ||
-                                contentRevision != token.contentRevision || precisionSource !== source ||
-                                busy || exporting || pendingDeparture != null || switchRequest != null ||
-                                gestureStart != null || workspaceNavigation.current != WorkspaceMode.PHOTO) return@adopt false
+                            if (!ownsRevision()) return@adopt false
                             val root = standaloneRegularRoot() ?: return@adopt false
                             val prior = captureNativeWork(NativeWorkMode.REGULAR)
                             val old = prior.regular ?: return@adopt false
                             val revised = stage.revisedRecipe ?: return@adopt false
                             val retained = source.recipe
                             if (prior.id != root.ref.id || old.precision != source.identity ||
+                                old.document != request.document ||
                                 !RegularHdrDevelop.canAdoptRevision(retained, revised)) return@adopt false
                             val candidate = PhotoReplacement(stage.uri, edits = old.document,
                                 precisionFormat = RegularPrecisionFormat.HDR_FLOAT, hdrMerge = stage, reblendPrior = prior)
-                            hdrMotionToken = null
+                            hdrMotionRequest = null
                             pendingDeparture = PhotoDeparture(token, PhotoDepartureKind.REPLACE_PHOTO, replacement = candidate)
                             openPreparedPhoto(candidate)
                             true
@@ -6649,7 +6707,7 @@ fun PhotoEditorScreen(
                                 title = { Text("Export HDR PQ PNG") },
                                 text = {
                                     val units = if (source is RegularHdrSource) "scene-linear 1" else "linear-light 1"
-                                    val preview = if (hdrPreviewRequested) "" else " The editor preview remains SDR."
+                                    val preview = if (showingHdr) "" else " The editor preview remains SDR."
                                     Text("16-bit Rec.2020 PQ for HDR viewers. Reference white: $HDR_PQ_REFERENCE_WHITE nits " +
                                         "at $units after exposure. Peak: $HDR_PQ_PEAK nits. Brighter components are clipped.$preview")
                                 },
