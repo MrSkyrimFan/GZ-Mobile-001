@@ -228,6 +228,25 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
+// Ordinary notices replace a transient receipt, even when their text happens to be identical.
+private class PhotoNoticeState {
+    var receipt by mutableStateOf<CompletedPhotoExport?>(null)
+        private set
+    private var status by mutableStateOf("")
+
+    var message: String
+        get() = status
+        set(value) {
+            receipt = null
+            status = value
+        }
+
+    fun saved(result: CompletedPhotoExport) {
+        status = ""
+        receipt = result
+    }
+}
+
 private class ProWorkingSaveReceipt(val expected: NativeWorkState) {
     val result = CompletableDeferred<NativeWorkFailure?>()
 }
@@ -796,12 +815,17 @@ fun PhotoEditorScreen(
     var canvasViewportSize by remember { mutableStateOf(IntSize.Zero) }
     var settledRegularViewport by remember { mutableStateOf<RegularViewportCheckpoint?>(null) }
     var pendingRestoredViewport by remember { mutableStateOf<NativeRegularViewport?>(null) }
-    var notice by remember { mutableStateOf("") }
+    val notices = remember { PhotoNoticeState() }
+    var notice by notices::message
     var exportNoticeVersion by remember { mutableIntStateOf(0) }
     var operationBusy by remember { mutableStateOf(false) }
     val busy by remember { derivedStateOf { operationBusy || tilePublishing() } }
     val photoExport = rememberPhotoExportController(
-        startupJournal, restorePending = tileEntryBaseline == null, onExportStage = onNativeExportStage
+        startupJournal, restorePending = tileEntryBaseline == null, onExportStage = onNativeExportStage,
+        onCompletion = { receipt ->
+            exportNoticeVersion++
+            notices.saved(receipt)
+        }
     ) {
         exportNoticeVersion++
         notice = it
@@ -4794,11 +4818,13 @@ fun PhotoEditorScreen(
     }
 
     val displayedNotice = notice
+    val displayedReceipt = notices.receipt
     val displayedExportNoticeVersion = exportNoticeVersion
-    LaunchedEffect(displayedNotice, displayedExportNoticeVersion) {
-        if (displayedNotice.isNotEmpty()) {
+    LaunchedEffect(displayedNotice, displayedReceipt, displayedExportNoticeVersion) {
+        if (displayedNotice.isNotEmpty() || displayedReceipt != null) {
             delay(4500L)
-            if (notice == displayedNotice && exportNoticeVersion == displayedExportNoticeVersion) notice = ""
+            if (notice == displayedNotice && notices.receipt === displayedReceipt &&
+                exportNoticeVersion == displayedExportNoticeVersion) notice = ""
         }
     }
 
@@ -6023,10 +6049,18 @@ fun PhotoEditorScreen(
                 fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             if (isPanorama) Text("Panorama · Planar stitch", color = EditorWhite,
                 fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-            val completedExport = photoExport.completedMessage(photoOwnerId, sourceUri, document)
-            val chromeNotice = notice.ifEmpty { completedExport.orEmpty() }
+            val transient = notices.receipt
+            val completedExport = if (transient != null) transient.currentMessage(photoOwnerId, sourceUri, document)
+                else photoExport.completedMessage(photoOwnerId, sourceUri, document)
+            val chromeNotice = when {
+                notice.isNotEmpty() -> notice
+                completedExport != null -> completedExport
+                transient != null -> "Earlier export saved • Original unchanged"
+                else -> ""
+            }
             if (chromeNotice.isNotEmpty()) {
-                val marker = if (chromeNotice == completedExport) Modifier.testTag("regular-export-completion") else Modifier
+                val marker = if (notice.isEmpty() && completedExport != null)
+                    Modifier.testTag("regular-export-completion") else Modifier
                 Text(chromeNotice, color = EditorWhite, fontSize = 12.sp,
                     modifier = marker.fillMaxWidth().padding(horizontal = 12.dp))
             }
