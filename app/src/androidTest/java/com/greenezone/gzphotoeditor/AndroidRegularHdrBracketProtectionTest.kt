@@ -345,11 +345,12 @@ class AndroidRegularHdrBracketProtectionTest {
             known = null
         }
 
-        fun accept(frozenSrgb: ByteArray?) {
+        fun accept(frozenSrgb: ByteArray?, whitePoint: RegularHdrWhitePoint?) {
             check(known == null)
+            check((whitePoint != null) == (frozenSrgb != null)) { "Missing or unexpected SDR stage" }
             val bytes = read(uri)
             if (frozenSrgb != null) check(bytes.contentEquals(frozenSrgb)) { "Delivered bytes differ from stage" }
-            provePng(bytes, srgb = frozenSrgb != null)
+            provePng(bytes, whitePoint)
             known = bytes
         }
 
@@ -494,7 +495,8 @@ class AndroidRegularHdrBracketProtectionTest {
         }
     }
 
-    private fun provePng(bytes: ByteArray, srgb: Boolean) {
+    private fun provePng(bytes: ByteArray, whitePoint: RegularHdrWhitePoint?) {
+        val srgb = whitePoint != null
         val width = 61
         val height = 62
         val channels = 3
@@ -560,7 +562,15 @@ class AndroidRegularHdrBracketProtectionTest {
                     actual.toDouble(), if (srgb) 4.0 else 2.0)
             }
         }
+        if (whitePoint == RegularHdrWhitePoint.EIGHT) {
+            // The same Strong revision and grade, with the independently calculated 8× white samples.
+            sample(31, 26, 43990, 40874, 37417)
+            sample(13, 27, 26937, 24938, 22719)
+            sample(17, 22, 40560, 37668, 34461)
+            return
+        }
         if (srgb) {
+            check(whitePoint == RegularHdrWhitePoint.TWO) { "Unexpected SDR sample reference" }
             // Same revised bracket and named grade as HdrNamedDelivery's 2× white reference.
             sample(31, 26, 46412, 43138, 39505)
             sample(13, 27, 27348, 25322, 23074)
@@ -950,7 +960,10 @@ class AndroidRegularHdrBracketProtectionTest {
         }
     }
 
-    private inner class Host(val storage: Context, private val scope: Scope, private val srgb: Boolean) {
+    private inner class Host(
+        val storage: Context, private val scope: Scope, private val whitePoint: RegularHdrWhitePoint?
+    ) {
+        private val srgb = whitePoint != null
         private var frozenSrgb: ByteArray? = null
         val store = NativeWorkStore(storage)
         private val restored = CopyOnWriteArrayList<String>()
@@ -1878,7 +1891,13 @@ class AndroidRegularHdrBracketProtectionTest {
             val dialog = hasAnyAncestor(isDialog())
             val submit = hasTestTag("regular-hdr-sdr-export") and hasText("Export 16-bit PNG") and dialog
             val image = hasTestTag("regular-hdr-sdr-proof") and dialog
-            val white = hasTestTag("regular-hdr-sdr-white-2") and hasText("2×") and dialog
+            val eight = whitePoint == RegularHdrWhitePoint.EIGHT
+            val white = if (eight) {
+                hasTestTag("regular-hdr-sdr-white-8") and hasText("8×") and dialog
+            } else {
+                check(whitePoint == RegularHdrWhitePoint.TWO)
+                hasTestTag("regular-hdr-sdr-white-2") and hasText("2×") and dialog
+            }
             fun selected(phase: String, match: SemanticsMatcher) {
                 reveal(phase, match, dialog = true, touch = false)
                 measured(phase) {
@@ -1894,10 +1913,21 @@ class AndroidRegularHdrBracketProtectionTest {
             val profile = RegularWorkingProfile.SRGB
             selected("sRGB profile", hasTestTag("regular-hdr-sdr-profile-" + profile.token) and
                 hasText(profile.label) and dialog)
-            reveal("Select 2× white", white, dialog = true, touch = true)
+            val defaultWhite = hasTestTag("regular-hdr-sdr-white-4") and hasText("4×") and dialog
+            fun unselected(phase: String, match: SemanticsMatcher) = measured(phase) {
+                val node = read("choice") { compose.onNode(match).fetchSemanticsNode() }
+                term("selected", false, node.config.getOrNull(SemanticsProperties.Selected))
+            }
+            if (eight) {
+                selected("Default 4× white", defaultWhite)
+                unselected("Before 8× white", white)
+            }
+            reveal(if (eight) "Select 8× white" else "Select 2× white", white, dialog = true, touch = true)
             show("New SDR export ready", submit, action = true)
-            selected("Selected 2× white", white)
-            reveal("SDR white proof", hasText("SDR proof · 2× white") and dialog, dialog = true, touch = false)
+            selected(if (eight) "Selected 8× white" else "Selected 2× white", white)
+            if (eight) unselected("After 4× white", defaultWhite)
+            val proofLabel = if (eight) "SDR proof · 8× white" else "SDR proof · 2× white"
+            reveal("SDR white proof", hasText(proofLabel) and dialog, dialog = true, touch = false)
             reveal("SDR image proof", image, dialog = true, touch = false)
             armSrgbPicker()
             tap("Export sRGB PNG", submit)
@@ -1967,7 +1997,7 @@ class AndroidRegularHdrBracketProtectionTest {
             val request = PhotoExportRequest(current.uri,
                 ExportSettings(format = ImageExportFormat.PNG, background = ExportBackground.TRANSPARENT),
                 current.document, checkNotNull(current.precision), RegularPrecisionFormat.HDR_FLOAT,
-                hdrPqOutput = !srgb, hdrWhitePoint = if (srgb) RegularHdrWhitePoint.TWO else null)
+                hdrPqOutput = !srgb, hdrWhitePoint = whitePoint)
             if (case == Receipt.SAME) recoveryControls(plates, request, current.ownerId)
             checkNotNull(proof)(deadline)
             measured(if (srgb) "Before sRGB" else "Before PQ") { picker(false, 0, 0) }
@@ -2062,7 +2092,7 @@ class AndroidRegularHdrBracketProtectionTest {
             measured("Recovery dismissed") {
                 term("dialogs", 0, read("dialogs") { compose.onAllNodes(isDialog()).fetchSemanticsNodes().size })
             }
-            plates.output.accept(if (srgb) checkNotNull(frozenSrgb) else null)
+            plates.output.accept(if (srgb) checkNotNull(frozenSrgb) else null, whitePoint)
             verify(plates, deadline)
             if (srgb) openDeliveredSrgb(plates, current)
             if (case == Receipt.EDIT) {
@@ -2191,7 +2221,11 @@ class AndroidRegularHdrBracketProtectionTest {
     }
 
     @Test fun nativeHdrBracketSrgbAliasRefusesAndRetriesToSibling() {
-        runCase(null, srgb = true)
+        runCase(null, whitePoint = RegularHdrWhitePoint.TWO)
+    }
+
+    @Test fun nativeHdrBracketEightWhiteDeliversSrgbSibling() {
+        runCase(null, whitePoint = RegularHdrWhitePoint.EIGHT)
     }
 
     @Test fun nativeHdrRetryReceiptFollowsCurrentPhotoAndEdits() {
@@ -2207,8 +2241,10 @@ class AndroidRegularHdrBracketProtectionTest {
         }
     }
 
-    private fun runCase(case: Receipt?, end: Long = Long.MAX_VALUE, srgb: Boolean = false) {
-        require(!srgb || case == null)
+    private fun runCase(
+        case: Receipt?, end: Long = Long.MAX_VALUE, whitePoint: RegularHdrWhitePoint? = null
+    ) {
+        require(whitePoint == null || case == null)
         check(retirement.isEmpty())
         failure.get()?.let { throw it }
         deadline = minOf(SystemClock.elapsedRealtime() + 150_000L, end - 30_000L)
@@ -2230,7 +2266,7 @@ class AndroidRegularHdrBracketProtectionTest {
             check(root.parentFile == cache && root != target.dataDir.canonicalFile)
             check(checkNotNull(storage.filesDir.list()).isEmpty())
             Files.createDirectory(File(storage.filesDir, "pending-exports").toPath())
-            val host = Host(storage, scope, srgb)
+            val host = Host(storage, scope, whitePoint)
             retirement += {
                 host.verify(plates, drainLimit)
                 check(key(root, true) == id && host.drained)
