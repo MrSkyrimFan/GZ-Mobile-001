@@ -50,6 +50,29 @@ internal class RegularPhotoPreviewState {
     var quickSource by mutableStateOf<Bitmap?>(null)
 }
 
+/** A fallback original has no rendered stamp. Read the display mode from the bitmap we selected. */
+internal data class PrecisionPreviewFrame(val bitmap: Bitmap, val stamp: PreviewStamp?)
+
+internal fun RegularPhotoPreviewState.selectPrecisionFrame(
+    target: PreviewStamp, edited: EditDocument, before: Boolean
+): PrecisionPreviewFrame {
+    val fallback = PrecisionPreviewFrame(target.source, null)
+    if (before) {
+        precisionBefore?.let { (stamp, bitmap) ->
+            if (stamp == target) return PrecisionPreviewFrame(bitmap, stamp)
+        }
+        if (target.edits == EditDocument() && !target.wideGamut && !target.hdr) return fallback
+    }
+    val stamp = processedStamp ?: return fallback
+    val bitmap = processed ?: return fallback
+    if (stamp.source !== target.source || stamp.proof != target.proof ||
+        stamp.wideGamut != target.wideGamut || stamp.hdr != target.hdr) return fallback
+    // Keep the matching geometry during neutral preparation, never a clipping overlay.
+    // Ordinary SDR sliders may continue showing the last frame while their edit renders.
+    if ((before || target.wideGamut || target.hdr) && stamp.edits != edited) return fallback
+    return PrecisionPreviewFrame(bitmap, stamp)
+}
+
 @Composable
 internal fun RenderRegularPhotoPreview(
     state: RegularPhotoPreviewState,

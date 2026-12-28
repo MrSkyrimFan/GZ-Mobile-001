@@ -52,7 +52,7 @@ internal fun RegularDevelopDock(
     widePreviewRequested: Boolean = false,
     widePreviewActive: Boolean = false,
     widePreviewReady: Boolean = false,
-    widePreviewBefore: Boolean = false,
+    comparing: Boolean = false,
     onWidePreviewChange: ((Boolean) -> Unit)? = null,
     lensCalibrationAccess: RegularLensProfileAccess? = null,
     onAutoWhiteBalance: (() -> Unit)? = null,
@@ -270,7 +270,7 @@ internal fun RegularDevelopDock(
                 }
             }
         }
-        if (proof != null && !widePreviewBefore) {
+        if (proof != null && !comparing) {
             val sampled = proof.sampleSpace(document.precisionProfile, inputProfile, if (widePreviewActive) p3 else srgb)
             val profile = if (sampled == srgb) "sRGB" else "Display P3"
             val state = when {
@@ -287,7 +287,10 @@ internal fun RegularDevelopDock(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (onWidePreviewChange != null) {
                     DockChip("Display P3 preview", widePreviewRequested, enabled = enabled) {
-                        if (ownsProofBody()) onWidePreviewChange(!widePreviewRequested)
+                        if (ownsProofBody()) {
+                            proofChoices = Any()
+                            onWidePreviewChange(!widePreviewRequested)
+                        }
                     }
                 }
                 if (inputProfile != null) {
