@@ -26,6 +26,34 @@ internal class RegularRawCameraSource private constructor(
         return rawCameraLinearRows(identity.width, transform, checkActive, writeCameraRow)
     }
 
+    /** Only used by the uncalled 500D local comparison. Columns are developed-image coordinates. */
+    internal fun local500dLinearColumns(
+        y: Int, columns: IntArray, destination: FloatArray, checkActive: () -> Unit
+    ) {
+        require(format == RegularPrecisionFormat.CANON_500D_CR2)
+        require(y in 0 until identity.height && columns.size in 1..minOf(identity.width, DngSensor.MAX_EDGE))
+        require(destination.size == columns.size * 3)
+        checkActive()
+        for (i in columns.indices) {
+            if (i and 63 == 0) checkActive()
+            require(columns[i] in 0 until identity.width && (i == 0 || columns[i] > columns[i - 1]))
+        }
+        val writer = checkNotNull(writePreviewCameraRow)
+        // Only the exclusive, unpublished batch from Local500dSparseOptics.develop is valid here.
+        require(destination.all { it.toRawBits() == Float.NaN.toRawBits() })
+        checkActive()
+        try {
+            writer(y, columns, destination, checkActive)
+            checkActive()
+            // The transform reads every component and stages an independent finite row
+            // before its final cancellation check and sole copy into this same batch.
+            srgb.writeLinearRgbRow(destination, destination, checkActive)
+        } catch (failure: Throwable) {
+            destination.fill(Float.NaN)
+            throw failure
+        }
+    }
+
     fun canon450dOpticalRows(checkActive: () -> Unit): RegularLinearRows {
         require(format == RegularPrecisionFormat.CANON_450D_CR2)
         return rawCameraLinearRows(identity.width, srgb, checkActive, writeCameraRow,

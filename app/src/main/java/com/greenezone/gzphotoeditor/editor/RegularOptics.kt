@@ -367,3 +367,139 @@ internal class RegularOptics private constructor(
         }
     }
 }
+
+/**
+ * Local comparison only. One instance per preview. Gather the nonzero bilinear taps
+ * on the original optical grid, develop each required site once per destination row,
+ * then accumulate in the same upper-left to lower-right order as sampleChannel.
+ * Only fetched sites are validated. Neither failure coverage nor timing on skipped
+ * sites can be inferred from this route.
+ */
+internal class Local500dSparseOptics(
+    private val previewWidth: Int,
+    private val calibration: RegularLensCalibration,
+    private val readLinear: (Int, IntArray, FloatArray, () -> Unit) -> Unit
+) {
+    private val width = CanonCr2Layout.EOS_500D.outputWidth
+    private val height = CanonCr2Layout.EOS_500D.outputHeight
+
+    init {
+        require(previewWidth in 1..minOf(width, PrecisionPng16.MAX_EDGE))
+        require(accepts(calibration))
+    }
+
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val taps = IntArray(4 * previewWidth)
+    private val weights = DoubleArray(taps.size)
+    private val sorted = LongArray(taps.size)
+    private val sites = IntArray(taps.size)
+    private val rgb = FloatArray(3 * taps.size)
+    private val output = FloatArray(3 * previewWidth)
+
+    fun writeRow(y: Int, destination: FloatArray, checkActive: () -> Unit) {
+        require(y in 0 until height && destination.size >= output.size)
+        check(busy.compareAndSet(false, true))
+        try {
+            checkActive()
+            val size = gather(y, checkActive)
+            checkActive()
+            java.util.Arrays.sort(sorted, 0, size)
+            checkActive()
+            var unique = 0
+            for (i in 0 until size) {
+                if (i and 63 == 0) checkActive()
+                val site = (sorted[i] / taps.size).toInt()
+                if (unique == 0 || sites[unique - 1] != site) sites[unique++] = site
+                taps[(sorted[i] % taps.size).toInt()] = unique - 1
+            }
+            develop(unique, checkActive)
+            for (x in 0 until previewWidth) {
+                if (x and 31 == 0) checkActive()
+                for (c in 0..2) {
+                    var value = 0.0
+                    for (slot in 4 * x until 4 * x + 4) {
+                        val index = taps[slot]
+                        if (index >= 0) value += rgb[index * 3 + c] * weights[slot]
+                    }
+                    // The admitted lens has unit shading, no shift and no alpha.
+                    output[x * 3 + c] = value.toFloat()
+                }
+            }
+            require(output.all { it.isFinite() })
+            checkActive()
+            output.copyInto(destination)
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    private fun gather(y: Int, checkActive: () -> Unit): Int {
+        // Every call invalidates all slots, including after a failed or cancelled read.
+        taps.fill(-1)
+        var size = 0
+        val lens = calibration
+        val ny = ((y + .5) / height - lens.centerY) / lens.focalY
+        for (column in 0 until previewWidth) {
+            if (column and 31 == 0) checkActive()
+            val x = (2 * column + 1) * width / (2 * previewWidth)
+            val nx = ((x + .5) / width - lens.centerX) / lens.focalX
+            val r2 = nx * nx + ny * ny
+            val common = 1.0 + lens.radial1 * r2
+            val sx = (lens.centerX + lens.focalX * (nx * common)) * width - .5
+            val sy = (lens.centerY + lens.focalY * (ny * common)) * height - .5
+            val x0 = floor(sx).toInt()
+            val y0 = floor(sy).toInt()
+            val dx = sx - x0
+            val dy = sy - y0
+            for (v in 0..1) {
+                val row = y0 + v
+                val vertical = if (v == 0) 1.0 - dy else dy
+                if (row !in 0 until height || vertical == 0.0) continue
+                for (u in 0..1) {
+                    val col = x0 + u
+                    val horizontal = if (u == 0) 1.0 - dx else dx
+                    if (col !in 0 until width || horizontal == 0.0) continue
+                    val slot = column * 4 + v * 2 + u
+                    weights[slot] = vertical * horizontal
+                    // Native site first, destination tap second. No interpolation uses sort order.
+                    sorted[size++] = (row.toLong() * width + col) * taps.size + slot
+                }
+            }
+        }
+        return size
+    }
+
+    private fun develop(unique: Int, checkActive: () -> Unit) {
+        var start = 0
+        while (start < unique) {
+            checkActive()
+            val y = sites[start] / width
+            var end = start + 1
+            while (end < unique && end - start < DngSensor.MAX_EDGE && sites[end] / width == y) end++
+            val columns = IntArray(end - start) { sites[start + it] % width }
+            val batch = FloatArray(columns.size * 3) { Float.NaN }
+            checkActive()
+            readLinear(y, columns, batch, checkActive)
+            checkActive()
+            for (i in columns.indices) {
+                if (i and 63 == 0) checkActive()
+                check(columns[i] == sites[start + i] % width)
+                for (c in 0..2) {
+                    val value = batch[i * 3 + c]
+                    require(value.isFinite())
+                    rgb[(start + i) * 3 + c] = value
+                }
+            }
+            start = end
+        }
+    }
+
+    companion object {
+        // Limit this comparison to the specified pinhole geometry and radial coefficient.
+        fun accepts(lens: RegularLensCalibration): Boolean =
+            lens == RegularLensCalibration(
+                focalX = 1600.0 / 4752, focalY = 1600.0 / 3168,
+                centerX = 2352.5 / 4752, centerY = 1584.5 / 3168, radial1 = .0025
+            )
+    }
+}

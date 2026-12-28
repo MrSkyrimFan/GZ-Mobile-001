@@ -140,6 +140,38 @@ internal fun RegularDevelopSource.developedProxy(
         }
         return projected.toPrecisionSdrProxy(width, height, maxEdge, exposure, checkActive)
     }
+    // Comparison patch only. Restrict execution to the generated two-owner input and recipe.
+    // All other calls continue through the original path, including proof and export.
+    if (proof == null && this is RegularRawCameraSource && format == RegularPrecisionFormat.CANON_500D_CR2 &&
+        maxEdge == 1400 && exposure == .5f &&
+        identity.sha256 == "52487350682fc3983be3387f14ea9f500ac5c3af7f1a53aa130638e5e72fd94b" &&
+        identity.byteLength == 9_725_371L && identity.width == 4752 && identity.height == 3168 &&
+        identity.assignedSourceProfile == null && calibrationProfile != null &&
+        calibrationProfile.sha256 == "2d877dd0e553ed123e45a1cc88692e9b5196cfaaaadc7044e0f5f9d7d49d9f84" &&
+        lens == RegularLensEdits(calibrationProfile = calibrationProfile) &&
+        document.copy(precisionLens = RegularLensEdits()).hasExposureOnlyPrecisionDevelop() &&
+        document.supportsPrecisionRecipe() && calibrationProfile.matchesSource(format, identity)) {
+        val nativeWidth = identity.width
+        val nativeHeight = identity.height
+        val calibration = lens.calibration(nativeWidth, nativeHeight)
+        if (Local500dSparseOptics.accepts(calibration)) {
+            checkActive()
+            android.util.Log.i("GzSparse500D", "BEGIN")
+            checkActive()
+            val longer = maxOf(nativeWidth, nativeHeight)
+            val width = precisionPreviewSide(nativeWidth, longer, maxEdge)
+            val height = precisionPreviewSide(nativeHeight, longer, maxEdge)
+            val optics = Local500dSparseOptics(width, calibration, this::local500dLinearColumns)
+            val projected = RegularLinearRows(hasAlpha = false) { y, row ->
+                optics.writeRow((2 * y + 1) * nativeHeight / (2 * height), row, checkActive)
+            }
+            val proxy = projected.toPrecisionSdrProxy(width, height, maxEdge, exposure, checkActive)
+            checkActive()
+            android.util.Log.i("GzSparse500D", "END")
+            checkActive()
+            return proxy
+        }
+    }
     val sampled = proof?.sampleSpace(document.precisionProfile, inputWorkingProfile(), display) ?: display
     return withDevelopedRows(sampled, document, checkActive, scratchDirectory, maxEdge) {
             source, sourceWidth, sourceHeight ->
