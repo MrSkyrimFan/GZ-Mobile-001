@@ -1132,8 +1132,9 @@ internal class PhotoExportController(
             val managedHdr = request.precisionFormat == RegularPrecisionFormat.HDR_FLOAT
             val importedPq = request.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16
             val hdrSdrP3 = request.hdrSdrColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
-            val recheckHdr = white != null &&
-                (request.hdrSdrJpeg || hdrSdrP3 || request.tiffColorSpace != null || request.sizedPrecision)
+            // Verify the active HDR master after staging, including original-size PQ and sRGB PNG.
+            // A retained native merge does not require its contributing photos to remain available.
+            val recheckHdr = managedHdr || importedPq
             val assignedOriginal = identity.assignedSourceProfile != null
             val recheckCameraOriginal = request.precisionFormat == RegularPrecisionFormat.SONY_A7S_III_ARW ||
                 request.precisionFormat == RegularPrecisionFormat.CANON_500D_CR2
