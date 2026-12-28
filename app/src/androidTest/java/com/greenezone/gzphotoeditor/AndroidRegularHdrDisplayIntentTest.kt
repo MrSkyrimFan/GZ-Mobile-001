@@ -15,16 +15,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -38,7 +42,6 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.content.FileProvider
@@ -86,6 +89,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -153,9 +157,10 @@ class AndroidRegularHdrDisplayIntentTest {
             if (!mayRelease) break
             mayRelease = false
             attempt {
-                remaining("Start release $index", drainLimit)
+                releaseGuard("Start release $index")
+                verifyInputs.forEach { it() }
                 release()
-                remaining("Finish release $index", drainLimit)
+                releaseGuard("Finish release $index")
                 mayRelease = true
             }
         }
@@ -264,32 +269,273 @@ class AndroidRegularHdrDisplayIntentTest {
         return stat.st_dev to stat.st_ino
     }
 
+    // Hold descriptors across all snapshots. A recycled inode number is not ownership.
+    private val handles = mutableListOf<java.io.FileDescriptor>()
+
+    private class Pin(val fd: java.io.FileDescriptor, val id: Pair<Long, Long>, val dir: Boolean) {
+        var digest: String? = null
+    }
+
+    private fun pin(file: File, dir: Boolean): Pin {
+        val id = key(file, dir)
+        val fd = Os.open(file.path, OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW or OsConstants.O_NONBLOCK, 0)
+        handles.add(fd)
+        val result = Pin(fd, id, dir)
+        identity(file, result)
+        return result
+    }
+
+    private fun identity(file: File, pin: Pin) {
+        check(key(file, pin.dir) == pin.id) { "Display entry replaced" }
+        val stat = Os.fstat(pin.fd)
+        check((stat.st_dev to stat.st_ino) == pin.id) { "Display descriptor changed" }
+    }
+
+    private fun closeHandles(from: Int = 0) {
+        while (handles.size > from) {
+            val fd = handles.removeAt(handles.lastIndex)
+            attempt { Os.close(fd) }
+        }
+    }
+
+    private val released = mutableListOf<File>()
+
+    private fun confirmAbsent(file: File) {
+        check(Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) { "Display release uncertain" }
+        released.add(file)
+    }
+
+    private fun releaseGuard(phase: String) {
+        check(failure.get() == null) { "Prior display failure" }
+        check(released.all { Files.notExists(it.toPath(), LinkOption.NOFOLLOW_LINKS) }) { "Released entry reappeared" }
+        remaining(phase, drainLimit)
+    }
+
+    private inner class DisplayInventory(val root: File) {
+        private val firstHandle = handles.size
+        private val files = File(root, "files")
+        private val native = File(files, "native-work-v1")
+        private val catalog = File(native, "catalog.json")
+        private val manifests = File(native, "manifests")
+        private val records = File(native, "records")
+        private val pins = linkedMapOf<File, Pin>()
+        private var priorCatalog: Pin? = null
+        private val generations = mutableListOf<File>()
+        private val hashes = linkedSetOf<String>()
+
+        private fun acquire(file: File, dir: Boolean): Pin {
+            if (file != root) {
+                val parent = checkNotNull(file.parentFile)
+                val owner = pins.getValue(parent)
+                check(owner.dir)
+                identity(parent, owner)
+            }
+            val held = pins.getOrPut(file) { pin(file, dir) }
+            check(held.dir == dir)
+            identity(file, held)
+            return held
+        }
+
+        private fun bytes(held: Pin, links: Long, limit: Long): ByteArray {
+            fun size(): Long {
+                val stat = Os.fstat(held.fd)
+                check((stat.st_dev to stat.st_ino) == held.id && OsConstants.S_ISREG(stat.st_mode)) {
+                    "Wrong display descriptor"
+                }
+                check(stat.st_nlink.toLong() == links) { "Display link count changed" }
+                return stat.st_size
+            }
+            val count = size()
+            check(count in 1L..limit)
+            val data = ByteArray(count.toInt())
+            var at = 0
+            while (at < data.size) {
+                val n = Os.pread(held.fd, data, at, data.size - at, at.toLong())
+                check(n > 0) { "Short display read" }
+                at += n
+            }
+            check(size() == count)
+            val hash = NativeWorkFiles.digest(data)
+            if (held.digest == null) held.digest = hash
+            check(hash == held.digest) { "Display entry bytes changed" }
+            return data
+        }
+
+        private fun json(file: File): org.json.JSONObject {
+            val held = acquire(file, false)
+            val data = bytes(held, 1L, NativeWorkFiles.MAX_INDEX_BYTES)
+            identity(file, held)
+            return org.json.JSONObject(String(data, Charsets.UTF_8))
+        }
+
+        fun verify() {
+            priorCatalog?.let { bytes(it, 0L, NativeWorkFiles.MAX_INDEX_BYTES) }
+            for ((file, held) in pins) {
+                identity(file, held)
+                if (held.dir) {
+                    val expected = pins.keys.filterTo(mutableSetOf()) { it.parentFile == file }
+                    val actual = checkNotNull(file.listFiles())
+                    check(actual.size == expected.size && actual.toSet() == expected) {
+                        "Unexpected display entries expected=${expected.size} actual=${actual.size}"
+                    }
+                } else {
+                    checkNotNull(held.digest)
+                    bytes(held, 1L, NativeWorkFiles.MAX_REGULAR_BYTES)
+                }
+                identity(file, held)
+            }
+        }
+
+        fun empty() {
+            acquire(root, true)
+            verify()
+        }
+
+        fun fresh() {
+            identity(root, pins.getValue(root))
+            acquire(files, true)
+            acquire(File(root, "cache"), true)
+            verify()
+        }
+
+        fun recovered() {
+            acquire(File(files, "gz_pro_projects"), true)
+            verify()
+        }
+
+        // Observe replacement without a recovery-capable read during the pending save.
+        fun replaced(): Boolean {
+            val first = pins.getValue(catalog)
+            val links = Os.fstat(first.fd).st_nlink.toLong()
+            check(links in 0L..1L)
+            return links == 0L
+        }
+
+        fun publication(expected: NativeWorkState, revision: Long) {
+            check(revision == generations.size + 1L && revision in 1L..2L)
+            val edited = revision == 2L
+            val photo = checkNotNull(expected.regular)
+            if (edited) {
+                val first = checkNotNull(pins.remove(catalog))
+                checkNotNull(first.digest)
+                bytes(first, 0L, NativeWorkFiles.MAX_INDEX_BYTES)
+                priorCatalog = first
+            }
+            acquire(native, true)
+            val index = json(catalog)
+            check(index.getLong("revision") == revision && index.getJSONArray("drafts").length() == 0)
+            check(index.getJSONArray("retired").length() == 0 && index.getString("route") == "REGULAR")
+            val row = index.getJSONObject("active")
+            check(row.getString("id") == expected.id && row.getLong("revision") == revision)
+            check(row.getString("mode") == "REGULAR")
+            val hash = row.getString("manifest")
+            check(NativeWorkFiles.validSha(hash))
+            acquire(manifests, true)
+            val file = File(manifests, "$hash.json")
+            check(file !in pins)
+            val body = json(file)
+            check(pins.getValue(file).digest == hash && body.getString("id") == expected.id)
+            check(body.getJSONArray("derivatives").length() == 0)
+            val state = body.getJSONObject("regular")
+            check(state.getString("owner") == photo.ownerId && state.getString("uri") == photo.uri.toString())
+            check(state.getLong("contentRevision") == revision && !state.has("saved") && !state.has("viewport")) {
+                "Unexpected display document revision or named state"
+            }
+            fun ref(field: String) = state.getJSONObject(field).getString("sha")
+            val entry = ref("entry")
+            val reset = ref("reset")
+            val current = ref("document")
+            check(entry != reset && ref("clean") == entry)
+            val history = state.getJSONObject("history")
+            val undo = history.getJSONArray("undo")
+            check(history.getJSONArray("redo").length() == 0)
+            if (edited) {
+                check(hashes == setOf(entry, reset) && current !in hashes)
+                check(undo.length() == 1 && undo.getJSONObject(0).getString("sha") == entry)
+            } else check(current == entry && undo.length() == 0)
+            val keys = setOf(current, entry, reset)
+            val refs = body.getJSONArray("records")
+            check(refs.length() == keys.size && (0 until refs.length()).map { refs.getString(it) }.toSet() == keys)
+            acquire(records, true)
+            for (key in keys) {
+                check(NativeWorkFiles.validSha(key))
+                val held = acquire(File(records, "$key.raw"), false)
+                bytes(held, 1L, NativeWorkFiles.MAX_REGULAR_BYTES)
+                check(held.digest == key)
+            }
+            hashes.addAll(keys)
+            generations.add(file)
+            check(pins.size == if (edited) 13 else 11)
+            verify()
+        }
+
+        fun release() {
+            check(priorCatalog != null && generations.size == 2 && hashes.size == 3) {
+                "Incomplete display publication"
+            }
+            val order = listOf(catalog) + generations.asReversed() + hashes.map { File(records, "$it.raw") } +
+                listOf(manifests, records, native, File(files, "gz_pro_projects"), files, File(root, "cache"), root)
+            check(order.size == pins.size && order.toSet() == pins.keys)
+            for (file in order) {
+                releaseGuard("Verify display release")
+                verifyInputs.forEach { it() }
+                verify()
+                val held = pins.getValue(file)
+                if (held.dir) check(checkNotNull(file.list()).isEmpty())
+                if (file != root) {
+                    val parent = checkNotNull(file.parentFile)
+                    identity(parent, pins.getValue(parent))
+                }
+                identity(file, held)
+                if (!held.dir) bytes(held, 1L, NativeWorkFiles.MAX_REGULAR_BYTES)
+                releaseGuard("Release display entry")
+                Files.delete(file.toPath())
+                confirmAbsent(file)
+                if (!held.dir) bytes(held, 0L, NativeWorkFiles.MAX_REGULAR_BYTES)
+                pins.remove(file)
+            }
+            check(pins.isEmpty() && Files.notExists(root.toPath(), LinkOption.NOFOLLOW_LINKS))
+            closeHandles(firstHandle)
+            releaseGuard("Workspace handles released")
+        }
+    }
+
     // Only the provider needs real inputs. Create three exclusive names and never enumerate or sweep its folder.
     private fun revised(target: Context): NativeWorkState {
         val folder = File(target.filesDir.canonicalFile, "regular-hdr-v1")
         val created = Files.notExists(folder.toPath(), LinkOption.NOFOLLOW_LINKS)
         if (created) Files.createDirectory(folder.toPath())
-        val parent = key(folder, true)
+        val parent = pin(folder, true)
         if (created) retirement += {
-            check(key(folder, true) == parent)
+            identity(folder, parent)
+            check(verifyInputs.isEmpty())
+            releaseGuard("Release private input folder")
             Files.delete(folder.toPath())
+            confirmAbsent(folder)
         }
         fun input(extension: String, bytes: ByteArray): Uri {
             remaining("Create $extension")
-            check(key(folder, true) == parent)
+            identity(folder, parent)
             val file = File(folder, UUID.randomUUID().toString() + extension)
             Files.createFile(file.toPath())
-            var acquired: Pair<Long, Long>? = null
-            fun owned() = key(folder, true) == parent && key(file, false) == acquired
-            fun unchanged() = owned() && file.length() == bytes.size.toLong() && file.readBytes().contentEquals(bytes)
-            retirement += {
-                check(unchanged()) { "Input ownership changed" }
-                Files.delete(file.toPath())
+            val acquired = pin(file, false)
+            fun unchanged() {
+                identity(folder, parent)
+                identity(file, acquired)
+                check(file.length() == bytes.size.toLong() && file.readBytes().contentEquals(bytes)) { "HDR input changed" }
+                identity(file, acquired)
             }
-            acquired = key(file, false)
             Files.write(file.toPath(), bytes, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)
-            check(unchanged())
-            verifyInputs += { check(unchanged()) { "HDR input changed" } }
+            unchanged()
+            verifyInputs += { unchanged() }
+            retirement += {
+                unchanged()
+                releaseGuard("Release display input")
+                Files.delete(file.toPath())
+                confirmAbsent(file)
+                check(Os.fstat(acquired.fd).st_nlink.toLong() == 0L)
+                verifyInputs.removeAt(verifyInputs.lastIndex)
+            }
             val uri = FileProvider.getUriForFile(target, target.packageName + ".hdrmerge", file)
             check(checkNotNull(target.contentResolver.openInputStream(uri)).use { it.readBytes() }.contentEquals(bytes))
             return uri
@@ -342,7 +588,7 @@ class AndroidRegularHdrDisplayIntentTest {
         is NativeWorkResult.Failed -> error("Display fixture: $reason")
     }
 
-    private inner class Host(val storage: Context) {
+    private inner class Host(val storage: Context, val inventory: DisplayInventory) {
         val store = NativeWorkStore(storage)
         private val restored = CopyOnWriteArrayList<String>()
         private val stages = listOf("Store recovery started", "Store recovered", "Active record load started",
@@ -402,17 +648,63 @@ class AndroidRegularHdrDisplayIntentTest {
         }
 
         fun frames(phase: String, idle: Boolean = true) {
-            healthy(phase)
-            bounded("$phase frame delivery") {
-                withContext(AndroidUiDispatcher.Main) {
-                    Snapshot.sendApplyNotifications()
-                    val first = withFrameNanos { it }
-                    val next = withFrameNanos { it }
-                    measured("$phase frame order") { term("next frame", ">$first", next, next > first) }
+            val cutoff = deadline
+            var firstNs: Long? = null
+            var latestNs: Long? = null
+            var duplicates = 0
+            var step = "entry"
+            try {
+                remaining(phase, cutoff)
+                healthy(phase)
+                step = "delivery"
+                bounded("$phase frame delivery", cutoff) {
+                    withContext(AndroidUiDispatcher.Main) {
+                        fun checkpoint(at: String) {
+                            step = at
+                            coroutineContext.ensureActive()
+                            remaining("$phase $at", cutoff)
+                            healthy(phase)
+                            remaining("$phase $at", cutoff)
+                        }
+                        checkpoint("snapshot")
+                        Snapshot.sendApplyNotifications()
+                        checkpoint("first frame")
+                        val first = withFrameNanos { it }
+                        firstNs = first
+                        latestNs = first
+                        while (true) {
+                            checkpoint("next frame")
+                            val next = withFrameNanos { it }
+                            latestNs = next
+                            if (next == first) duplicates++
+                            check(next >= first) { "$phase frame regressed firstNs=$first latestNs=$next" }
+                            checkpoint("frame returned")
+                            if (next > first) {
+                                measured("$phase frame order", cutoff) {
+                                    term("next frame", ">$first", next, next > first)
+                                }
+                                break
+                            }
+                            // The same vsync may be delivered twice. Suspend even if the
+                            // frame clock returns immediately. Never renew the caller's cutoff.
+                            step = "duplicate pause"
+                            kotlinx.coroutines.delay(minOf(16L, remaining("$phase duplicate pause", cutoff)))
+                        }
+                    }
                 }
+                step = "private idle"
+                if (idle) bounded("$phase private idle", cutoff) { engine.awaitIdle() }
+                step = "return"
+                healthy(phase)
+                remaining(phase, cutoff)
+            } catch (error: Throwable) {
+                if (error !is CancellationException || error is TimeoutCancellationException) {
+                    val left = cutoff - SystemClock.elapsedRealtime()
+                    error.addSuppressed(AssertionError("$phase frames step=$step firstNs=$firstNs " +
+                        "latestNs=$latestNs duplicates=$duplicates leftMs=$left"))
+                }
+                throw error
             }
-            if (idle) bounded("$phase private idle") { engine.awaitIdle() }
-            healthy(phase)
         }
 
         fun await(phase: String, observe: (Readings) -> Boolean) {
@@ -464,13 +756,12 @@ class AndroidRegularHdrDisplayIntentTest {
             term("package pending", false, read("package") { pickers.packageDestinationReady })
             term("destination launches", 0, read("launches") { pickers.destinationLaunches })
             term("export events", 0, read("events") { exports.size })
+            read("raw display inventory") { inventory.verify() }
             val pending = File(storage.filesDir, "pending-exports")
-            if (!read("pending directory") { Files.notExists(pending.toPath(), LinkOption.NOFOLLOW_LINKS) }) {
-                val directory = read("pending type") { Files.isDirectory(pending.toPath(), LinkOption.NOFOLLOW_LINKS) }
-                term("pending directory", true, directory)
-                check(directory) { "Unsafe pending directory" }
-                term("pending files", 0, read("pending count") { pending.list()?.size })
-            }
+            term("pending absent", true, read("pending directory") {
+                Files.notExists(pending.toPath(), LinkOption.NOFOLLOW_LINKS)
+            })
+            check(Files.notExists(pending.toPath(), LinkOption.NOFOLLOW_LINKS)) { "Unexpected pending workspace" }
             term("journal empty", true, read("journal") {
                 PendingExportJournal(storage.filesDir).read(ExportWorkspace.PHOTO) == null
             })
@@ -513,7 +804,9 @@ class AndroidRegularHdrDisplayIntentTest {
 
     private fun seed(host: Host, initial: NativeWorkState): NativeWorkCatalog = bounded("Seed revised master") {
         val store = host.store
+        host.inventory.verify()
         val empty = store.recover().ok()
+        host.inventory.recovered()
         measured("Seed catalog") {
             term("revision", NativeWorkCatalog().revision, empty.revision)
             term("draft count", 0, empty.drafts.size)
@@ -539,11 +832,13 @@ class AndroidRegularHdrDisplayIntentTest {
         evidence.guard {
             bounded(evidence.phase, cutoff) {
                 check(evidence.sample {
+                    read("raw before recovery") { host.inventory.verify() }
                     val current = read("catalog") { host.store.recover().ok() }
                     term("drafts", 0, current.drafts.size)
                     term("catalog revision", catalog.revision, current.revision)
                     term("catalog unchanged", true, current == catalog)
                     check(current == catalog) { "Unexpected catalog" }
+                    read("raw before load") { host.inventory.verify() }
                     val loaded = read("active work") { host.store.load(checkNotNull(current.active).ref).ok().state }
                     term("owner", true, loaded.id == expected.id)
                     term("document", true, loaded.regular?.document == expected.regular?.document)
@@ -563,27 +858,127 @@ class AndroidRegularHdrDisplayIntentTest {
         }
     }
 
+    private class DockTarget(val row: SemanticsNode, val tools: Boolean) {
+        private val chain = generateSequence(row.parent) { it.parent }.toList()
+        private val scroller = chain.single { SemanticsProperties.HorizontalScrollAxisRange in it.config }
+        val root = checkNotNull(row.root)
+        private val axis = scroller.config[SemanticsProperties.HorizontalScrollAxisRange]
+        private val offset = axis.value()
+        private val maximum = axis.maxValue()
+        private val viewport = scroller.boundsInRoot
+        private val origin = row.positionInRoot
+        private val size = row.size
+        private val clip = row.boundsInRoot
+        private val right = origin.x + size.width
+        private val bottom = origin.y + size.height
+
+        init {
+            check(chain.none { androidx.compose.ui.test.isDialog().matches(it) || androidx.compose.ui.test.isPopup().matches(it) })
+            check(hasTestTag("regular-develop-tools").matches(scroller) == tools) { "Wrong display row" }
+            if (!tools) {
+                // The proof controls share a distinct horizontal row below the tools.
+                for (text in listOf("Off", "sRGB", "Display P3")) {
+                    check(androidx.compose.ui.test.hasAnyDescendant(hasText(text)).matches(scroller)) {
+                        "Missing proof row control"
+                    }
+                }
+            }
+            for (node in listOf(row, scroller)) {
+                check(node.root === root && node.layoutInfo.isAttached && node.layoutInfo.isPlaced) {
+                    "Detached or replaced display row"
+                }
+            }
+            check(SemanticsProperties.Disabled !in row.config && row.config.getOrNull(SemanticsActions.OnClick)?.action != null)
+            check(!axis.reverseScrolling && maximum.isFinite() && offset in 0f..maximum) {
+                "Display row range offset=$offset max=$maximum"
+            }
+            check(size.width > 0 && size.height > 0 && size.width <= viewport.width &&
+                origin.y >= viewport.top && bottom <= viewport.bottom) {
+                "Display target cannot fit origin=$origin size=$size viewport=$viewport"
+            }
+        }
+
+        fun request(): Float {
+            if (origin.x >= viewport.left && right <= viewport.right) return 0f
+            val delta = (origin.x + size.width / 2f - viewport.center.x).roundToInt().toFloat()
+                .coerceIn(-offset, maximum - offset)
+            check(delta != 0f) { "Display target clipped without range at $offset/$maximum" }
+            return delta
+        }
+
+        suspend fun move(delta: Float) {
+            val scroll = checkNotNull(scroller.config.getOrNull(SemanticsActions.ScrollByOffset))
+            val used = scroll(Offset(delta, 0f))
+            check(used.y == 0f && used.x * delta > 0f && abs(used.x - delta) <= .5f) {
+                "Display requested=$delta consumed=$used"
+            }
+        }
+
+        fun verify(first: DockTarget, delta: Float, visible: Boolean) {
+            check(root === first.root && scroller.id == first.scroller.id &&
+                scroller.layoutInfo === first.scroller.layoutInfo && row.id == first.row.id &&
+                row.layoutInfo === first.row.layoutInfo) { "Display owner or target changed" }
+            val travel = offset - first.offset
+            val moved = first.origin.x - origin.x
+            val progress = if (delta == 0f) travel == 0f else travel * delta > 0f && abs(travel - delta) <= .5f
+            check(viewport == first.viewport && maximum == first.maximum && size == first.size &&
+                origin.y == first.origin.y && progress && moved == travel) {
+                "Display requested=$delta travel=$travel moved=$moved origin=$origin viewport=$viewport"
+            }
+            if (visible) check(request() == 0f && clip.left == origin.x && clip.top == origin.y &&
+                clip.right == right && clip.bottom == bottom) { "Display clipped origin=$origin size=$size clip=$clip" }
+        }
+    }
+
+    private fun reveal(host: Host, label: String, match: SemanticsMatcher): SemanticsNodeInteraction {
+        val tools = label == "Proof" || label == "Motion protection"
+        remaining("Locate $label")
+        val first = DockTarget(compose.onNode(match).fetchSemanticsNode(), tools)
+        val delta = bounded("Reveal $label") {
+            withContext(AndroidUiDispatcher.Main) {
+                remaining("Inspect $label")
+                val node = first.root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)
+                    .single { match.matches(it) }
+                val now = DockTarget(node, tools)
+                now.verify(first, 0f, false)
+                val request = now.request()
+                if (request != 0f) {
+                    remaining("Move $label")
+                    now.move(request)
+                    remaining("Moved $label")
+                }
+                request
+            }
+        }
+        host.frames("Revealed $label")
+        val exact = SemanticsMatcher("Revealed $label") { candidate ->
+            if (!match.matches(candidate)) false else {
+                DockTarget(candidate, tools).verify(first, delta, true)
+                remaining("Measured $label")
+                true
+            }
+        }
+        return compose.onNode(exact).assertIsDisplayed().assertIsEnabled()
+    }
+
     private fun tap(host: Host, label: String, scroll: Boolean = true) {
-        val node = compose.onNodeWithText(label, substring = false)
+        val motion = label == "Motion protection"
+        val text = hasText(label, substring = false)
+        val match = if (motion) hasTestTag("regular-hdr-motion-open") and text else text
         host.await("Enable $label") { evidence ->
             evidence.sample {
                 val matches = read("enabled nodes") {
-                    compose.onAllNodes(hasText(label) and isEnabled()).fetchSemanticsNodes()
+                    compose.onAllNodes(match and isEnabled()).fetchSemanticsNodes()
                 }
                 term("enabled count", 1, matches.size)
             }
         }
-        if (scroll) {
-            remaining("Scroll $label")
-            node.performScrollTo()
-        }
+        val node = if (scroll) reveal(host, label, match) else compose.onNode(match and isEnabled())
         host.await("Show $label") { evidence ->
             evidence.sample { term("displayed", true, read("display") { node.isDisplayed() }) }
         }
-        fun checkTarget() = measured("Touch target $label") {
-            val target = read("target geometry") {
-                compose.onNodeWithText(label, substring = false).assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
-            }
+        fun checkTarget(targetNode: SemanticsNodeInteraction) = measured("Touch target $label") {
+            val target = read("target geometry") { targetNode.assertIsDisplayed().assertIsEnabled().fetchSemanticsNode() }
             val size = target.size
             val bounds = target.boundsInRoot
             term("width", ">0", size.width, size.width > 0)
@@ -591,16 +986,17 @@ class AndroidRegularHdrDisplayIntentTest {
             term("visible width", size.width, bounds.width, bounds.width + 1f >= size.width)
             term("visible height", size.height, bounds.height, bounds.height + 1f >= size.height)
         }
-        checkTarget()
+        checkTarget(node)
         remaining("Touch $label")
-        node.performTouchInput { click(center) }
+        node.performTouchInput {
+            remaining("Inject $label")
+            click(center)
+        }
+        remaining("Injected $label")
         host.frames("Touched $label")
-        if (scroll) {
+        if (scroll && !motion) {
             host.await("Selected $label") { evidence -> evidence.sample { selection(label, true) } }
-            remaining("Scroll selected $label")
-            compose.onNodeWithText(label, substring = false).performScrollTo()
-            host.frames("Reveal selected $label")
-            checkTarget()
+            checkTarget(reveal(host, label, match))
         }
     }
 
@@ -814,15 +1210,24 @@ class AndroidRegularHdrDisplayIntentTest {
             evidence.read("checkpoint dispatch") {
                 bounded("Wait for checkpoint") {
                     evidence.sample {
-                        val catalog = read("catalog") { host.store.recover().ok() }
-                        val next = seed.revision + 1L
-                        term("catalog revision", next, catalog.revision)
-                        term("new checkpoint", true, catalog != seed)
-                        term("owner unchanged", true, catalog.active?.ref?.id == initial.id)
-                        term("drafts", 0, catalog.drafts.size)
-                        check(catalog == seed || catalog.revision == next) { "Unexpected checkpoint revision" }
-                        term("leases", 0, read("leases") { host.store.outstandingStageLeasesForTest() })
-                        observed = catalog
+                        val changed = read("prior catalog unlinked") { host.inventory.replaced() }
+                        term("new checkpoint", true, changed)
+                        if (changed) {
+                            // The store lock also waits for publication and its backup cleanup.
+                            val leases = read("leases") { host.store.outstandingStageLeasesForTest() }
+                            term("leases", 0, leases)
+                            if (leases == 0) {
+                                val next = seed.revision + 1L
+                                read("raw edited publication") { host.inventory.publication(expected, next) }
+                                val catalog = read("catalog") { host.store.recover().ok() }
+                                term("catalog revision", next, catalog.revision)
+                                term("owner unchanged", true, catalog.active?.ref?.id == initial.id)
+                                term("drafts", 0, catalog.drafts.size)
+                                check(catalog.revision == next && catalog.active?.ref?.id == initial.id &&
+                                    catalog.drafts.isEmpty()) { "Unexpected edited catalog" }
+                                observed = catalog
+                            }
+                        }
                     }
                 }
             }
@@ -834,6 +1239,94 @@ class AndroidRegularHdrDisplayIntentTest {
         observe(host, before = false, marked = false)
         stable(host, edited, expected)
         tap(host, "Mark clipping")
+        observe(host, before = false, marked = true)
+        stable(host, edited, expected)
+        val before = compose.onNodeWithText("Before", substring = false)
+        val retained = Readings("Capture enabled Before", deadline).guard {
+            remaining("Capture enabled Before")
+            checkNotNull(before.assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+                .config[SemanticsActions.OnClick].action) { "Missing Before action" }
+        }
+        val dialog = androidx.compose.ui.test.isDialog()
+        val title = hasText("HDR motion protection") and androidx.compose.ui.test.hasAnyAncestor(dialog)
+        val cancel = hasTestTag("regular-hdr-motion-cancel") and hasText("Cancel")
+        tap(host, "Motion protection")
+        host.await("Motion opened") { evidence ->
+            evidence.sample {
+                term("title", true, read("motion title") { compose.onNode(title).isDisplayed() })
+                term("cancel", true, read("motion cancel") { compose.onNode(cancel and isEnabled()).isDisplayed() })
+            }
+        }
+        host.frames("Motion settled")
+        val motionId = Readings("Motion identity", deadline).guard {
+            remaining("Motion identity")
+            compose.onNode(dialog).fetchSemanticsNode().id
+        }
+        fun Readings.underMotion() {
+            val roots = read("dialogs") { compose.onAllNodes(dialog).fetchSemanticsNodes() }
+            term("dialog count", 1, roots.size)
+            term("same Motion", true, roots.singleOrNull()?.id == motionId)
+            term("title", true, read("motion title") { compose.onNode(title).isDisplayed() })
+            term("cancel", true, read("motion cancel") { compose.onNode(cancel and isEnabled()).isDisplayed() })
+            val footers = read("Before nodes") { compose.onAllNodes(hasText("Before")).fetchSemanticsNodes() }
+            term("Before count", 1, footers.size)
+            term("Before disabled", true, read("Before state") {
+                footers.singleOrNull()?.config?.getOrNull(SemanticsProperties.Disabled) != null
+            })
+            term("Edited count", 0, read("Edited nodes") { compose.onAllNodes(hasText("Edited")).fetchSemanticsNodes().size })
+            term("sRGB proof", 1, read("proof state") {
+                compose.onAllNodes(hasTestTag(proofTag) and hasText(proofLabel)).fetchSemanticsNodes().size
+            })
+            selection("Proof", true)
+            selection("sRGB", true)
+            selection("Mark clipping", true)
+        }
+        measured("Before disabled by Motion") { underMotion() }
+        // Invoke the saved semantics action once. Its Boolean does not establish the display state.
+        Readings("Retained Before under Motion", deadline).guard {
+            onMain {
+                remaining("Invoke retained Before")
+                check(retained()) { "Retained Before semantics action was not handled" }
+            }
+            remaining("Retained Before returned")
+        }
+        host.frames("After retained Before")
+        measured("Motion still owns display") { underMotion() }
+        stable(host, edited, expected)
+        val sameMotion = dialog and SemanticsMatcher("same Motion dialog") { it.id == motionId }
+        val motionCancel = cancel and isEnabled() and androidx.compose.ui.test.hasAnyAncestor(sameMotion)
+        measured("Same Motion before Cancel") {
+            underMotion()
+            val target = read("Motion Cancel geometry") {
+                compose.onNode(motionCancel).assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+            }
+            val size = target.size
+            val bounds = target.boundsInRoot
+            term("width", ">0", size.width, size.width > 0)
+            term("height", ">0", size.height, size.height > 0)
+            term("visible width", size.width, bounds.width, bounds.width + 1f >= size.width)
+            term("visible height", size.height, bounds.height, bounds.height + 1f >= size.height)
+        }
+        remaining("Touch Motion Cancel")
+        compose.onNode(motionCancel).performTouchInput {
+            remaining("Inject Motion Cancel")
+            click(center)
+        }
+        remaining("Injected Motion Cancel")
+        host.frames("Touched Motion Cancel")
+        host.await("Motion closed") { evidence ->
+            evidence.sample {
+                term("dialog count", 0, read("dialogs") { compose.onAllNodes(dialog).fetchSemanticsNodes().size })
+                term("title count", 0, read("motion titles") { compose.onAllNodes(title).fetchSemanticsNodes().size })
+                term("cancel count", 0, read("motion buttons") { compose.onAllNodes(cancel).fetchSemanticsNodes().size })
+            }
+        }
+        measured("Current Before after Cancel") {
+            term("Before enabled", true, read("fresh Before") {
+                compose.onNode(hasText("Before") and isEnabled()).isDisplayed()
+            })
+            term("Edited count", 0, read("Edited nodes") { compose.onAllNodes(hasText("Edited")).fetchSemanticsNodes().size })
+        }
         observe(host, before = false, marked = true)
         stable(host, edited, expected)
         tap(host, "Before", scroll = false)
@@ -850,34 +1343,15 @@ class AndroidRegularHdrDisplayIntentTest {
         deadline = SystemClock.elapsedRealtime() + 150_000L
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val cache = target.cacheDir.canonicalFile
-        var mayRetire = true
+        var mayRetire = false
         attempt {
             val initial = revised(target)
             val root = Files.createTempDirectory(cache.toPath(), "r07-hdr-display-").toFile()
-            var acquired: Pair<Long, Long>? = null
-            var workspace: RegularDngWorkspace? = null
-            retirement += {
-                check(root.parentFile == cache && key(root, true) == acquired)
-                check(checkNotNull(root.list()).all { it == "files" || it == "cache" })
-                val current = workspace
-                if (current == null) {
-                    for (name in listOf("files", "cache")) {
-                        val dir = File(root, name)
-                        if (Files.isDirectory(dir.toPath(), LinkOption.NOFOLLOW_LINKS)) Files.delete(dir.toPath())
-                    }
-                    Files.delete(root.toPath())
-                } else {
-                    root.walkTopDown().onFail { _, error -> throw error }.forEach {
-                        check(!Files.isSymbolicLink(it.toPath()))
-                        key(it, it.isDirectory)
-                    }
-                    current.close()
-                }
-                check(Files.notExists(root.toPath(), LinkOption.NOFOLLOW_LINKS))
-            }
-            acquired = key(root, true)
+            check(root.parentFile == cache)
+            val acquired = key(root, true)
+            val inventory = DisplayInventory(root)
+            inventory.empty()
             val fixture = RegularDngWorkspace(target, root)
-            workspace = fixture
             val storage = object : ContextWrapper(fixture.storage) {
                 override fun getApplicationContext(): Context = this
                 override fun getDataDir(): File = root
@@ -885,18 +1359,15 @@ class AndroidRegularHdrDisplayIntentTest {
             check(storage.applicationContext === storage && storage.dataDir == root)
             check(storage.filesDir == File(root, "files") && storage.cacheDir == File(root, "cache"))
             check(key(root, true) == acquired)
-            key(storage.filesDir, true)
-            key(storage.cacheDir, true)
-            val host = Host(storage)
-            mayRetire = false
-            var launchStarted = false
+            inventory.fresh()
+            val host = Host(storage, inventory)
             var closed = false
             var stopped = false
             var finalState: Pair<NativeWorkCatalog, NativeWorkState>? = null
             try {
                 val catalog = seed(host, initial)
+                inventory.publication(initial, catalog.revision)
                 remaining("Launch host")
-                launchStarted = true
                 ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                     try {
                         scenario.onActivity { activity -> attempt { host.mount(activity) } }
@@ -915,16 +1386,22 @@ class AndroidRegularHdrDisplayIntentTest {
                 record(error)
             } finally {
                 if (!stopped) attempt { host.stop() }
-                mayRetire = host.drained && (!launchStarted || closed)
             }
-            if (!mayRetire) return@attempt
-            finalState?.let { (catalog, state) ->
-                mayRetire = false
-                stable(host, catalog, state, drainLimit)
-                mayRetire = true
+            if (failure.get() != null) return@attempt
+            check(host.drained && closed) { "Display host still owns workspace" }
+            val (catalog, state) = checkNotNull(finalState) { "Missing display exercise" }
+            stable(host, catalog, state, drainLimit)
+            retirement += {
+                check(host.drained && closed)
+                inventory.release()
             }
+            mayRetire = failure.get() == null
         }
-        retire(mayRetire)
+        try {
+            retire(mayRetire && failure.get() == null)
+        } finally {
+            closeHandles()
+        }
         attempt { remaining("Display complete", drainLimit) }
         failure.get()?.let { throw it }
     }
