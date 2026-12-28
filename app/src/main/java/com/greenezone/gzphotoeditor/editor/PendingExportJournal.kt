@@ -6,6 +6,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.util.UUID
 
 internal enum class ExportWorkspace { PHOTO, COLLAGE, PRO, GIF;
@@ -131,6 +133,47 @@ internal class PendingExportJournal(
                 nativeOwnerId = nativeOwnerId, reviewGifBeforeSaving = reviewGifBeforeSaving
             ))
         }
+
+    // Only a PHOTO recovery prompt requires the exact effective snapshot it displayed.
+    // The writer must still be able to retire its PREPARING claim after entering COPYING.
+    fun retryPhotoRecovery(expected: PendingExport): PendingExport? = synchronized(lock) {
+        if (expected.workspace != ExportWorkspace.PHOTO) return@synchronized null
+        val current = read(ExportWorkspace.PHOTO)?.takeIf { it == expected } ?: return@synchronized null
+        val next = write(newRecord(current.workspace, current.mime, current.filename, current.recipe).copy(
+            nativeOwnerId = current.nativeOwnerId ?: current.id,
+            restoreNativeDraft = current.restoreNativeDraft
+        ))
+        clearNativeResolution(current.workspace, current.id)
+        next
+    }
+
+    fun discardPhotoRecovery(expected: PendingExport): Boolean = synchronized(lock) {
+        if (expected.workspace != ExportWorkspace.PHOTO || read(ExportWorkspace.PHOTO) != expected) {
+            return@synchronized false
+        }
+        file(ExportWorkspace.PHOTO).delete()
+        requirePhotoRecoveryAbsent()
+        clearNativeResolution(ExportWorkspace.PHOTO, expected.id)
+        true
+    }
+
+    // Only a confirmed absence can retire a stale prompt. An unreadable file still has custody.
+    fun readPhotoRecovery(): PendingExport? = synchronized(lock) {
+        read(ExportWorkspace.PHOTO) ?: run {
+            requirePhotoRecoveryAbsent()
+            null
+        }
+    }
+
+    private fun requirePhotoRecoveryAbsent() {
+        val base = file(ExportWorkspace.PHOTO).baseFile
+        val absent = listOf(base, File(base.path + ".bak"), File(base.path + ".new")).all {
+            Files.notExists(it.toPath(), LinkOption.NOFOLLOW_LINKS)
+        }
+        if (!absent || NamedProjectIdentity.hasPendingPublication(base)) {
+            throw IOException("Could not confirm the export request was cleared.")
+        }
+    }
 
     fun retry(prior: PendingExport): PendingExport = synchronized(lock) {
         val current = matching(prior) ?: throw IOException("Export request is no longer available")
