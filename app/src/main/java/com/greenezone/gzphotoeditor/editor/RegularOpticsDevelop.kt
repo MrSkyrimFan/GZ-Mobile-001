@@ -140,6 +140,26 @@ internal fun RegularDevelopSource.developedProxy(
         }
         return projected.toPrecisionSdrProxy(width, height, maxEdge, exposure, checkActive)
     }
+    if (proof == null && this is RegularRawCameraSource && format == RegularPrecisionFormat.CANON_500D_CR2 &&
+        maxEdge in 1..DngSensor.MAX_EDGE && calibrationProfile != null &&
+        lens == RegularLensEdits(calibrationProfile = calibrationProfile) &&
+        document.copy(precisionLens = RegularLensEdits()).hasExposureOnlyPrecisionDevelop() &&
+        document.supportsPrecisionRecipe() && calibrationProfile.matchesSource(format, identity)) {
+        val nativeWidth = identity.width
+        val nativeHeight = identity.height
+        val calibration = lens.calibration(nativeWidth, nativeHeight)
+        if (Canon500dSparseOptics.accepts(calibration) && supportsCanon500dProjection(checkActive)) {
+            checkActive()
+            val longer = maxOf(nativeWidth, nativeHeight)
+            val width = precisionPreviewSide(nativeWidth, longer, maxEdge)
+            val height = precisionPreviewSide(nativeHeight, longer, maxEdge)
+            val optics = Canon500dSparseOptics(width, calibration, this::canon500dLinearColumns)
+            val projected = RegularLinearRows(hasAlpha = false) { y, row ->
+                optics.writeRow((2 * y + 1) * nativeHeight / (2 * height), row, checkActive)
+            }
+            return projected.toPrecisionSdrProxy(width, height, maxEdge, exposure, checkActive)
+        }
+    }
     val sampled = proof?.sampleSpace(document.precisionProfile, inputWorkingProfile(), display) ?: display
     return withDevelopedRows(sampled, document, checkActive, scratchDirectory, maxEdge) {
             source, sourceWidth, sourceHeight ->

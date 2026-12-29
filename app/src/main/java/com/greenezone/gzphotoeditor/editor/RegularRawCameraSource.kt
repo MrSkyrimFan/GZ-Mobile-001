@@ -26,6 +26,62 @@ internal class RegularRawCameraSource private constructor(
         return rawCameraLinearRows(identity.width, transform, checkActive, writeCameraRow)
     }
 
+    /**
+     * open binds both readers to the same fully decoded, private sensor. Every JPEG code
+     * was checked at 14 bits, every site has 0 <= black < white, and gains are at most 8.
+     * Thus each balanced input is bounded by 16383 * 8, including the interpolated sites.
+     * Check the actual fixed sRGB transform on its three unit vectors. Limiting each
+     * coefficient to Float.MAX_VALUE / (4 * 131072) leaves headroom for three products
+     * and rounding on every omitted site. No source reads or failed-transform retries.
+     */
+    internal fun supportsCanon500dProjection(checkActive: () -> Unit): Boolean {
+        val camera = RegularRawCameraCapability.CANON_EOS_500D_LOSSLESS_14
+        val geometry = CanonCr2Layout.EOS_500D
+        if (format != camera.format || camera.canonLayout != geometry ||
+            writePreviewCameraRow == null || srgb.space != DngColorTransform.Space.LINEAR_SRGB ||
+            identity.assignedSourceProfile != null || !camera.matchesDimensions(identity.width, identity.height) ||
+            identity.width != geometry.outputWidth || identity.height != geometry.outputHeight ||
+            geometry.bitsPerSample != 14 || geometry.cropLeft < 1 || geometry.cropTop < 1 ||
+            geometry.cropLeft + identity.width >= geometry.sensorWidth ||
+            geometry.cropTop + identity.height >= geometry.sensorHeight ||
+            geometry.fullSlices * geometry.sliceWidth + geometry.lastSliceWidth != geometry.sensorWidth) return false
+        checkActive()
+        val basis = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
+        val coefficients = FloatArray(9) { Float.NaN }
+        srgb.writeLinearRgbRow(basis, coefficients, checkActive)
+        checkActive()
+        require(coefficients.all { it.isFinite() })
+        return coefficients.all { kotlin.math.abs(it) <= Float.MAX_VALUE / 524288f }
+    }
+
+    /** Develop one exclusive batch of strictly increasing native image columns. */
+    internal fun canon500dLinearColumns(
+        y: Int, columns: IntArray, destination: FloatArray, checkActive: () -> Unit
+    ) {
+        require(format == RegularPrecisionFormat.CANON_500D_CR2)
+        require(y in 0 until identity.height && columns.size in 1..minOf(identity.width, DngSensor.MAX_EDGE))
+        require(destination.size == columns.size * 3)
+        checkActive()
+        for (i in columns.indices) {
+            if (i and 63 == 0) checkActive()
+            require(columns[i] in 0 until identity.width && (i == 0 || columns[i] > columns[i - 1]))
+        }
+        val writer = checkNotNull(writePreviewCameraRow)
+        // Only the exclusive, unpublished batch from Canon500dSparseOptics.develop is valid here.
+        require(destination.all { it.toRawBits() == Float.NaN.toRawBits() })
+        checkActive()
+        try {
+            writer(y, columns, destination, checkActive)
+            checkActive()
+            // The transform reads every component and stages an independent finite row
+            // before its final cancellation check and sole copy into this same batch.
+            srgb.writeLinearRgbRow(destination, destination, checkActive)
+        } catch (failure: Throwable) {
+            destination.fill(Float.NaN)
+            throw failure
+        }
+    }
+
     fun canon450dOpticalRows(checkActive: () -> Unit): RegularLinearRows {
         require(format == RegularPrecisionFormat.CANON_450D_CR2)
         return rawCameraLinearRows(identity.width, srgb, checkActive, writeCameraRow,
