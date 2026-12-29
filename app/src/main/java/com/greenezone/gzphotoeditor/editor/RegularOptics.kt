@@ -369,24 +369,41 @@ internal class RegularOptics private constructor(
 }
 
 /**
- * One instance per calibrated 500D SDR preview. Gather the nonzero bilinear taps
+ * One instance per calibrated 500D or 30D SDR preview. Gather the nonzero bilinear taps
  * on the original optical grid, develop each required site once per destination row,
  * then accumulate in the same upper-left to lower-right order as sampleChannel.
  * The caller first checks the immutable source and bounds its linear transform.
  * A destination row needs at most four taps per pixel, even at the image boundary.
  */
-internal class Canon500dSparseOptics(
+internal class Canon500dSparseOptics private constructor(
+    layout: CanonCr2Layout,
     private val previewWidth: Int,
     private val calibration: RegularLensCalibration,
     private val readLinear: (Int, IntArray, FloatArray, () -> Unit) -> Unit
 ) {
-    private val width = CanonCr2Layout.EOS_500D.outputWidth
-    private val height = CanonCr2Layout.EOS_500D.outputHeight
+    constructor(
+        previewWidth: Int, calibration: RegularLensCalibration,
+        readLinear: (Int, IntArray, FloatArray, () -> Unit) -> Unit
+    ) : this(CanonCr2Layout.EOS_500D, previewWidth, calibration, readLinear)
+
+    private val width = layout.outputWidth
+    private val height = layout.outputHeight
 
     init {
         require(previewWidth in 1..minOf(width, DngSensor.MAX_EDGE, PrecisionPng16.MAX_EDGE))
-        require(accepts(calibration))
+        require(accepts(calibration, height))
     }
+
+    // Only the 30D factory binds a concrete synchronous reader. The arrays
+    // never leave this render or reach a caller-supplied column reader.
+    private class Batch(count: Int) {
+        val columns = IntArray(count)
+        val samples = FloatArray(3 * count)
+    }
+
+    private val batches30d = if (layout == CanonCr2Layout.EOS_30D) {
+        arrayOfNulls<Batch>(DngSensor.MAX_EDGE + 1)
+    } else null
 
     private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
     private val taps = IntArray(4 * previewWidth)
@@ -476,31 +493,83 @@ internal class Canon500dSparseOptics(
             val y = sites[start] / width
             var end = start + 1
             while (end < unique && end - start < DngSensor.MAX_EDGE && sites[end] / width == y) end++
-            val columns = IntArray(end - start) { sites[start + it] % width }
-            val batch = FloatArray(columns.size * 3) { Float.NaN }
-            checkActive()
-            readLinear(y, columns, batch, checkActive)
-            checkActive()
-            for (i in columns.indices) {
-                if (i and 63 == 0) checkActive()
-                check(columns[i] == sites[start + i] % width)
-                for (c in 0..2) {
-                    val value = batch[i * 3 + c]
-                    require(value.isFinite())
-                    rgb[(start + i) * 3 + c] = value
+            val batches = batches30d
+            if (batches == null) {
+                val columns = IntArray(end - start) { sites[start + it] % width }
+                val batch = FloatArray(columns.size * 3) { Float.NaN }
+                readBatch(y, start, columns, batch, checkActive)
+            } else {
+                // No padding. A group of up to 1400 columns needs at most three
+                // exact lengths (multiples of 256, then 16, then the remainder).
+                // A full group stays a single call. At most 36 lengths per render.
+                var at = start
+                while (at < end) {
+                    checkActive()
+                    val left = end - at
+                    val count = when {
+                        left == DngSensor.MAX_EDGE -> left
+                        left >= 256 -> left / 256 * 256
+                        left >= 16 -> left / 16 * 16
+                        else -> left
+                    }
+                    val scratch = batches[count] ?: Batch(count).also { batches[count] = it }
+                    try {
+                        for (i in scratch.columns.indices) {
+                            if (i and 63 == 0) checkActive()
+                            scratch.columns[i] = sites[at + i] % width
+                        }
+                        scratch.samples.fill(Float.NaN)
+                        readBatch(y, at, scratch.columns, scratch.samples, checkActive)
+                    } finally {
+                        scratch.samples.fill(Float.NaN)
+                        scratch.columns.fill(-1)
+                    }
+                    at += count
                 }
             }
             start = end
         }
     }
 
+    private fun readBatch(
+        y: Int, start: Int, columns: IntArray, batch: FloatArray, checkActive: () -> Unit
+    ) {
+        checkActive()
+        readLinear(y, columns, batch, checkActive)
+        checkActive()
+        for (i in columns.indices) {
+            if (i and 63 == 0) checkActive()
+            check(columns[i] == sites[start + i] % width)
+            for (c in 0..2) {
+                val value = batch[i * 3 + c]
+                require(value.isFinite())
+                rgb[(start + i) * 3 + c] = value
+            }
+        }
+    }
+
     companion object {
+        fun forCanon30d(
+            previewWidth: Int, calibration: RegularLensCalibration,
+            source: RegularRawCameraSource
+        ): Canon500dSparseOptics {
+            require(source.format == RegularPrecisionFormat.CANON_30D_CR2)
+            return Canon500dSparseOptics(CanonCr2Layout.EOS_30D, previewWidth, calibration,
+                source::canon30dLinearColumns)
+        }
+
+        fun accepts30d(lens: RegularLensCalibration): Boolean =
+            accepts(lens, CanonCr2Layout.EOS_30D.outputHeight)
+
         // Only radial k1 with unit shading and identical RGB coordinates. The calibrated
         // source window bounds vertical fragmentation before any row is attempted.
         fun accepts(lens: RegularLensCalibration): Boolean =
+            accepts(lens, CanonCr2Layout.EOS_500D.outputHeight)
+
+        private fun accepts(lens: RegularLensCalibration, height: Int): Boolean =
             lens.radial1 != 0.0 && lens == RegularLensCalibration(
                 focalX = lens.focalX, focalY = lens.focalY, centerX = lens.centerX,
                 centerY = lens.centerY, radial1 = lens.radial1
-            ) && lens.sourceRowWindow(CanonCr2Layout.EOS_500D.outputHeight) <= 64
+            ) && lens.sourceRowWindow(height) <= 64
     }
 }
