@@ -13,6 +13,7 @@ internal class RegularRawCameraSource private constructor(
     private val writeCameraRow: (Int, Int, Int, FloatArray, () -> Unit) -> Unit,
     private val writePreviewCameraRow: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)?,
     private val write40dProjectedCameraRow: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)?,
+    private val write30dProjectedCameraRow: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)?,
     private val srgb: DngColorTransform,
     private val displayP3: DngColorTransform
 ) : RegularDevelopSource {
@@ -45,6 +46,28 @@ internal class RegularRawCameraSource private constructor(
             geometry.cropLeft + identity.width >= geometry.sensorWidth ||
             geometry.cropTop + identity.height >= geometry.sensorHeight ||
             geometry.fullSlices * geometry.sliceWidth + geometry.lastSliceWidth != geometry.sensorWidth) return false
+        return boundedProjectionTransform(checkActive)
+    }
+
+    // The private 30D sensor has already validated all 12-bit sites. Fixed-level
+    // normalization follows raw interpolation. Even |4095 - black| * 8 / range
+    // fits the same conservative transform bound as the 14-bit case above.
+    internal fun supportsCanon30dProjection(checkActive: () -> Unit): Boolean {
+        val camera = RegularRawCameraCapability.CANON_EOS_30D_LOSSLESS_12
+        val geometry = CanonCr2Layout.EOS_30D
+        if (format != camera.format || camera.canonLayout != geometry ||
+            write30dProjectedCameraRow == null || srgb.space != DngColorTransform.Space.LINEAR_SRGB ||
+            identity.assignedSourceProfile != null || !camera.matchesDimensions(identity.width, identity.height) ||
+            identity.width != geometry.outputWidth || identity.height != geometry.outputHeight ||
+            geometry.bitsPerSample != 12 || camera.blackLevel !in 0 until camera.whiteLevel ||
+            camera.whiteLevel > 4095 || geometry.cropLeft < 1 || geometry.cropTop < 1 ||
+            geometry.cropLeft + identity.width >= geometry.sensorWidth ||
+            geometry.cropTop + identity.height >= geometry.sensorHeight ||
+            geometry.fullSlices * geometry.sliceWidth + geometry.lastSliceWidth != geometry.sensorWidth) return false
+        return boundedProjectionTransform(checkActive)
+    }
+
+    private fun boundedProjectionTransform(checkActive: () -> Unit): Boolean {
         checkActive()
         val basis = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
         val coefficients = FloatArray(9) { Float.NaN }
@@ -59,6 +82,20 @@ internal class RegularRawCameraSource private constructor(
         y: Int, columns: IntArray, destination: FloatArray, checkActive: () -> Unit
     ) {
         require(format == RegularPrecisionFormat.CANON_500D_CR2)
+        linearColumns(y, columns, destination, checkActive, writePreviewCameraRow)
+    }
+
+    internal fun canon30dLinearColumns(
+        y: Int, columns: IntArray, destination: FloatArray, checkActive: () -> Unit
+    ) {
+        require(format == RegularPrecisionFormat.CANON_30D_CR2)
+        linearColumns(y, columns, destination, checkActive, write30dProjectedCameraRow)
+    }
+
+    private fun linearColumns(
+        y: Int, columns: IntArray, destination: FloatArray, checkActive: () -> Unit,
+        readColumns: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)?
+    ) {
         require(y in 0 until identity.height && columns.size in 1..minOf(identity.width, DngSensor.MAX_EDGE))
         require(destination.size == columns.size * 3)
         checkActive()
@@ -66,7 +103,7 @@ internal class RegularRawCameraSource private constructor(
             if (i and 63 == 0) checkActive()
             require(columns[i] in 0 until identity.width && (i == 0 || columns[i] > columns[i - 1]))
         }
-        val writer = checkNotNull(writePreviewCameraRow)
+        val writer = checkNotNull(readColumns)
         // Only the exclusive, unpublished batch from Canon500dSparseOptics.develop is valid here.
         require(destination.all { it.toRawBits() == Float.NaN.toRawBits() })
         checkActive()
@@ -183,6 +220,7 @@ internal class RegularRawCameraSource private constructor(
             val writeRow: (Int, Int, Int, FloatArray, () -> Unit) -> Unit
             var writePreviewRow: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)? = null
             var write40dProjectedRow: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)? = null
+            var write30dProjectedRow: ((Int, IntArray, FloatArray, () -> Unit) -> Unit)? = null
             val canon = variant.canonLayout
             if (canon != null) {
                 val sensor = CanonCr2Sensor.open(source, canon, expected, checkActive)
@@ -195,6 +233,21 @@ internal class RegularRawCameraSource private constructor(
                 }
                 if (canon == CanonCr2Layout.EOS_40D) {
                     write40dProjectedRow = sensor::write40dProjectedCameraRow
+                }
+                if (canon == CanonCr2Layout.EOS_30D) {
+                    // Separate from writePreviewRow. Uncalibrated display and full delivery
+                    // keep their existing row readers. Use the exact crop and slice mapping.
+                    val black = variant.blackLevel
+                    val range = (variant.whiteLevel - black).toDouble()
+                    val redGain = 1.0 / sensor.asShotNeutral[0]
+                    val blueGain = 1.0 / sensor.asShotNeutral[2]
+                    write30dProjectedRow = { y, columns, target, active ->
+                        variant.writeDemosaicedCameraRow(
+                            y, 0, columns.size, target, redGain, blueGain,
+                            { x, row -> sensor.rawSample(x, row).toDouble() },
+                            { (it - black) / range }, active, columns = columns
+                        )
+                    }
                 }
             } else if (variant == RegularRawCameraCapability.SONY_A7S_III_UNCOMPRESSED_14) {
                 val sensor = SonyTaggedArwSensor.open(source, variant, expected, checkActive)
@@ -221,7 +274,8 @@ internal class RegularRawCameraSource private constructor(
                 throw IOException("The ${variant.camera} white balance is outside the supported calibration.", failure)
             }
             return RegularRawCameraSource(
-                identity, variant.format, writeRow, writePreviewRow, write40dProjectedRow, srgb, displayP3
+                identity, variant.format, writeRow, writePreviewRow, write40dProjectedRow,
+                write30dProjectedRow, srgb, displayP3
             )
         }
     }
