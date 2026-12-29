@@ -37,6 +37,14 @@ def binding(e):
         return None
     return fingerprint([e[k] for k in FIELDS])
 
+def hold_id(option):
+    # Claim occurrence, responsible party, condition, evidence and proof stay bound.
+    # Time participates in chronology and lateness only. Preserve the source unchanged.
+    return fingerprint({k:v for k,v in option.items() if k!='at'})
+
+def release_id(receipt):
+    return fingerprint({k:v for k,v in receipt.items() if k!='when'})
+
 def recover(messages, prior, intake, now):
     """Use a verified source map, not an alias, to attach scoped returns.
     Preserve original records for a human when recognition is unsafe.
@@ -76,12 +84,15 @@ def recover(messages, prior, intake, now):
             continue
         t=origin(row.get('when'),now)
         spec=intake.get(row.get('source')) if supplied(row.get('source')) else None
-        if (t is None or spec is None or not supplied(row.get('text')) or text_id(row['text'])!=spec['text_sha256']
-                or t!=origin(spec['when'],now) or row.get('full_input_sha256')!=spec.get('full_input_sha256')
+        if (spec is None or not supplied(row.get('text')) or text_id(row['text'])!=spec['text_sha256']
+                or row.get('full_input_sha256')!=spec.get('full_input_sha256')
                 or not supplied(spec.get('full_input_sha256'))):
-            review.append(('time or body needs reader',row))
+            review.append(('body needs reader',row))
             if spec:
                 changes.append(spec['binding'])
+            continue
+        if t is None or t!=origin(spec['when'],now):
+            review.append(('time needs reader',row))
             continue
         clean.append((t,row,spec))
     for t,row,spec in sorted(clean,key=lambda v:v[0]):
@@ -134,24 +145,35 @@ def assess(events,choices,actions,releases,now,pauses=(),progress=None):
     periods=spans(pauses,now)
     alerts,issues,future=set(),set(),[]
     keep,ages,states={}, {}, {}
+    history={}
+    matched_outcomes=set()
+    def missed(key,reason,minute,due,observed,proof):
+        issue=(key,reason,minute)
+        record=dict(binding=key,reason=reason,minute=minute,due=due.isoformat(),
+                    observed=observed.isoformat(),proof=proof)
+        history[fingerprint(record)]=record
+        issues.add(issue)
     def window(key,start,relevant,minutes):
         ages[key]=(now-start,active(start,now,periods))
         for m in minutes:
             due=deadline(start,timedelta(minutes=m),periods)
-            if due>now:
-                future.append(due)
-                continue
             stamp=relevant.get(m)
-            if stamp is None:
+            if stamp is not None:
+                if stamp>due:
+                    missed(key,'late',m,due,stamp,'action')
+            elif due>now:
+                future.append(due)
+            else:
                 alerts.add((key,m))
-            elif stamp>due:
-                issues.add((key,'late',m))
     acts={}
     for i,a in enumerate(actions):
         if not isinstance(a,dict) or a.get('verified') is not True or not supplied(a.get('binding')) or type(a.get('minute')) is not int:
             issues.add(('unverified action',i))
             continue
         stamp=origin(a.get('when'),now)
+        if a.get('uncertain',False) is not False:
+            issues.add(('uncertain action',i))
+            continue
         if stamp is None or any(x<=stamp<y for x,y in periods):
             issues.add(('bad action time',i))
             continue
@@ -187,11 +209,11 @@ def assess(events,choices,actions,releases,now,pauses=(),progress=None):
                 status='incomplete'
             else:
                 # Preserve prior missed boundaries as history even after valid deferral.
-                history=handled(key,t,(5,10,15))
+                before=handled(key,t,(5,10,15))
                 for minute in (5,10,15):
                     due=deadline(t,timedelta(minutes=minute),periods)
-                    if due < held and history.get(minute,held)>due:
-                        issues.add((key,'missed before deferral',minute))
+                    if due < held and before.get(minute,held)>due:
+                        missed(key,'missed before deferral',minute,due,held,hold_id(opt))
                 candidates=[]
                 for r in releases:
                     if not isinstance(r,dict) or r.get('binding')!=key:
@@ -200,8 +222,8 @@ def assess(events,choices,actions,releases,now,pauses=(),progress=None):
                     if (x is not None and x>=held and r.get('verified') is True and
                         not any(a<=x<b for a,b in periods) and r.get('uncertain',False) is False and
                         r.get('on')==opt['on'] and r.get('responsible')==opt['responsible']
-                        and r.get('hold')==fingerprint(opt) and supplied(r.get('proof'))):
-                        candidates.append((x,fingerprint(r)))
+                        and r.get('hold')==hold_id(opt) and supplied(r.get('proof'))):
+                        candidates.append((x,release_id(r)))
                     else:
                         issues.add((key,'check release'))
                 if len(set(candidates))>1 or (key,'check release') in issues:
@@ -210,22 +232,35 @@ def assess(events,choices,actions,releases,now,pauses=(),progress=None):
                 elif candidates:
                     start,proof=min(candidates)
                     status='released decision due'
-                    key=fingerprint([key,'released',fingerprint(opt),proof])
-        disposition=choices.get(('outcome',key))
+                    key=fingerprint([key,'released',hold_id(opt),proof])
+        outcome_id=('outcome',key)
+        disposition=choices.get(outcome_id)
+        if outcome_id in choices:
+            matched_outcomes.add(outcome_id)
+            if not isinstance(disposition,dict) or disposition.get('binding')!=key:
+                issues.add((key,'check outcome binding'))
+                status='reader reconciliation'
+            elif disposition.get('uncertain') is not False:
+                # An unverified account of a possible effect also requires custody.
+                status='retain custody'
+                issues.add((key,'uncertain outcome'))
         if (status in ('released decision due','separate gates only') and isinstance(disposition,dict)
                 and disposition.get('binding')==key and disposition.get('verified') is True
                 and disposition.get('type')=='decision recorded' and supplied(disposition.get('evidence'))
                 and disposition.get('uncertain') is False):
             end=origin(disposition.get('when'),now)
             if end is not None and start<=end and not any(a<=end<b for a,b in periods):
-                history=handled(key,start,(5,10,15))
+                before=handled(key,start,(5,10,15))
                 for minute in (5,10,15):
                     due=deadline(start,timedelta(minutes=minute),periods)
-                    if due<end and history.get(minute,end)>due:
-                        issues.add((key,'missed before disposition',minute))
+                    if due<end and before.get(minute,end)>due:
+                        missed(key,'missed before disposition',minute,due,end,disposition['evidence'])
                 del keep[binding(e)]
                 states[binding(e)]='disposition retained'
                 continue
+        if outcome_id in choices and status!='retain custody':
+            issues.add((key,'outcome needs review'))
+            status='reader reconciliation'
         states[binding(e)]=status
         if status=='deferred':
             continue
@@ -245,9 +280,13 @@ def assess(events,choices,actions,releases,now,pauses=(),progress=None):
         else:
             key=fingerprint(['progress',progress])
             window(key,t,handled(key,t,(30,60)),(30,60))
+    for oid in choices:
+        if oid[:1]==('outcome',) and oid not in matched_outcomes:
+            issues.add(('unmatched outcome',fingerprint(oid)))
     for key in set(acts)-valid:
         issues.add((key,'stale handling'))
-    return dict(alerts=alerts,issues=issues,next_due=min(future,default=None),keep=keep,age=ages,states=states)
+    return dict(alerts=alerts,issues=issues,next_due=min(future,default=None),keep=keep,age=ages,states=states,
+                history=history)
 
 def reconcile(messages,prior,intake,now,**kwargs):
     events,review=recover(messages,prior,intake,now)
@@ -274,7 +313,21 @@ def clock_brief(now,data,pauses):
                management_states=result['states'],
                management_issues=sorted(result['issues'],key=str),
                management_review=[reason for reason,_ in result['review']])
-    if result['review'] or result['issues']:
+    historical=result['history']
+    acknowledgments=set()
+    for entry in data.get('acknowledgments',[]):
+        if not isinstance(entry,dict) or not supplied(entry.get('id')):
+            continue
+        record=historical.get(entry['id'])
+        stamp=origin(entry.get('when'),now)
+        if (record and stamp and utc(record['observed'])<=stamp and entry.get('verified') is True
+            and entry.get('uncertain',False) is False and supplied(entry.get('proof'))
+            and not any(x<=stamp<y for x,y in spans(pauses,now))):
+            acknowledgments.add(entry['id'])
+    brief['management_history']=historical
+    brief['management_unreviewed']=sorted(set(historical)-acknowledgments)
+    history_rows={(x['binding'],x['reason'],x['minute']) for x in historical.values()}
+    if result['review'] or result['issues']-history_rows or brief['management_unreviewed']:
         brief['management_due'].append('review retained exceptions')
     if result['next_due']:
         brief['next_management_utc']=result['next_due'].isoformat()

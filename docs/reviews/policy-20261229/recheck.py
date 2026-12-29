@@ -4,7 +4,7 @@ from datetime import timedelta as delta
 import tempfile,json,random,itertools,sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import audit as a
-from decisions import reconcile, binding, identity, text_id, fingerprint, clock_brief
+from decisions import reconcile, binding, identity, text_id, fingerprint, clock_brief, hold_id, release_id
 from lifecycle import Slot,consume
 
 def check(test, label):
@@ -130,10 +130,10 @@ def receipt_checks(rows):
         out=read([], [claim],choices=choose(dict(binding=k,verified=proof,permission=True)))
         check(out['states'][k]==label and k in out['keep'],label)
     check(read(choices=choose(opt))['states'][key]=='deferred','hold')
-    rel=dict(binding=key,hold=fingerprint(opt),when=iso('18:08:00'),verified=True,
+    rel=dict(binding=key,hold=hold_id(opt),when=iso('18:08:00'),verified=True,
              responsible='Main',on=opt['on'],proof='synthetic proof')
     check(read(choices=choose(opt),releases=[dict(rel,on='wrong')])['states'][key]=='reader reconciliation','release')
-    reopened=fingerprint([key,'released',fingerprint(opt),fingerprint(rel)])
+    reopened=fingerprint([key,'released',hold_id(opt),release_id(rel)])
     fresh=read(choices=choose(opt),releases=[rel],actions=acts)
     check(fresh['alerts']=={(reopened,5)} and fresh['next_due']==t('18:18:00'),'fresh interval')
     done=dict(binding=reopened,type='decision recorded',evidence='synthetic disposition',verified=True,

@@ -1,4 +1,12 @@
-# Daily Operation Policies · R3 decision packet
+# Daily Operation Policies · R4 decision packet
+
+**Update after [independent R3 return](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/470#issuecomment-8202978951).** Main reproduced every reported failure on [the original R3 packet](https://github.com/MrSkyrimFan/GZ-Mobile-001/tree/305fc148b1c5b602ac8f65695bf12f9d359f0452/docs/reviews/policy-20261229). Run both `python -I -B recheck.py` and `python -I -B round4.py`. The original clock, document and hold protections reviewed in R3 remain. The decision module and comparison inputs changed. No deployed reader uses the previous synthetic identifiers.
+
+1. A matched uncertain disposition retains custody and requires immediate read-only reconciliation regardless of verification, timing or prior intervention credit. An unmatched outcome remains an exception. No inference of operation, failure or eligibility.
+2. An invalid receipt time is flagged separately. A proven handling survives an extra copy with the same authenticated body but bad time. A different body still vetoes credit. Hold and release keys use the existing occurrence, full effective conditions and proof independently of the timestamp field. Compare actual times as UTC instants. Keep the raw bytes. One corrected valid instant can change lateness. Two distinct asserted instants in the current snapshot require reconciliation. Never reuse proof across a new occurrence.
+3. The brief keeps the complete missed boundary in `management_history`. `management_unreviewed` exposes any unacknowledged items. After reviewing one, Main records its exact ID, actual time, proof and verified status on the existing claim. Only a matching verified acknowledgment at or after the observation suppresses that reminder. It leaves other obligations and the miss intact. No second report or scheduled check. A wait targets the earliest **unhandled** future boundary.
+
+The focused comparison reruns the reviewer’s examples through JSON and the public brief, including a release expressed with different offsets, corrected times, erroneous acknowledgment transfers and separate live obligations. Main separately checked the staged CLI snapshot read in isolation, on the first brief and the next wait. The full private messages also passed the revised replay.
 
 **Review only. Production remains halted.** This directory is a proposal for the owner. It changes no deployed file, approval, task, timer, staffing, release gate or project status. [Current halt](https://github.com/MrSkyrimFan/GZ-Mobile-001/issues/463#issuecomment-8200695176) supersedes earlier starts. Separate decisions govern adoption and production. No worker receives authority from this document.
 
