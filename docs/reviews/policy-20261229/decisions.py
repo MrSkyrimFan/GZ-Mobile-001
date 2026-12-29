@@ -22,6 +22,12 @@ def origin(v,now):
     except (ValueError, OverflowError, TypeError):
         return None
 
+def progress_id(record):
+    # Stable across equivalent time zones and fractional spellings. A new instant
+    # or result denotes a different interval, unlike the timestamp on a release.
+    when=utc(record['when']).isoformat().replace('+00:00','Z')
+    return fingerprint(['progress',dict(record,when=when)])
+
 def identity(e):
     return e['run'],e['decision'],e['occurrence']
 
@@ -188,6 +194,16 @@ def assess(events,choices,actions,releases,now,pauses=(),progress=None):
             else:
                 proof[kind]=min(proof.get(kind,t),t)
         return proof
+    def interval_end(key,start,end,reason,evidence):
+        before=handled(key,start,(5,10,15))
+        for minute in (5,10,15):
+            due=deadline(start,timedelta(minutes=minute),periods)
+            stamp=before.get(minute)
+            if stamp is not None and stamp<=end:
+                if stamp>due:
+                    missed(key,'late',minute,due,stamp,'action')
+            elif due<end:
+                missed(key,reason,minute,due,end,evidence)
     for e in events:
         key=binding(e)
         if not key:
@@ -209,11 +225,7 @@ def assess(events,choices,actions,releases,now,pauses=(),progress=None):
                 status='incomplete'
             else:
                 # Preserve prior missed boundaries as history even after valid deferral.
-                before=handled(key,t,(5,10,15))
-                for minute in (5,10,15):
-                    due=deadline(t,timedelta(minutes=minute),periods)
-                    if due < held and before.get(minute,held)>due:
-                        missed(key,'missed before deferral',minute,due,held,hold_id(opt))
+                interval_end(key,t,held,'missed before deferral',hold_id(opt))
                 candidates=[]
                 for r in releases:
                     if not isinstance(r,dict) or r.get('binding')!=key:
@@ -250,11 +262,7 @@ def assess(events,choices,actions,releases,now,pauses=(),progress=None):
                 and disposition.get('uncertain') is False):
             end=origin(disposition.get('when'),now)
             if end is not None and start<=end and not any(a<=end<b for a,b in periods):
-                before=handled(key,start,(5,10,15))
-                for minute in (5,10,15):
-                    due=deadline(start,timedelta(minutes=minute),periods)
-                    if due<end and before.get(minute,end)>due:
-                        missed(key,'missed before disposition',minute,due,end,disposition['evidence'])
+                interval_end(key,start,end,'missed before disposition',disposition['evidence'])
                 del keep[binding(e)]
                 states[binding(e)]='disposition retained'
                 continue
@@ -278,7 +286,7 @@ def assess(events,choices,actions,releases,now,pauses=(),progress=None):
         if t is None or not supplied(progress.get('result')):
             issues.add(('progress unknown',))
         else:
-            key=fingerprint(['progress',progress])
+            key=progress_id(progress)
             window(key,t,handled(key,t,(30,60)),(30,60))
     for oid in choices:
         if oid[:1]==('outcome',) and oid not in matched_outcomes:

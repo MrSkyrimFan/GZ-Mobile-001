@@ -28,23 +28,29 @@
 +        raise ValueError('Reconcile prior schedule and verified pause before resume')
 +    cursor.update(carried_audit.resume_copy(cursor, pause_at.isoformat(), when.isoformat(), now))
 +    cursor['teams'] = teams
-@@ -1062,0 +1066 @@
+@@ -1055,0 +1059,2 @@
++                management_count=len(result.get('management_due', ())),
++                next_management_utc=result.get('next_management_utc'),
+@@ -1062,0 +1068 @@
 +    parser.add_argument('--pause-at', type=utc, help='Actual verified pause paired with the explicit resume')
-@@ -1081,0 +1086 @@
+@@ -1082,3 +1088 @@
+-    parser.add_argument('--decision', action='append', default=[], help='Repeat for each open ID=UTC[,handledUTC]')
+-    parser.add_argument('--progress-at', type=utc, help='UTC of last material advance on the controlling criterion')
+-    parser.add_argument('--progress-reviewed', type=utc, help='Last response for this progress interval only')
 +    parser.add_argument('--management-record', help='Verified private claim snapshot for this observation')
-@@ -1112,0 +1118,2 @@
+@@ -1112,0 +1117,2 @@
 +    if bool(args.pause_at) != bool(args.resume_at):
 +        raise ValueError('Pair each resume with the verified pause')
-@@ -1152 +1159 @@
+@@ -1152 +1158 @@
 -                stage_resume(cursor, args.resume_at, args.teams, now)
 +                stage_resume(cursor, args.resume_at, args.teams, now, args.pause_at)
-@@ -1185 +1192 @@
+@@ -1185 +1191 @@
 -                    stage_resume(cursor, args.resume_at, args.teams, now)
 +                    raise ValueError('Stage an actual resume only while paused')
-@@ -1207 +1214 @@
+@@ -1207 +1213 @@
 -            audit_due = origin + (1 + ((completed or origin) - origin) // AUDIT_INTERVAL) * AUDIT_INTERVAL
 +            audit_due = carried_audit.period(cursor, now)[0]
-@@ -1220,6 +1227 @@
+@@ -1220,6 +1226 @@
 -                if args.audit_started < audit_due or pending:
 -                    raise ValueError('An audit must be due and have no unclosed dispatch')
 -                if args.audit_started >= audit_due + AUDIT_INTERVAL:
@@ -52,7 +58,7 @@
 -                        dict(due=audit_due.isoformat(),dispatched=args.audit_started.isoformat()))
 -                cursor['hourly_started'] = args.audit_started.isoformat()
 +                cursor = carried_audit.dispatch(cursor, args.audit_started.isoformat(), now)
-@@ -1228,5 +1230,2 @@
+@@ -1228,5 +1229,2 @@
 -                if not pending or args.audit_complete != started:
 -                    raise ValueError('Use the actual auditor start as the coverage cutoff')
 -                cursor['hourly_completed'] = args.audit_complete.isoformat()
@@ -60,13 +66,17 @@
 -                pending = False
 +                cursor = carried_audit.complete(cursor, args.audit_complete.isoformat(), now)
 +                audit_due, pending, _ = carried_audit.period(cursor, now)
-@@ -1251,0 +1251,3 @@
+@@ -1251,0 +1250,3 @@
 +            result['verified_coverage_through_utc'] = cursor.get('hourly_completed')
 +            if cursor.get('boundary_history'):
 +                result['latest_audit_dispatch'] = cursor['boundary_history'][-1]
-@@ -1256 +1258,4 @@
+@@ -1255,2 +1256,7 @@
+-            if args.decision or args.progress_at or args.progress_reviewed:
 -                result.update(management_window(now, args.decision, args.progress_at, args.progress_reviewed))
-+                raise ValueError('Use the complete claim with --management-record')
 +            if args.management_record:
-+                records = json.loads(Path(args.management_record).read_text(encoding='utf8'), object_pairs_hook=unique_fields)
-+                result.update(verified_receipts.clock_brief(now, records, cursor['audit_pauses']))
++                try:
++                    records = json.loads(Path(args.management_record).read_text(encoding='utf8'), object_pairs_hook=unique_fields)
++                    result.update(verified_receipts.clock_brief(now, records, cursor['audit_pauses']))
++                except (OSError, ValueError, KeyError, TypeError, OverflowError, AttributeError, RecursionError):
++                    result['management_due'] = ['reconcile unreadable management record now']
++                    result['management_incomplete'] = True
