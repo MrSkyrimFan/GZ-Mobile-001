@@ -64,19 +64,20 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Mounted production slider, in-memory serialized recipes and native writers. No picker or project store. */
+/** Mounted production sliders, in-memory serialized recipes and native writers. No picker or project store. */
 @RunWith(AndroidJUnit4::class)
 class AndroidRegularTextureDeliveryTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    private class Budget {
+    private class Budget(val control: DevelopControl) {
+        private val caller = Thread.currentThread()
         val deadline = SystemClock.elapsedRealtime() + 90_000L
         @Volatile var phase = "input"
         @Volatile var sample = "none"
         fun checkTime() {
             val left = deadline - SystemClock.elapsedRealtime()
-            check(left > 0L && !Thread.currentThread().isInterrupted) {
-                "Texture $phase leftMs=$left sample=$sample"
+            check(left > 0L && !caller.isInterrupted && !Thread.currentThread().isInterrupted) {
+                "$control $phase leftMs=$left sample=$sample"
             }
         }
 
@@ -88,7 +89,9 @@ class AndroidRegularTextureDeliveryTest {
     }
 
     // The debug ui-test-manifest supplies a blank host. Never start an editor that could restore user work.
-    private class Mount {
+    private class Mount(private val time: Budget) {
+        val control = time.control
+        var target: EditDocument? = null
         val document = mutableStateOf(EditDocument())
         val mounts = AtomicInteger()
         val disposals = AtomicInteger()
@@ -115,8 +118,16 @@ class AndroidRegularTextureDeliveryTest {
                             RegularDevelopDock(
                                 document = document.value, enabled = true, proof = null, proofReady = false,
                                 onProofChange = { unexpected++ }, onCancel = { unexpected++ },
-                                onCommit = { unexpected++ }, onSlide = { document.value = it; slides++ },
-                                onFinish = {}, readSelectedControl = { DevelopControl.TEXTURE }
+                                onCommit = { unexpected++ }, onSlide = { edit ->
+                                    if (edit != target) unexpected++
+                                    else {
+                                        time.checkTime()
+                                        target = null
+                                        document.value = edit
+                                        slides++
+                                    }
+                                },
+                                onFinish = {}, readSelectedControl = { control }
                             )
                         }
                     }
@@ -138,15 +149,24 @@ class AndroidRegularTextureDeliveryTest {
     }
 
     @Test fun signedTexturePrecedesReductionAndOutputSharpening() {
-        val time = Budget()
+        exercise(DevelopControl.TEXTURE)
+    }
+
+    @Test fun developSharpenPrecedesReductionWithOutputSharpeningOff() {
+        exercise(DevelopControl.SHARPEN)
+    }
+
+    private fun exercise(control: DevelopControl) {
+        val time = Budget(control)
         val bytes = chart(time)
         val id = RegularPrecisionSource.Identity(digest(bytes), bytes.size.toLong(), 256, 128)
         val source = bytes.inputStream().use { RegularPrecisionSource.open(it, id, time::checkTime) }
         check(source.identity == id)
-        val mount = Mount()
+        val mount = Mount(time)
         time.enter("launch")
         val host = ActivityScenario.launch(ComponentActivity::class.java)
         var primary: Throwable? = null
+        var interrupted = false
         try {
             time.enter("mount")
             host.onActivity { activity ->
@@ -154,88 +174,130 @@ class AndroidRegularTextureDeliveryTest {
                 mount.install(activity)
                 time.checkTime()
             }
+            val sharpen = control == DevelopControl.SHARPEN
+            val cases = if (sharpen) sharpenReferences else references
+            val values = if (sharpen) listOf(0f, 1f) else listOf(0f, 1f, -1f)
             val frozen = mutableListOf<Frozen>()
-            for ((index, value) in listOf(0f, 1f, -1f).withIndex()) {
+            for ((index, value) in values.withIndex()) {
                 if (index != 0) adjust(mount, index - 1, value, time)
                 val actual = observe(mount, index, value, time)
                 time.enter("freeze $index")
-                for (proof in references.filter { it.value == value }) {
+                for (proof in cases.filter { it.value == value }) {
+                    check(proof.control == control)
                     frozen.add(freeze(actual, id, proof))
                     time.checkTime()
                 }
             }
-            check(frozen.size == 10 && frozen.map { it.pending.recipe }.distinct().size == 10)
+            val expected = if (sharpen) 2 else 10
+            check(frozen.size == expected && frozen.map { it.pending.recipe }.distinct().size == expected)
+            check(frozen.map { it.pending.id }.distinct().size == expected)
             // No delivered request has this value. Re-reading the current document would corrupt every case.
-            adjust(mount, 2, .5f, time)
-            val live = observe(mount, 3, .5f, time)
+            adjust(mount, values.lastIndex, .5f, time)
+            val live = observe(mount, values.size, .5f, time)
             for (item in frozen) {
                 time.enter("recover ${item.proof.label}")
                 val request = restore(item, id)
                 check(request.edits != live)
+                if (sharpen) check(request.sizedPrecision && !request.sharpenPngOutput)
                 deliver(request, source, item.proof, time)
             }
-            check(observe(mount, 3, .5f, time) == live)
+            check(observe(mount, values.size, .5f, time) == live)
             time.enter("original")
             check(digest(bytes) == id.sha256 && source.identity == id)
             time.checkTime()
         } catch (failure: Throwable) {
             primary = failure
-            failure.addSuppressed(AssertionError("Texture ${time.phase} leftMs=" +
+            interrupted = failure is InterruptedException
+            failure.addSuppressed(AssertionError("$control ${time.phase} leftMs=" +
                 "${time.deadline - SystemClock.elapsedRealtime()} sample=${time.sample}"))
             throw failure
         } finally {
+            val caller = Thread.currentThread()
+            interrupted = interrupted || caller.isInterrupted
+            val start = SystemClock.elapsedRealtime()
+            val retireBy = minOf(time.deadline, start) + 15_000L
             try {
-                val retireBy = minOf(time.deadline, SystemClock.elapsedRealtime()) + 15_000L
                 host.close()
+                val retired = mount.destroyed.get() && mount.mounts.get() == 1 && mount.disposals.get() == 1
                 val left = retireBy - SystemClock.elapsedRealtime()
-                check(mount.destroyed.get() && mount.mounts.get() == 1 && mount.disposals.get() == 1 &&
-                    left > 0L) {
-                    "Texture close destroyed=${mount.destroyed} mounts=${mount.mounts} " +
+                check(retired && start < time.deadline && left > 0L && !interrupted && !caller.isInterrupted) {
+                    "$control close destroyed=${mount.destroyed} mounts=${mount.mounts} " +
                         "disposed=${mount.disposals} leftMs=$left"
                 }
             } catch (cleanup: Throwable) {
+                interrupted = interrupted || cleanup is InterruptedException
                 val original = primary ?: throw cleanup
                 if (cleanup !== original) original.addSuppressed(cleanup)
+            } finally {
+                if (interrupted) caller.interrupt()
+            }
+            if (primary == null) {
+                check(mount.unexpected == 0 && mount.target == null)
+                check(SystemClock.elapsedRealtime() < retireBy && !caller.isInterrupted) {
+                    "Late or interrupted retirement"
+                }
             }
         }
     }
 
-    private fun slider() = compose.onNodeWithContentDescription("Adjust Texture", substring = false)
-        .assertIsDisplayed().assertIsEnabled()
+    private fun slider(control: DevelopControl) =
+        compose.onNodeWithContentDescription("Adjust " + control.label, substring = false)
+            .assertIsDisplayed().assertIsEnabled()
 
-    private fun adjust(mount: Mount, count: Int, value: Float, time: Budget) {
-        time.enter("set $value")
-        slider().performSemanticsAction(SemanticsActions.SetProgress) { set ->
+    private fun adjust(
+        mount: Mount, count: Int, value: Float, time: Budget
+    ) {
+        val control = mount.control
+        time.enter("set $control $value")
+        slider(control).performSemanticsAction(SemanticsActions.SetProgress) { set ->
             mount.requireLive(count, time)
-            check(set(value)) { "Texture progress rejected $value" }
-            time.checkTime()
+            check(mount.target == null)
+            mount.target = document(value, control)
+            try {
+                time.checkTime()
+                check(set(value)) { "$control progress rejected $value" }
+                mount.requireLive(count + 1, time)
+                check(mount.target == null)
+            } finally {
+                mount.target = null
+            }
         }
         time.checkTime()
     }
 
-    private fun observe(mount: Mount, count: Int, value: Float, time: Budget): EditDocument {
-        time.enter("display $value")
-        val progress = slider().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+    private fun observe(
+        mount: Mount, count: Int, value: Float, time: Budget
+    ): EditDocument {
+        val control = mount.control
+        time.enter("display $control $value")
+        val progress = slider(control).fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        val range = if (control == DevelopControl.SHARPEN) 0f..1f else -1f..1f
         time.sample = "expected=$value observed=${progress.current} range=${progress.range}"
         time.checkTime()
-        check(progress.current == value && progress.range == (-1f..1f)) { time.sample }
+        check(progress.current == value && progress.range == range) { time.sample }
         val label = String.format(Locale.US, "%+.2f", value)
         compose.onNodeWithText(label, substring = false).assertIsDisplayed()
         time.checkTime()
         return compose.runOnIdle {
             mount.requireLive(count, time)
             val actual = mount.document.value
-            check(actual == document(value)) { "Texture $value differs from the entire expected edit" }
+            check(mount.target == null)
+            check(actual == document(value, control)) { "$control $value differs from the entire expected edit" }
             actual
         }.also { time.checkTime() }
     }
 
-    private fun document(value: Float) = EditDocument(precisionDetail = RegularDetailEdits(texture = value))
+    private fun document(value: Float, control: DevelopControl) = EditDocument(precisionDetail = when (control) {
+        DevelopControl.TEXTURE -> RegularDetailEdits(texture = value)
+        DevelopControl.SHARPEN -> RegularDetailEdits(sharpen = value)
+        else -> error("Unexpected detail control")
+    })
 
     private data class Reference(
-        val value: Float, val sharpen: Boolean, val reduced: Boolean, val samples: IntArray
+        val value: Float, val sharpen: Boolean, val reduced: Boolean, val samples: IntArray,
+        val control: DevelopControl = DevelopControl.TEXTURE
     ) {
-        val label = "texture=$value sharpen=$sharpen reduced=$reduced"
+        val label = "$control=$value outputSharpen=$sharpen reduced=$reduced"
         val width = if (reduced) 128 else 256
         val height = if (reduced) 64 else 128
     }
@@ -270,6 +332,18 @@ class AndroidRegularTextureDeliveryTest {
             32505, 48146, 32768, 32143, 41971, 33131, 32316, 48770, 49152, 32115, 32115, 48960, 48960))
     )
 
+    // Linear gray, constant alpha. Subtract the [0.72, 1, 0.72] weighted mean,
+    // remove the 0.0015 dead band, add 0.65 times that signed residual, then
+    // average adjacent pairs and encode sRGB. x39 and x41 must differ at +1.
+    private val sharpenReferences = listOf(
+        Reference(1f, false, true, intArrayOf(
+            28264, 51525, 32768, 30620, 43488, 32768, 30620, 50357, 49152, 30620, 30620, 50357, 50357),
+            DevelopControl.SHARPEN),
+        Reference(0f, false, true, intArrayOf(
+            32768, 49152, 32768, 32768, 41996, 32768, 32768, 49152, 49152, 32768, 32768, 49152, 49152),
+            DevelopControl.SHARPEN)
+    )
+
     private data class Frozen(val proof: Reference, val encodedDocument: String, val pending: PendingExport)
 
     private fun settings(reduced: Boolean): ExportSettings {
@@ -288,7 +362,7 @@ class AndroidRegularTextureDeliveryTest {
     ): Frozen {
         val encoded = EditDocumentCodec.encode(actual)
         val decoded = requireNotNull(EditDocumentCodec.decode(encoded))
-        check(decoded == actual && decoded == document(proof.value))
+        check(decoded == actual && decoded == document(proof.value, proof.control))
         val request = PhotoExportRequest(
             source = input, settings = settings(proof.reduced), edits = decoded, precision = id,
             sharpenPngOutput = proof.sharpen, sizedPrecision = proof.reduced
@@ -301,14 +375,18 @@ class AndroidRegularTextureDeliveryTest {
 
     private fun restore(item: Frozen, id: RegularPrecisionSource.Identity): PhotoExportRequest {
         val proof = item.proof
-        val expected = document(proof.value)
+        val expected = document(proof.value, proof.control)
         check(EditDocumentCodec.decode(item.encodedDocument) == expected)
         val wire = item.pending.recipe
         val image = requireNotNull(PendingImageRecipe.decode(wire))
         val payload = JSONObject(image.payload)
         check(payload.getString("precisionSchema") == "srgb-png16-v1")
         check(payload.has("detail") == (proof.value != 0f))
-        if (proof.value != 0f) check(payload.getString("detail") == "0,0,0,${proof.value.toRawBits()}")
+        if (proof.value != 0f) {
+            val bits = proof.value.toRawBits()
+            val detail = if (proof.control == DevelopControl.SHARPEN) "0,0,$bits" else "0,0,0,$bits"
+            check(payload.getString("detail") == detail)
+        }
         check(payload.has("outputSharpening") == proof.sharpen)
         if (proof.sharpen) check(payload.getString("outputSharpening") == "linear-luma-v1")
         check(payload.has("sizedPrecisionVersion") == proof.reduced)
@@ -323,6 +401,42 @@ class AndroidRegularTextureDeliveryTest {
         return actual
     }
 
+    // Unlike ByteArrayOutputStream this sink can no longer be written after close.
+    // Never expose the backing storage, even if a caller retains the stream.
+    private class PngSink(private val limit: Int, private val time: Budget) : java.io.OutputStream() {
+        private val buffer = ByteArrayOutputStream()
+        private var closed = false
+        private var refused = false
+
+        private fun writable(count: Int) {
+            if (closed || count !in 0..(limit - buffer.size())) {
+                refused = true
+                error("Late or excessive PNG write")
+            }
+            time.checkTime()
+        }
+
+        @Synchronized override fun write(value: Int) {
+            writable(1)
+            buffer.write(value)
+        }
+
+        @Synchronized override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            writable(length)
+            buffer.write(bytes, offset, length)
+        }
+
+        @Synchronized override fun close() {
+            closed = true
+        }
+
+        @Synchronized fun snapshot(): ByteArray {
+            check(closed && !refused && buffer.size() > 0)
+            time.checkTime()
+            return buffer.toByteArray()
+        }
+    }
+
     private fun deliver(
         request: PhotoExportRequest, source: RegularPrecisionSource, proof: Reference, time: Budget
     ) {
@@ -330,25 +444,28 @@ class AndroidRegularTextureDeliveryTest {
         check(request.precision == source.identity)
         val scratch = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         time.checkTime()
-        val output = ByteArrayOutputStream()
-        if (request.sizedPrecision) {
-            val size = source.writeSizedNativeDelivery(
-                output, request.settings, PrecisionTiff16.ColorSpace.SRGB, request.edits,
-                scratch, null, request.sharpenPngOutput, time::checkTime
-            )
-            check(size.width == proof.width) { "Reduced width expected=${proof.width} actual=${size.width}" }
-            check(size.height == proof.height) { "Reduced height expected=${proof.height} actual=${size.height}" }
-        } else {
-            val info = source.writeDevelopedPng(
-                output, request.edits, scratch, request.sharpenPngOutput, time::checkTime
-            )
-            check(info.width == proof.width) { "Original width expected=${proof.width} actual=${info.width}" }
-            check(info.height == proof.height) { "Original height expected=${proof.height} actual=${info.height}" }
-            check(info.hasAlpha) { "Original-size delivery lost alpha" }
+        val output = PngSink((1 + 8 * proof.width) * proof.height + 16384, time)
+        output.use {
+            if (request.sizedPrecision) {
+                val size = source.writeSizedNativeDelivery(
+                    output, request.settings, PrecisionTiff16.ColorSpace.SRGB, request.edits,
+                    scratch, null, request.sharpenPngOutput, time::checkTime
+                )
+                check(size.width == proof.width) { "Reduced width expected=${proof.width} actual=${size.width}" }
+                check(size.height == proof.height) { "Reduced height expected=${proof.height} actual=${size.height}" }
+            } else {
+                val info = source.writeDevelopedPng(
+                    output, request.edits, scratch, request.sharpenPngOutput, time::checkTime
+                )
+                check(info.width == proof.width) { "Original width expected=${proof.width} actual=${info.width}" }
+                check(info.height == proof.height) { "Original height expected=${proof.height} actual=${info.height}" }
+                check(info.hasAlpha) { "Original-size delivery lost alpha" }
+            }
+            time.checkTime()
         }
         time.checkTime()
         time.enter("decode ${proof.label}")
-        val raw = decode(output.toByteArray(), proof.width, proof.height, time)
+        val raw = decode(output.snapshot(), proof.width, proof.height, time)
         time.enter("samples ${proof.label}")
         val sites = if (proof.reduced) smallSites else fullSites
         check(proof.samples.size == sites.size)
