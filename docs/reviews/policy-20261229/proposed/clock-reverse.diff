@@ -1,0 +1,72 @@
+--- a/For Codex/oversight_clock.py
++++ b/For Codex/oversight_clock.py
+@@ -4,2 +3,0 @@
+-import audit as carried_audit
+-import decisions as verified_receipts
+@@ -687,3 +685,8 @@
+-    if 'audit_anchor' not in cursor or 'audit_pauses' not in cursor:
+-        raise ValueError('Reconcile schedule and coverage while paused before use')
+-    carried_audit.period(cursor, now)
++    if start and start < origin:
++        start = None
++    if end and end < origin:
++        end = None
++    if (end and (not start or end > start or end < origin + AUDIT_INTERVAL)
++            or start and start < origin + AUDIT_INTERVAL
++            or start and end and end < start and (start-origin)//AUDIT_INTERVAL == (end-origin)//AUDIT_INTERVAL):
++        raise ValueError('Verify audit dispatch and actual coverage cutoff')
+@@ -715 +718 @@
+-def stage_resume(cursor, when, teams, now, pause_at=None):
++def stage_resume(cursor, when, teams, now):
+@@ -724,3 +726,0 @@
+-            last = cursor['audit_pauses'][-1] if cursor['audit_pauses'] else None
+-            if not last or pause_at != utc(last[0]):
+-                raise ValueError('Repeated resume needs the same verified pause')
+@@ -733,4 +733 @@
+-    if not cursor or not pause_at:
+-        raise ValueError('Reconcile prior schedule and verified pause before resume')
+-    cursor.update(carried_audit.resume_copy(cursor, pause_at.isoformat(), when.isoformat(), now))
+-    cursor['teams'] = teams
++    cursor.update(resume=when.isoformat(), teams=teams)
+@@ -1066 +1062,0 @@
+-    parser.add_argument('--pause-at', type=utc, help='Actual verified pause paired with the explicit resume')
+@@ -1086 +1081,0 @@
+-    parser.add_argument('--management-record', help='Verified private claim snapshot for this observation')
+@@ -1118,2 +1112,0 @@
+-    if bool(args.pause_at) != bool(args.resume_at):
+-        raise ValueError('Pair each resume with the verified pause')
+@@ -1159 +1152 @@
+-                stage_resume(cursor, args.resume_at, args.teams, now, args.pause_at)
++                stage_resume(cursor, args.resume_at, args.teams, now)
+@@ -1192 +1185 @@
+-                    raise ValueError('Stage an actual resume only while paused')
++                    stage_resume(cursor, args.resume_at, args.teams, now)
+@@ -1214 +1207 @@
+-            audit_due = carried_audit.period(cursor, now)[0]
++            audit_due = origin + (1 + ((completed or origin) - origin) // AUDIT_INTERVAL) * AUDIT_INTERVAL
+@@ -1227 +1220,6 @@
+-                cursor = carried_audit.dispatch(cursor, args.audit_started.isoformat(), now)
++                if args.audit_started < audit_due or pending:
++                    raise ValueError('An audit must be due and have no unclosed dispatch')
++                if args.audit_started >= audit_due + AUDIT_INTERVAL:
++                    cursor.setdefault('audit_gaps', []).append(
++                        dict(due=audit_due.isoformat(),dispatched=args.audit_started.isoformat()))
++                cursor['hourly_started'] = args.audit_started.isoformat()
+@@ -1230,2 +1228,5 @@
+-                cursor = carried_audit.complete(cursor, args.audit_complete.isoformat(), now)
+-                audit_due, pending, _ = carried_audit.period(cursor, now)
++                if not pending or args.audit_complete != started:
++                    raise ValueError('Use the actual auditor start as the coverage cutoff')
++                cursor['hourly_completed'] = args.audit_complete.isoformat()
++                audit_due = origin + (1 + (args.audit_complete - origin) // AUDIT_INTERVAL) * AUDIT_INTERVAL
++                pending = False
+@@ -1251,3 +1251,0 @@
+-            result['verified_coverage_through_utc'] = cursor.get('hourly_completed')
+-            if cursor.get('boundary_history'):
+-                result['latest_audit_dispatch'] = cursor['boundary_history'][-1]
+@@ -1258,4 +1256 @@
+-                raise ValueError('Use the complete claim with --management-record')
+-            if args.management_record:
+-                records = json.loads(Path(args.management_record).read_text(encoding='utf8'), object_pairs_hook=unique_fields)
+-                result.update(verified_receipts.clock_brief(now, records, cursor['audit_pauses']))
++                result.update(management_window(now, args.decision, args.progress_at, args.progress_reviewed))

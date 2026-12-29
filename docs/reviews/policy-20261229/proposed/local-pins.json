@@ -1,0 +1,101 @@
+[
+  {
+    "role": "project policy",
+    "old": "f9d28dcc03c2e23f9221115e30f864e5d8f13733234654ffbb180ff26f8fe171",
+    "new": "d5ae815cc020852a5584900561d57f7f050b49fb2cd8bb8aebb6c5f4776f2c19",
+    "bytes": [
+      21931,
+      23245
+    ]
+  },
+  {
+    "role": "policy mirror",
+    "old": "f9d28dcc03c2e23f9221115e30f864e5d8f13733234654ffbb180ff26f8fe171",
+    "new": "d5ae815cc020852a5584900561d57f7f050b49fb2cd8bb8aebb6c5f4776f2c19",
+    "bytes": [
+      21931,
+      23245
+    ]
+  },
+  {
+    "role": "user loader",
+    "old": "d11ba568749a3f481ecdeac7efcd28fbef8651fad5815f8a85effb8910727277",
+    "new": "e32ef989b65d3acc614fb00d4429f9ff3d36783747a8697a340724b4821783a9",
+    "bytes": [
+      4432,
+      4496
+    ]
+  },
+  {
+    "role": "workspace loader",
+    "old": "dab35f3cb666a9ded21dadc6a9e20e4de2e5a41b4bbc75c621dd7adf31750ea2",
+    "new": "b5ccf64df046cb395a59777517e1451fcce039817ac88152b2613fdf93fca921",
+    "bytes": [
+      5336,
+      5400
+    ]
+  },
+  {
+    "role": "oversight",
+    "old": "cc3a942aad64dbf98935ed0f182867db0c1ca3abb5821b0ada42499d29d3ae03",
+    "new": "28efb664b753417c345ec8c16c2526a0d4a0123d9d8cfc65fad1053159d715c8",
+    "bytes": [
+      55268,
+      56862
+    ]
+  },
+  {
+    "role": "library guide",
+    "old": "8e83a21fa02f377c24c8ae4007444b440b815b6170ff1ca825219b6acac0c849",
+    "new": "cd90faf49ebfad7ed343f914c3bdcea4c7670e43c2d85b3ed74c37d9c37fe3b4",
+    "bytes": [
+      11092,
+      11168
+    ]
+  },
+  {
+    "role": "playbook",
+    "old": "fb7b621faff945ad5219ce63e4a39a9b1f69f1a8f72d91a25def452e0041cc10",
+    "new": "f049f8e2e055711e49b78ee9126d3490b97ff9051d98ab123bd2ad549735a7a4",
+    "bytes": [
+      70185,
+      71292
+    ]
+  },
+  {
+    "role": "session",
+    "old": "b5f7d02d36551509d5c107130ac5dabc0d8b446581512b9792f535a31f38d4ab",
+    "new": "10981786a8cbedfeb6a6ebfcc26bf31c85762e6060fb0b0dbca2626cf22ae33d",
+    "bytes": [
+      18989,
+      19968
+    ]
+  },
+  {
+    "role": "special record",
+    "old": "ab9a361132dc562f6cad85cef82e86d5e15388d61db0e80076cbe7d05718103b",
+    "new": "cd76e31b219dfde08a4e7402ca8d5baa9fb87781c0307c584ce815d052125912",
+    "bytes": [
+      8509,
+      8731
+    ]
+  },
+  {
+    "role": "paused heartbeat",
+    "old": "00a07545c7513c73e184edfc1689ba81f221cff2c183fbd62ede552a44c3eb0a",
+    "new": "d4303510ba12efad6d1305550f65d726716ea42057abce705aee7cab3f01ac5a",
+    "bytes": [
+      5485,
+      5673
+    ]
+  },
+  {
+    "role": "role register",
+    "old": "6641b537c9ceeaa2b0490c71f31448b39d1e2234d9562582a278c701ecb5f987",
+    "new": "299618f059330e0625fa9e2586c8fe0d2342e594e0ca8b77920877b84bb86b4e",
+    "bytes": [
+      1548,
+      1684
+    ]
+  }
+]

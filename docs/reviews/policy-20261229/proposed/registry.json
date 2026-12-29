@@ -1,0 +1,134 @@
+[
+  {
+    "path": "repo/docs/WORKFLOW.md",
+    "owner": "Astra 1",
+    "old": "f9d28dcc03c2e23f9221115e30f864e5d8f13733234654ffbb180ff26f8fe171",
+    "new": "d5ae815cc020852a5584900561d57f7f050b49fb2cd8bb8aebb6c5f4776f2c19",
+    "oldBlob": "b70fb5bb1f2c752f764a595fe338fdb2279dfc00",
+    "newBlob": "edfe676372f3b6fe671417af927e0ad790017dfc",
+    "bytes": [
+      21931,
+      23245
+    ],
+    "previousProposal": "72028afddc6b579ba85a067fc2645fdbe707c63a3427e416b114eec4bfc3f571",
+    "r2": "9192c7969a9ea354d335960cbd95ae34e11d24ea35593ac58682144536636612"
+  },
+  {
+    "path": "repo/AGENTS.md",
+    "owner": "Astra 1",
+    "old": "cf72dc1c45582522191affb32ec067c6b86ecc236cad4080d592f6859817bd1a",
+    "new": "eda9ed26d4686ace26b787dabbcb0790f8e97d1272b8233a10fb7a6d67517d39",
+    "oldBlob": "00a574eecda6b7f485ca7ad7b4d0e1bdeb852af4",
+    "newBlob": "8fcbeeef8d13c8b3fe83417d907b0f8c3b2a33c8",
+    "bytes": [
+      23281,
+      23311
+    ],
+    "previousProposal": "a6e1be682e53fa68b7edbc5d6f8b18ed7f6f7609881ae8fa1c55e67c1c91171f",
+    "r2": "cf6d3260eec05411303bce9e2ddbe9c3628fc6b067dadbd12cffa2eb71abcb6f"
+  },
+  {
+    "path": "repo/docs/PARALLEL_HANDOFF.md",
+    "owner": "Astra 1",
+    "old": "de827c00ac67095858376c9056c82b1cba31fc6b4cec0dc4374054984e53c553",
+    "new": "e92db70882269573e66b5e9ddae5c86f668600a96c4b55109edcbc17b0db909a",
+    "oldBlob": "863f1870a26afa4ed4f3358c758163715b396e4a",
+    "newBlob": "9a007f5793128f1a60ec133ca5d1afffcc783e7b",
+    "bytes": [
+      32991,
+      33221
+    ],
+    "previousProposal": "b6814728a38370df32e34ebb56a0e5dc7301f6084c96c758143461d98368a6af",
+    "r2": "44976cfd66727e0166faec9e038450f1cdf90822dcd5b104310cd48e8465c6d4"
+  },
+  {
+    "path": "issues/251.md",
+    "owner": "Main",
+    "old": "cafa01c2e956ad06e67f08eb0921948bb7a35647f9df288068c2942e2b52c540",
+    "new": "416fb1b7f573daf995638c964bb916beae50a357e24b3ab00e4232ec3ce44702",
+    "oldBlob": "4fb2b5a5fc8c85b5fc178f693877fc470522db1f",
+    "newBlob": "60c6a7c742391233c9974b9238420728d4cc251d",
+    "bytes": [
+      2110,
+      2233
+    ],
+    "line": 5,
+    "version": "2026-12-29T21:36:15Z",
+    "r2": "416fb1b7f573daf995638c964bb916beae50a357e24b3ab00e4232ec3ce44702"
+  },
+  {
+    "path": "issues/463.md",
+    "owner": "Main",
+    "old": "6de64603f6d9eefd79193989a4e4957534ad34150b4c50b04f9fcbc1a33bd826",
+    "new": "00f6815855bdef07b91fa9415bdb48761d2fd59be5420adfd79835615e6cd233",
+    "oldBlob": "424ba24c7bee4a02a1440e4d85380c809e90bbca",
+    "newBlob": "da19e41da4a6aedab916f802b28474955b6880fd",
+    "bytes": [
+      5125,
+      5402
+    ],
+    "line": 5,
+    "version": "2026-12-29T21:38:11Z",
+    "r2": "00f6815855bdef07b91fa9415bdb48761d2fd59be5420adfd79835615e6cd233"
+  },
+  {
+    "path": "issues/470.md",
+    "owner": "Main",
+    "old": "77c7f44939b465319d9372728feee321e350ccb8dbd9ee362bcc2a5890e0b288",
+    "new": "22f034053e70251a33bf332dcf5ac1ce718912e7f31dd727df13a4f3e8cb7838",
+    "oldBlob": "1854a59333325c44f18187f653cd0055a2a301d1",
+    "newBlob": "62d9df4ff84842d4b8263a13d84a3dd88f49f00f",
+    "bytes": [
+      5111,
+      5330
+    ],
+    "line": 3,
+    "version": "2026-12-29T21:19:55Z",
+    "r2": "22f034053e70251a33bf332dcf5ac1ce718912e7f31dd727df13a4f3e8cb7838"
+  },
+  {
+    "path": "issues/7708488650.md",
+    "owner": "Main",
+    "old": "5031ecd914b620ca13d5317ad4d89c1cfd98fbe1debd91235e52fb1dc3c09d8a",
+    "new": "1d0cee22dac00f0fce8bda118e1d3e6bdb0cf17ad8ba63991239388b81d4d445",
+    "oldBlob": "7b0e72f198173132082560fced26a58839afc44e",
+    "newBlob": "c96238719a1704fe42709f4b3e1e91707565a45e",
+    "bytes": [
+      65069,
+      65284
+    ],
+    "line": 9,
+    "version": "2026-12-29T21:36:15Z",
+    "r2": "b80270afe6793d9c5251925645c0f0d3e894bacd6db0e7c673a945a00b506cfe"
+  },
+  {
+    "path": "repo/docs/WORK_LEDGER.md",
+    "owner": "Astra 1",
+    "old": "95752650ae97276c1cfb6859f0acd973e6e1e5c757647431b8b6fa9ad9a3a9a5",
+    "new": "d45ef4413d96105781bb770321880c906127d7a7fe671ad31a3d96010aec6602",
+    "oldBlob": "6e1c075b9e70fb3e8e1cff0e097abede9a24bc7b",
+    "newBlob": "bf037be75f49d424b2e1475107de66d35c081c24",
+    "bytes": [
+      1164009,
+      1164636
+    ],
+    "line": 2145,
+    "version": "0c3c4cff0670ab371c7adfaf3d0912b671de1056",
+    "r2": "d45ef4413d96105781bb770321880c906127d7a7fe671ad31a3d96010aec6602"
+  },
+  {
+    "path": "repo/docs/PRE_VIDEO_CHILD_EVIDENCE.md",
+    "owner": "Astra 1",
+    "old": "2947a1c91b74ea204b9a629c43c8c756353b7e02b117529a122ab173fda578f7",
+    "new": "151e0fc368189031d7af34dd7eaf42b671af7ac6dd4bf86b43cd416e3483d26c",
+    "oldBlob": "1e6bd985b9d9a1eba5f3bd3a5690411ea7ab2f7f",
+    "newBlob": "273ae8893151eb4018ff1fb4c647d510cfc20c55",
+    "bytes": [
+      543091,
+      543802
+    ],
+    "line": 288,
+    "version": "0c3c4cff0670ab371c7adfaf3d0912b671de1056",
+    "r2": "151e0fc368189031d7af34dd7eaf42b671af7ac6dd4bf86b43cd416e3483d26c"
+  }
+]
