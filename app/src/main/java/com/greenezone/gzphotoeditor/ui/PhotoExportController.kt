@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
 import android.system.Os
@@ -110,6 +111,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 
 private const val CATALOG_SOURCE_SCHEMA = "verified-catalog-source-v1"
@@ -1136,6 +1138,10 @@ internal class PhotoExportController(
             // A retained native merge does not require its contributing photos to remain available.
             val recheckHdr = managedHdr || importedPq
             val assignedOriginal = identity.assignedSourceProfile != null
+            val standalonePng = request.precisionFormat == RegularPrecisionFormat.PNG16 &&
+                !assignedOriginal && !request.sizedPrecision && request.tiffColorSpace == null &&
+                !request.sharpenPngOutput && !request.displayP3Png && !request.protectCatalogOriginal &&
+                request.layeredPrecisionParent == null
             val recheckCameraOriginal = request.precisionFormat == RegularPrecisionFormat.SONY_A7S_III_ARW ||
                 request.precisionFormat == RegularPrecisionFormat.CANON_500D_CR2
             val protectedCameraOriginal = when (request.precisionFormat) {
@@ -1150,7 +1156,13 @@ internal class PhotoExportController(
             val aliasMessage = if (managedHdr) "Choose a destination outside the native HDR source vault."
                 else "Export destination cannot overwrite the original."
             onExportStage?.invoke("Precision source open and decode started")
-            val source = if (managedHdr) {
+            val source = if (standalonePng) {
+                // The file key and the verified decoder input must come from the same open.
+                readStandalonePng(request.source) { stat, input ->
+                    sourceStat = stat
+                    RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
+                }
+            } else if (managedHdr) {
                 val nativeAuthority = context.packageName + ".hdrmerge"
                 val packageAuthority = context.packageName + ".nativework"
                 require(NativeWorkFiles(context).ownsRegularManagedSource(
@@ -1234,7 +1246,11 @@ internal class PhotoExportController(
             writeStagedImage(context.cacheDir,
                 openDestination = {
                     onExportStage?.invoke("Stage complete; opening destination")
-                    if (managedHdr || assignedOriginal || importedPq || recheckHdr || protectedCameraOriginal != null ||
+                    if (standalonePng) {
+                        openStandalonePngDestination(
+                            output, request.source, requireNotNull(sourceStat), identity, aliasMessage, record
+                        ) { ensureActive() }
+                    } else if (managedHdr || assignedOriginal || importedPq || recheckHdr || protectedCameraOriginal != null ||
                         request.displayP3Png || request.protectCatalogOriginal || request.sizedPrecision ||
                         layeredOriginals.isNotEmpty()) {
                         val sourceChanged = when {
@@ -1451,8 +1467,103 @@ internal class PhotoExportController(
         }
     }
 
-    private fun startRegularPhotoCopy(writer: ParcelFileDescriptor, record: PendingExport): OutputStream {
-        Os.lseek(writer.fileDescriptor, 0L, OsConstants.SEEK_SET)
+    private fun <T> readStandalonePng(uri: Uri, read: (StructStat, InputStream) -> T): T {
+        try {
+            val asset = resolver.openAssetFileDescriptor(uri, "r") ?: throw IOException()
+            return asset.use {
+                val stat = regularFileStat(it.parcelFileDescriptor) ?: throw IOException()
+                it.createInputStream().use { input -> read(stat, input) }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (changed: RegularPrecisionSource.SourceChanged) {
+            throw IOException("The 16-bit PNG original no longer matches the opened photo. Open it again.", changed)
+        } catch (failure: Exception) {
+            throw IOException("Cannot verify the 16-bit PNG original. Reopen it from a readable regular file.", failure)
+        }
+    }
+
+    private fun openStandalonePngDestination(
+        output: Uri, original: Uri, decoded: StructStat, expected: RegularPrecisionSource.Identity,
+        aliasMessage: String, record: PendingExport, checkActive: () -> Unit
+    ): OutputStream {
+        val unsuitable = "Choose a different destination that supports reading and writing a regular file."
+        val sourceKey = decoded.st_dev to decoded.st_ino
+        checkActive()
+        // A separate read grant is optional. A known alias is enough to refuse, never enough to admit.
+        val probe = try {
+            resolver.openFileDescriptor(output, "r")?.use(::regularExportFileKey)
+        } catch (_: FileNotFoundException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            throw IOException(unsuitable, failure)
+        }
+        checkActive()
+        if (probe == sourceKey) throw IOException(aliasMessage)
+
+        val writer = try {
+            resolver.openFileDescriptor(output, "rw") ?: throw IOException()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            throw IOException(unsuitable, failure)
+        }
+        try {
+            checkActive()
+            val stat = regularFileStat(writer) ?: throw IOException(unsuitable)
+            val key = stat.st_dev to stat.st_ino
+            if (key == sourceKey) throw IOException(aliasMessage)
+            if (probe != null && probe != key) throw IOException(unsuitable)
+            try {
+                val fd = writer.fileDescriptor
+                if (Build.VERSION.SDK_INT >= 30) {
+                    val flags = Os.fcntlInt(fd, OsConstants.F_GETFL, 0)
+                    if ((flags and OsConstants.O_ACCMODE) != OsConstants.O_RDWR ||
+                        (flags and OsConstants.O_APPEND) != 0) throw IOException(unsuitable)
+                } else {
+                    // API 29 has no public F_GETFL wrapper. Check read access at EOF and ask
+                    // the kernel to validate write access without sending bytes or moving the offset.
+                    val scratch = ByteArray(1)
+                    if (stat.st_size < 0L || Os.pread(fd, scratch, 0, 1, stat.st_size) != 0 ||
+                        Os.pwrite(fd, scratch, 0, 0, 0L) != 0) throw IOException(unsuitable)
+                }
+            } catch (failure: ErrnoException) {
+                throw IOException(unsuitable, failure)
+            }
+
+            // Opening the writer may itself have rebound the original or changed its bytes.
+            readStandalonePng(original) { current, input ->
+                if (current.st_dev != decoded.st_dev || current.st_ino != decoded.st_ino) {
+                    throw RegularPrecisionSource.SourceChanged()
+                }
+                RegularPrecisionSource.verifyOriginal(input, expected, checkActive)
+            }
+            onExportStage?.invoke("Standalone PNG original and writer verified")
+            return startRegularPhotoCopy(writer, record, checkActive)
+        } catch (failure: Throwable) {
+            try {
+                writer.close()
+            } catch (closeFailure: Throwable) {
+                failure.addSuppressed(closeFailure)
+            }
+            throw failure
+        }
+    }
+
+    private fun startRegularPhotoCopy(
+        writer: ParcelFileDescriptor, record: PendingExport, checkActive: (() -> Unit)? = null
+    ): OutputStream {
+        try {
+            Os.lseek(writer.fileDescriptor, 0L, OsConstants.SEEK_SET)
+        } catch (failure: ErrnoException) {
+            if (checkActive == null) throw failure
+            throw IOException("Choose a different destination that supports file positioning.", failure)
+        }
+        checkActive?.invoke()
         journal.copying(record)
         Os.ftruncate(writer.fileDescriptor, 0L)
         return ParcelFileDescriptor.AutoCloseOutputStream(writer)
