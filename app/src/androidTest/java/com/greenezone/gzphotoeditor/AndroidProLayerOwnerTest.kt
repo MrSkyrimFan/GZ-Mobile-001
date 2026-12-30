@@ -134,6 +134,16 @@ class AndroidProLayerOwnerTest {
     private var directThumb = "no direct read"
     private var body = "not entered"
     private var handback = "not returned"
+    @Volatile private var openerTrace = "not captured"
+    @Volatile private var overlayTrace = "not sampled"
+    private class Opener(
+        val action: () -> Boolean,
+        val receiver: SemanticsNode,
+        val root: android.view.View,
+        val unlocked: ProDocument,
+        val session: ProWorkspaceSession,
+        val claimed: AtomicBoolean = AtomicBoolean()
+    )
     private val tail = java.util.ArrayDeque<String>()
 
     private fun now() = SystemClock.elapsedRealtime()
@@ -384,6 +394,7 @@ class AndroidProLayerOwnerTest {
                     try {
                         val report = "primary=$origin stage=$stage end=$end body=$body " +
                             "input=$command lastDispatch=$lastDispatch lock=$lockEvidence close=$retirement scenes="+scenes.size+" " +
+                            "opener=$openerTrace overlay=$overlayTrace " +
                             "handback=$handback wait=$window lastDirectThumb=$directThumb recent=" + tail.joinToString(" | ") +
                             " completeOperands=" + (window?.current?.values() ?: "-") + " rail=$reveal"
                         // One frozen cause report, numbered parts. Never infer successful log delivery.
@@ -508,6 +519,7 @@ class AndroidProLayerOwnerTest {
         private lateinit var seed: ProWorkspaceSession
         private lateinit var expected: ProDocument
         private val documents = ArrayList<ProDocument>()
+        @Volatile private var allowedWrites = Int.MAX_VALUE
         private var history = ProHistory()
         private var target = 0
         private var open = false
@@ -572,6 +584,9 @@ class AndroidProLayerOwnerTest {
                                                 callback("publish") {
                                                     check(attached.get() && !disposed.get())
                                                     if (pinB) check(next.layers.getOrNull(2) === b)
+                                                    check(documents.size < allowedWrites) {
+                                                        "publication ceiling=$allowedWrites attempted=" + (documents.size + 1)
+                                                    }
                                                     documents.add(next)
                                                     document.value = next
                                                 }
@@ -1226,7 +1241,7 @@ class AndroidProLayerOwnerTest {
         }
 
         private fun touch(name: String, node: SemanticsNodeInteraction, enabled: Boolean = true,
-                          popup: Boolean = false, inputLimit: Long = end) {
+                          popup: Boolean = false, inputLimit: Long = end, admitRedo: Boolean = false) {
             call("$name eligibility") {
                 if (enabled) node.assertIsEnabled() else node.assertIsNotEnabled()
                 node.assertIsDisplayed()
@@ -1234,6 +1249,10 @@ class AndroidProLayerOwnerTest {
             dispatch(name, popup) {
                 node.performTouchInput {
                     gate("$name center", inputLimit)
+                    if (admitRedo) {
+                        check(allowedWrites == 2 && serial == 2)
+                        allowedWrites = 3
+                    }
                     contact = node
                     click(center)
                 }
@@ -1246,7 +1265,121 @@ class AndroidProLayerOwnerTest {
             check(count == 0) { "mode popups expected=0 actual=$count" }
         }
 
-        private fun header(undo: Boolean) {
+        // This is one census of registered semantics, not a claim about an unseen popup or focus.
+        private fun overlay(site: String, fresh: SemanticsNode? = null) {
+            val expectedCount = if (fresh == null) 0 else 1
+            overlayTrace = "$site wanted Blend/popup=$expectedCount dialog=0 incomplete"
+            call("$site overlay") {
+                val popup = isPopup()
+                val dialog = isDialog()
+                val nodes = ui.onAllNodes(menu or popup or dialog).fetchSemanticsNodes()
+                val menus = nodes.filter { menu.matches(it) }
+                val windows = nodes.filter { popup.matches(it) }
+                val dialogs = nodes.count { dialog.matches(it) }
+                overlayTrace = "$site wanted Blend/popup=$expectedCount dialog=0 " +
+                    "actual=${menus.size}/${windows.size}/$dialogs"
+                check(menus.size == expectedCount && windows.size == expectedCount && dialogs == 0) {
+                    overlayTrace
+                }
+                if (fresh != null) ui.runOnUiThread {
+                    val root = checkNotNull(fresh.root)
+                    check(menus.single().root === root && windows.single().root === root) {
+                        "Normal and Blend popup must share a root"
+                    }
+                }
+            }
+        }
+
+        private fun openerOwner(node: SemanticsNode, locked: Boolean): android.view.View {
+            val state = Sample()
+            check(owner(state) && matches(state, document.value, session.value, documents.size)) { state.values() }
+            check(target == 2 && expected.layers[2] === b && open && b.opacity == .5f && b.blend == ProBlend.NORMAL)
+            val root = node.root as? android.view.View ?: error("B opener lost Android root")
+            check(root.parent === view && view.childCount == 1 && view.getChildAt(0) === root &&
+                root.isAttachedToWindow && root.isShown && root.windowToken === token && root.hasWindowFocus())
+            check(node.layoutInfo.isPlaced && node.layoutInfo.coordinates.isAttached && mode.matches(node))
+            val disabled = SemanticsProperties.Disabled in node.config
+            check(disabled == locked) { "B opener disabled expected=$locked actual=$disabled" }
+            return root
+        }
+
+        private fun captureOpener(unlocked: ProDocument): Opener {
+            openerTrace = "r1 capture incomplete"
+            overlay("before r1 capture")
+            val button = show("r1 Normal", mode)
+            settled("r1 B opener")
+            val node = call("r1 enabled Normal") { button.assertIsEnabled().assertIsDisplayed().fetchSemanticsNode() }
+            val held = call("capture r1 B opener") {
+                ui.runOnUiThread {
+                    gate("capture on Main")
+                    val root = openerOwner(node, locked = false)
+                    check(serial == 1 && expected === unlocked && history.undo.single().document === initial &&
+                        history.redo.isEmpty())
+                    val action = checkNotNull(node.config.getOrNull(SemanticsActions.OnClick)?.action)
+                    Opener(action, node, root, unlocked, session.value)
+                }
+            }
+            openerTrace = "r1 captured"
+            overlay("r1 captured")
+            return held
+        }
+
+        private fun challengeOpener(held: Opener) {
+            val label = "r1 opener on r2 locked B"
+            overlay("r2 before retained")
+            val locked = call("current r2 mode") { ui.onNode(mode).assertIsNotEnabled().fetchSemanticsNode() }
+            val limit = minOf(end, now() + 10_000L)
+            openerTrace = "r2 before admission limit=$limit"
+            var reported: Boolean? = null
+            dispatch(label) {
+                openerTrace = "r2 admitted limit=$limit"
+                ui.runOnUiThread {
+                    callback(label) {
+                        openerTrace = "r2 Main entry limit=$limit"
+                        gate("$label Main entry", limit)
+                        fun verify() {
+                            check(openerOwner(locked, true) === held.root)
+                            val current = session.value
+                            check(serial == 2 && expected === initial && history.undo.isEmpty() &&
+                                history.redo.single().document === held.unlocked)
+                            check(current.ownerId == held.session.ownerId && current.saveTarget == held.session.saveTarget &&
+                                current.sourceRevision == held.session.sourceRevision &&
+                                current.contentRevision == held.session.contentRevision + 1)
+                        }
+                        verify()
+                        val sameNode = held.receiver.id == locked.id && held.receiver.layoutInfo === locked.layoutInfo
+                        if (driver.isInterrupted) throw InterruptedException("driver before retained opener")
+                        gate("$label claim", limit)
+                        check(held.claimed.compareAndSet(false, true))
+                        val claim = "r2 claimed sameNode=$sameNode limit=$limit"
+                        openerTrace = "$claim return unknown"
+                        try {
+                            reported = held.action()
+                        } catch (t: ComposeTimeoutException) {
+                            openerTrace = "$claim threw ComposeTimeout"
+                            throw t
+                        } catch (t: Throwable) {
+                            openerTrace = "$claim threw"
+                            throw t
+                        }
+                        openerTrace = "$claim reported=$reported Main check pending"
+                        gate("$label callback returned", limit)
+                        verify()
+                        openerTrace = "$claim reported=$reported Main checked"
+                    }
+                }
+            }
+            openerTrace += " dispatch returned"
+            gate("$label caller returned", limit)
+            check(held.claimed.get() && reported != null)
+            keep(openerTrace)
+            overlay("r2 returned")
+            settled("r2 after retained")
+            check(serial == 2 && expected === initial && history.undo.isEmpty() &&
+                history.redo.single().document === held.unlocked)
+        }
+
+        private fun header(undo: Boolean, probeRedo: Boolean = false) {
             val label = if (undo) "Undo" else "Redo"
             val from = if (undo) history.undo else history.redo
             val to = from.last()
@@ -1254,14 +1387,21 @@ class AndroidProLayerOwnerTest {
             settled("before $label")
             menuAbsent()
             val matcher = owned and hasAnyAncestor(hasTestTag("workspace-header")) and hasContentDescription(label)
-            touch(label, show(label, matcher, scroll = false))
+            if (probeRedo) {
+                check(!undo && serial == 2 && allowedWrites == 2)
+                overlay("r2 before Redo")
+            }
+            touch(label, show(label, matcher, scroll = false), admitRedo = probeRedo)
+            if (probeRedo) overlay("Redo input returned")
             val emitted = published(label)
             check(emitted === to.document) { "$label did not publish the exact recorded document" }
             history = if (undo) ProHistory(from.dropLast(1), history.redo + prior)
                 else ProHistory(history.undo + prior, from.dropLast(1))
             expected = emitted
             serial++
+            if (probeRedo) overlay("Redo published")
             settled("after $label")
+            if (probeRedo) overlay("Redo settled")
         }
 
         private var retained: (() -> Boolean)? = null
@@ -1269,11 +1409,16 @@ class AndroidProLayerOwnerTest {
         private var boundIndex = -1
         private var boundRevision = -1
 
-        private fun choose(choice: ProBlend, retain: ProBlend? = null) {
+        private fun choose(choice: ProBlend, retain: ProBlend? = null, fresh: Boolean = false) {
             val label = choice.label
             settled("before mode $label")
             menuAbsent()
-            touch("mode choices", show("mode", mode))
+            val opener = show("mode", mode)
+            if (fresh) {
+                check(serial == 3 && choice == ProBlend.NORMAL && expected.layers[2] === b)
+                overlay("r3 before fresh touch")
+            }
+            touch("mode choices", opener)
             val option = hasAnyAncestor(menu) and hasText(label)
             settle("mode popup $label") { p ->
                 p.eq("menus", 1, p.read("popup count") { ui.onAllNodes(menu).fetchSemanticsNodes().size }) &&
@@ -1292,6 +1437,7 @@ class AndroidProLayerOwnerTest {
                 bound = expected
                 boundRevision = serial
             }
+            if (fresh) overlay("fresh Normal", call("selected item") { item.fetchSemanticsNode() })
             touch("choose $label", item, popup = true)
             settle("dismiss $label") { p ->
                 p.eq("menus", 0, p.read("popup count") { ui.onAllNodes(menu).fetchSemanticsNodes().size }) &&
@@ -1871,18 +2017,27 @@ class AndroidProLayerOwnerTest {
             openPanel()
             policy(false, false)
             preview("B unlocked")
+            val held = captureOpener(unlocked)
+            allowedWrites = 2
             header(true)
             check(expected === initial && expected.layers[2] === b)
             check(history.undo.isEmpty() && history.redo.single().document === unlocked)
             guards(retainedA = false)
             refuseInput(true, false)
             check(serial == 2)
-            header(false)
+            challengeOpener(held)
+            header(false, probeRedo = true)
             check(expected === unlocked && expected.layers[2] === b)
             check(history.undo.single().document === initial && history.redo.isEmpty())
             policy(false, false)
             preview("B redo")
             check(serial == 3)
+            overlay("r3 before fresh open")
+            choose(ProBlend.NORMAL, fresh = true)
+            overlay("r3 after reselect")
+            settled("r3 fresh menu dismissed")
+            check(serial == 3 && expected === unlocked && expected.layers[2] === b)
+            check(history.undo.single().document === initial && history.redo.isEmpty())
         }
 
         private fun editCase(changeMode: Boolean) {

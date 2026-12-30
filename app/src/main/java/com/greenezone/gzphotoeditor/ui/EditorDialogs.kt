@@ -305,6 +305,26 @@ fun SaveNameDialog(
     enabled: Boolean = true,
     validateName: ((String) -> String?)? = null
 ) {
+    SaveNameDialogContent(
+        title = title, description = description, name = name,
+        onName = onName, onSave = onSave, onDismiss = onDismiss,
+        enabled = enabled, nameEditable = true, error = error, validateName = validateName
+    )
+}
+
+@Composable
+internal fun SaveNameDialogContent(
+    title: String,
+    description: String,
+    name: String,
+    onName: (String) -> Unit,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit,
+    enabled: Boolean,
+    nameEditable: Boolean,
+    error: String? = null,
+    validateName: ((String) -> String?)? = null
+) {
     val validationError = if (validateName != null) validateName(name) else when {
         name.length > DEFAULT_SAVE_NAME_LIMIT ->
             "Use up to $DEFAULT_SAVE_NAME_LIMIT characters. Some characters, such as emoji, count as two."
@@ -322,7 +342,7 @@ fun SaveNameDialog(
                 TextField(
                     value = name,
                     onValueChange = onName,
-                    enabled = enabled,
+                    enabled = enabled && nameEditable,
                     singleLine = true,
                     label = { Text("Name") },
                     isError = fieldError != null,
