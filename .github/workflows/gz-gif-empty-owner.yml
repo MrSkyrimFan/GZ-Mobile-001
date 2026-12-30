@@ -1,0 +1,1582 @@
+name: GIF recovery after removing the last photo and deleting work
+
+on:
+  push:
+    branches: [codex/gz-gif-empty-host]
+
+permissions:
+  contents: read
+
+env:
+  APP_COMMIT: 525b40b3a720f8af799defde8ddc39d7c30c8da8
+  APP_TREE: 0727b4ff994d826d149947e3b578eafc3176d319
+  APP_PARENT: 58f3b93fdc3e0a766ce08b5159c1f7b5b9b8bd1d
+  APP_ID: com.greenezone.gzphotoeditor.phonetest.v29
+  TEST_ID: com.greenezone.gzphotoeditor.phonetest.v29.test
+  INSTRUMENTATION_RUNNER: androidx.test.runner.AndroidJUnitRunner
+  METHOD: com.greenezone.gzphotoeditor.GifEmptyOwnerTest#removedLastPhotoCanUndoWhileDeletedWorkRetiresItsRecoveryOwner
+
+jobs:
+  signed-inputs:
+    name: Build and verify the common signed pair
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    env:
+      ORG_GRADLE_PROJECT_gzPhoneTestInstall: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+
+      - name: Verify checkout, exact app blobs and reviewed helpers
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          mkdir -p pilot-input
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True).rstrip("\n")
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          app = os.environ["APP_COMMIT"]
+          base = os.environ["APP_PARENT"]
+          wrapper = os.environ["GITHUB_SHA"]
+          require(all(re.fullmatch("[0-9a-f]{40}", digest) for digest in
+                      (app, os.environ["APP_TREE"], base, wrapper)), "Unbound or malformed application identity")
+          require(os.environ["GITHUB_EVENT_NAME"] == "push" and
+                  os.environ["GITHUB_REF"] == "refs/heads/codex/gz-gif-empty-host", "Unexpected check event or branch")
+          require(git("rev-parse", "HEAD") == wrapper, "Checkout does not match the push")
+          require(git("rev-list", "--parents", "-n", "1", wrapper).split() == [wrapper, app],
+                  "Unexpected wrapper parent")
+          require(base == "58f3b93fdc3e0a766ce08b5159c1f7b5b9b8bd1d" and
+                  git("rev-list", "--parents", "-n", "1", app).split() == [app, base], "Unexpected app parent")
+          require(git("rev-parse", app + "^{tree}") == os.environ["APP_TREE"], "Unexpected app tree")
+
+          fixture_path = "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifEmptyOwnerTest.kt"
+          fixture_blob = "4d4227a2d3aea84ccdc9fb8380258bd451a1444b"
+          app_paths = {
+              fixture_path: fixture_blob,
+          }
+          app_additions = {
+              "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifEmptyOwnerTest.kt",
+          }
+          app_preimages = {}
+          helpers = {
+              ".github/scripts/android-test-with-receipts.sh": "23d6f70147f249d0fcd2bd658a7d05d5135f4c18",
+              ".github/scripts/android-shard-runner.sh": "7949f5cdf6203d68e689f1db91b7a0702bd23936",
+              ".github/scripts/android-shard-inventory.py": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+              ".github/scripts/android-instrumentation-receipt.py": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+              ".github/scripts/prepare-camera-raw-fixtures.sh": "f96606bb747b970fca010abf83d2f8332cdfb3a7",
+              ".github/scripts/android-attach-logcat-timings.py": "4c61a3a018585071499b0a30f162772f9c641718",
+              ".github/scripts/android-process-recovery.sh": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+          }
+
+          def verify_paths(ref, expected):
+              for path, digest in expected.items():
+                  require(git("ls-tree", ref, "--", path) == f"100644 blob {digest}\t{path}",
+                          f"Unexpected Git mode or blob at {ref} {path}")
+
+          workflow = ".github/workflows/gz-gif-empty-owner.yml"
+          selector = os.environ["METHOD"]
+          require(selector == "com.greenezone.gzphotoeditor.GifEmptyOwnerTest#removedLastPhotoCanUndoWhileDeletedWorkRetiresItsRecoveryOwner" and
+                  fixture_path == "app/src/androidTest/java/" + selector.split("#")[0].replace(".", "/") + ".kt" and
+                  app_paths.get(fixture_path) == fixture_blob, "Unexpected selected fixture")
+          require(not app_preimages and set(app_paths) == app_additions == {fixture_path} and
+                  not git("ls-tree", base, "--", fixture_path), "Expected one new GIF empty owner baseline fixture")
+          from hashlib import sha256
+          def manifest(entries):
+              return sha256(json.dumps(entries, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()
+          require(manifest(app_preimages) == "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a" and
+                  manifest(app_paths) == "92556a7b45d8fdb825096efec2939d002012550217e7b3afb639eecb84e2860d" and len(set(app_paths.values())) == 1,
+                  "Unexpected app input or output identities")
+          changes = git("diff", "--no-renames", "--name-status", base, app, "--").splitlines()
+          expected = ["A\t" + fixture_path]
+          require(changes == expected, "Unexpected application paths, order, count or change types")
+          verify_paths(base, app_preimages)
+          verify_paths(app, app_paths)
+          verify_paths(wrapper, app_paths)
+          verify_paths(wrapper, helpers)
+          verify_paths(app, {"app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularLensProfileTest.kt":
+                             "7cd305bdac3d4986e0341174c418de59d812f0ac"})
+          verify_paths(app, {"app/src/test/java/com/greenezone/gzphotoeditor/editor/Canon500dPreviewTest.kt": "2b0c1116d6ca0ea77e9fa78203aad88cdbb13eb4"})
+          verify_paths(app, {"app/src/test/java/com/greenezone/gzphotoeditor/editor/Canon30dPreviewTest.kt": "ca40abb3914edc4798462b7b069f3e2169699b1d"})
+          require(manifest(helpers) == "9798ea94fd6fd0657a44fdbe6b5e8b84aeab90c06b4f2284acfb38e41df8dee9", "Unexpected helper identities")
+          touched = set(git("diff", "--no-renames", "--name-only", app, wrapper, "--").splitlines())
+          require(touched == {workflow} | (set(helpers) - {".github/scripts/prepare-camera-raw-fixtures.sh"}),
+                  "Expected the GIF empty owner baseline workflow and six exact helper changes")
+          require(not git("ls-tree", app, "--", workflow), "Qualification workflow already exists on the app input")
+          verify_paths(wrapper, {workflow: git("rev-parse", wrapper + ":" + workflow)})
+
+          receipt = {
+              "wrapper": wrapper, "wrapper_tree": git("rev-parse", wrapper + "^{tree}"),
+              "app": app, "app_tree": os.environ["APP_TREE"], "app_parent": base,
+              "selector": os.environ["METHOD"], "app_blobs": app_paths,
+              "app_preimages": app_preimages,
+              "app_changes": changes, "app_mode": "100644",
+              "stock_reference": "74a88095301140131e4698836d027d7348e9bca0",
+              "helper_mode": "100644", "helper_blobs": helpers,
+          }
+          Path("pilot-input/source.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+          Path("pilot-input/precheck-methods.csv").write_text(os.environ["METHOD"] + "\n", encoding="ascii")
+          PY
+
+      - uses: actions/setup-java@v4
+        timeout-minutes: 2
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        timeout-minutes: 3
+        with:
+          gradle-version: '9.6.0'
+          cache-read-only: true
+
+      - name: Verify SDK and build both APKs with the JVM gate
+        timeout-minutes: 16
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_status=0
+          timeout --kill-after=15s 3m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            --install 'platforms;android-36' 'build-tools;36.0.0' > pilot-input/sdk.txt 2>&1 || sdk_status=$?
+          sdk_receipt_status=0
+          printf '%s\n' "$sdk_status" > pilot-input/sdk.exit-code.txt || sdk_receipt_status=$?
+          if [[ "$sdk_status" != 0 ]]; then exit "$sdk_status"; fi
+          if [[ "$sdk_receipt_status" != 0 ]]; then exit "$sdk_receipt_status"; fi
+          report=app/build/test-results/testDebugUnitTest/TEST-com.greenezone.gzphotoeditor.editor.RegularLensProfileTest.xml
+          report500=app/build/test-results/testDebugUnitTest/TEST-com.greenezone.gzphotoeditor.editor.Canon500dPreviewTest.xml
+          report30=app/build/test-results/testDebugUnitTest/TEST-com.greenezone.gzphotoeditor.editor.Canon30dPreviewTest.xml
+          for file in "$report" "$report500" "$report30"; do
+            [[ ! -e "$file" && ! -L "$file" ]] || { echo "GIF empty owner JVM report already present"; exit 1; }
+          done
+          set +e
+          timeout --kill-after=15s 12m gradle --no-daemon --stacktrace \
+            :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest \
+            > pilot-input/gradle.txt 2>&1
+          status=$?
+          set -e
+          gradle_receipt_status=0
+          printf '%s\n' "$status" > pilot-input/gradle.exit-code.txt || gradle_receipt_status=$?
+          row_status=0
+          copy_report() {
+            if [[ ! -f "$1" || -L "$1" ]]; then echo "GIF empty owner JVM report not produced"; return 1; fi
+            cp -- "$1" "pilot-input/$2"
+          }
+          copy_report "$report" regular-lens.xml || row_status=$?
+          if [[ "$row_status" == 0 ]]; then copy_report "$report500" canon500d.xml || row_status=$?; fi
+          if [[ "$row_status" == 0 ]]; then copy_report "$report30" canon30d.xml || row_status=$?; fi
+          if [[ "$status" != 0 ]]; then
+            timeout --kill-after=2s 8s python3 -B - pilot-input/gradle.txt 2>/dev/null <<'GZ_GIF_EMPTY_OWNER_COMPILER_FIRST' || true
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          kotlin = re.compile(
+              r"e:\s+(?P<file>.+?\.(?:kt|kts)):\s*"
+              r"(?P<pos>[0-9]{1,8}(?::[0-9]{1,8})?|\(\s*[0-9]{1,8}\s*,\s*[0-9]{1,8}\s*\))"
+              r":?[ \t]+(?P<message>\S.*)"
+          )
+          javac = re.compile(r"(?P<file>.+?\.java):(?P<pos>[0-9]{1,8}(?::[0-9]{1,8})?):\s*error:\s*(?P<message>.*)")
+          escapes = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+
+          # Only print repository paths from the checked-out tree. Never print any part
+          # of an unknown path, a compiler message, or a continuation line.
+          repo = Path.cwd()
+          sources = {}
+          tree = subprocess.check_output(["git", "ls-tree", "-rz", "--full-tree", "HEAD"], timeout=3)
+          for item in tree.split(b"\0"):
+              if not item.startswith(b"100644 blob "):
+                  continue
+              name = item.partition(b"\t")[2].decode("ascii", "replace")
+              if re.fullmatch(r"(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:kt|kts|java)", name):
+                  path = repo / name
+                  for spelling in (name, "./" + name, str(path), path.as_uri()):
+                      sources[spelling] = name
+
+          categories = (
+              "Unresolved reference", "Conflicting import", "Overload resolution ambiguity",
+              "Type mismatch", "Argument type mismatch", "Return type mismatch", "Cannot infer type",
+              "Cannot access", "Syntax error", "No value passed", "Too many arguments",
+              "cannot find symbol", "incompatible types", "reference is ambiguous"
+          )
+          count = 0
+          with Path(sys.argv[1]).open(encoding="utf-8", errors="replace") as log:
+              for row in log:
+                  line = escapes.sub("", row.rstrip("\r\n"))
+                  match = kotlin.fullmatch(line) or javac.fullmatch(line)
+                  if match is None:
+                      continue
+                  if count == 0:
+                      print("--- first compiler diagnostics ---")
+                  label = sources.get(match["file"], "<unverified-source>")
+                  position = ":".join(re.findall(r"[0-9]+", match["pos"]))
+                  category = next((c for c in categories if match["message"] == c or
+                                   match["message"].startswith((c + ":", c + " "))), "compiler error")
+                  print(f"{label}:{position}: {category}")
+                  count += 1
+                  if count == 12:
+                      break
+          if count == 0:
+              print("--- no file-and-position compiler diagnostic found ---")
+          GZ_GIF_EMPTY_OWNER_COMPILER_FIRST
+          fi
+          if [[ "$row_status" == 0 ]]; then
+            timeout --kill-after=2s 8s python3 -B - <<'GZ_GIF_EMPTY_OWNER_CHECK_ROWS' || row_status=$?
+          import re
+          from pathlib import Path
+          def class_rows(path, cls, names):
+              import hashlib
+              import xml.etree.ElementTree as ET
+              def check(ok, why):
+                  if not ok:
+                      raise SystemExit("GIF empty owner JVM row gate: " + why)
+              check(not path.is_symlink() and path.is_file() and 0 < path.stat().st_size <= 4194304,
+                    "missing or invalid class report")
+              raw = path.read_bytes()
+              check(len(raw) == path.stat().st_size and b"<!DOCTYPE" not in raw, "invalid class report")
+              try:
+                  suite = ET.fromstring(raw)
+              except (ET.ParseError, ValueError):
+                  raise SystemExit("GIF empty owner JVM row gate: malformed class report")
+              check(suite.tag == "testsuite" and suite.get("name") == cls, "wrong suite")
+              cases = suite.findall("testcase")
+              for name in names:
+                  matches = [c for c in cases if c.get("classname") == cls and c.get("name") == name]
+                  check(len(matches) == 1, "missing or repeated " + name)
+                  case = matches[0]
+                  check(set(case.attrib) == {"classname", "name", "time"} and not list(case) and
+                        not (case.text or "").strip() and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", case.get("time", "")),
+                        "failed, skipped or invalid " + name)
+              check(len(cases) == len(names) and list(suite.iter("testcase")) == cases and
+                    {k: suite.get(k) for k in ("tests", "skipped", "failures", "errors")} ==
+                    {"tests": str(len(names)), "skipped": "0", "failures": "0", "errors": "0"} and
+                    all(node.tag in {"testcase", "properties", "system-out", "system-err"} for node in suite) and
+                    not any(node.tag in {"error", "failure", "skipped", "flakyFailure", "rerunFailure"} for node in suite.iter()),
+                    "unexpected inventory, failure or skip")
+              return {"class": cls, "passed": list(names), "sha256": hashlib.sha256(raw).hexdigest()}
+          def lens_rows(path):
+              cls = "com.greenezone.gzphotoeditor.editor.RegularLensProfileTest"
+              names = (
+                  "exactPixelCenterModelPullsTheExpectedOriginalLattice",
+                  "syntheticPinholeRowsMatchIndependentLinearRgbCrops",
+                  "syntheticPinholeRowsResolveHalfPixelOriginErrorsAtM",
+                  "nativeCalibrationCoexistsWithPriorPrecisionFamiliesAndKeepsOldWire",
+                  "invalidOrAmbiguousNativeRecordsAreRejected",
+                  "calibratedSlantedEdgesResolveAllFiveCrossingsAndLocalColor",
+                  "calibratedMixedCornerRequiresBilinearWeightsOnBothAxes",
+              )
+              result = class_rows(path, cls, names)
+              result["canon500d"] = class_rows(path.with_name("canon500d.xml"),
+                  "com.greenezone.gzphotoeditor.editor.Canon500dPreviewTest", ["calibratedCoverageMatchesFullRows", "unsupportedGeometryKeepsFullRows", "cancelledBatchesStayPrivate"])
+              result["canon30d"] = class_rows(path.with_name("canon30d.xml"),
+                  "com.greenezone.gzphotoeditor.editor.Canon30dPreviewTest", ["calibratedPreviewMatchesNativeSites", "seamUsesFixedLevelsAfterInterpolation", "cancelledAndRejectedBatchesDoNotPublish"])
+              return result
+          report = lens_rows(Path("pilot-input/regular-lens.xml"))
+          import json
+          print("GZ_GIF_EMPTY_OWNER_CHECK_ROWS", json.dumps(report, separators=(",", ":")))
+          GZ_GIF_EMPTY_OWNER_CHECK_ROWS
+          fi
+          if [[ "$status" != 0 ]]; then exit "$status"; fi
+          if [[ "$gradle_receipt_status" != 0 ]]; then exit "$gradle_receipt_status"; fi
+          if [[ "$row_status" != 0 ]]; then exit "$row_status"; fi
+          cp app/build/outputs/apk/debug/app-debug.apk pilot-input/app.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk pilot-input/test.apk
+
+      - name: Verify both v29 packages, instrumentation and matching v2 signer
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          for apk in app test; do
+            "$sdk/apksigner" verify --verbose --print-certs "pilot-input/$apk.apk" \
+              > "pilot-input/$apk-signature.txt" 2>&1
+            "$sdk/aapt" dump badging "pilot-input/$apk.apk" > "pilot-input/$apk-badging.txt"
+          done
+          "$sdk/aapt" dump xmltree pilot-input/test.apk AndroidManifest.xml > pilot-input/test-manifest.txt
+          (cd pilot-input && sha256sum -- app.apk test.apk > apks.sha256)
+          python3 - 2> pilot-input/signed-check.stderr.txt <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          p = Path("pilot-input")
+
+          def class_rows(path, cls, names):
+              import hashlib
+              import xml.etree.ElementTree as ET
+              def check(ok, why):
+                  if not ok:
+                      raise SystemExit("GIF empty owner JVM row gate: " + why)
+              check(not path.is_symlink() and path.is_file() and 0 < path.stat().st_size <= 4194304,
+                    "missing or invalid class report")
+              raw = path.read_bytes()
+              check(len(raw) == path.stat().st_size and b"<!DOCTYPE" not in raw, "invalid class report")
+              try:
+                  suite = ET.fromstring(raw)
+              except (ET.ParseError, ValueError):
+                  raise SystemExit("GIF empty owner JVM row gate: malformed class report")
+              check(suite.tag == "testsuite" and suite.get("name") == cls, "wrong suite")
+              cases = suite.findall("testcase")
+              for name in names:
+                  matches = [c for c in cases if c.get("classname") == cls and c.get("name") == name]
+                  check(len(matches) == 1, "missing or repeated " + name)
+                  case = matches[0]
+                  check(set(case.attrib) == {"classname", "name", "time"} and not list(case) and
+                        not (case.text or "").strip() and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", case.get("time", "")),
+                        "failed, skipped or invalid " + name)
+              check(len(cases) == len(names) and list(suite.iter("testcase")) == cases and
+                    {k: suite.get(k) for k in ("tests", "skipped", "failures", "errors")} ==
+                    {"tests": str(len(names)), "skipped": "0", "failures": "0", "errors": "0"} and
+                    all(node.tag in {"testcase", "properties", "system-out", "system-err"} for node in suite) and
+                    not any(node.tag in {"error", "failure", "skipped", "flakyFailure", "rerunFailure"} for node in suite.iter()),
+                    "unexpected inventory, failure or skip")
+              return {"class": cls, "passed": list(names), "sha256": hashlib.sha256(raw).hexdigest()}
+          def lens_rows(path):
+              cls = "com.greenezone.gzphotoeditor.editor.RegularLensProfileTest"
+              names = (
+                  "exactPixelCenterModelPullsTheExpectedOriginalLattice",
+                  "syntheticPinholeRowsMatchIndependentLinearRgbCrops",
+                  "syntheticPinholeRowsResolveHalfPixelOriginErrorsAtM",
+                  "nativeCalibrationCoexistsWithPriorPrecisionFamiliesAndKeepsOldWire",
+                  "invalidOrAmbiguousNativeRecordsAreRejected",
+                  "calibratedSlantedEdgesResolveAllFiveCrossingsAndLocalColor",
+                  "calibratedMixedCornerRequiresBilinearWeightsOnBothAxes",
+              )
+              result = class_rows(path, cls, names)
+              result["canon500d"] = class_rows(path.with_name("canon500d.xml"),
+                  "com.greenezone.gzphotoeditor.editor.Canon500dPreviewTest", ["calibratedCoverageMatchesFullRows", "unsupportedGeometryKeepsFullRows", "cancelledBatchesStayPrivate"])
+              result["canon30d"] = class_rows(path.with_name("canon30d.xml"),
+                  "com.greenezone.gzphotoeditor.editor.Canon30dPreviewTest", ["calibratedPreviewMatchesNativeSites", "seamUsesFixedLevelsAfterInterpolation", "cancelledAndRejectedBatchesDoNotPublish"])
+              return result
+
+          app, test, runner = (os.environ[k] for k in ("APP_ID", "TEST_ID", "INSTRUMENTATION_RUNNER"))
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          ensure = require
+          import subprocess
+
+          def unique_keys(rows):
+              obj = dict(rows)
+              ensure(len(obj) == len(rows), "Duplicate receipt field")
+              return obj
+
+          def receipt(name):
+              return json.loads((p / name).read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+
+          def source_record():
+              source = receipt("source.json")
+              expected = "com.greenezone.gzphotoeditor.GifEmptyOwnerTest#removedLastPhotoCanUndoWhileDeletedWorkRetiresItsRecoveryOwner"
+              fixture = "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifEmptyOwnerTest.kt"
+              def head(suffix):
+                  return subprocess.check_output(["git", "rev-parse", "--verify", "HEAD" + suffix],
+                                                 text=True).rstrip("\n")
+              pins = {k: source[k] for k in ("wrapper", "wrapper_tree", "app", "app_tree", "app_parent")}
+              pins["fixture"] = source["app_blobs"][fixture]
+              ensure(all(isinstance(v, str) and re.fullmatch("[0-9a-f]{40}", v) for v in pins.values()),
+                     "Malformed source digest")
+              modified = source["app_preimages"]
+              blobs = source["app_blobs"]
+              from hashlib import sha256
+              def manifest(entries):
+                  return sha256(json.dumps(entries, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()
+              ensure(set(source) == {"wrapper", "wrapper_tree", "app", "app_tree", "app_parent", "selector",
+                                     "app_blobs", "app_preimages", "app_changes", "app_mode",
+                                     "stock_reference", "helper_mode", "helper_blobs"} and
+                     source["stock_reference"] == "74a88095301140131e4698836d027d7348e9bca0" and
+                     source["app_mode"] == "100644" and
+                     fixture == "app/src/androidTest/java/" + expected.split("#")[0].replace(".", "/") + ".kt" and
+                     modified == {} and
+                     source["helper_mode"] == "100644" and
+                     manifest(source["helper_blobs"]) == "9798ea94fd6fd0657a44fdbe6b5e8b84aeab90c06b4f2284acfb38e41df8dee9" and
+                     all(subprocess.check_output(["git", "ls-tree", "HEAD", "--", path], text=True) ==
+                         f"100644 blob {pin}\t{path}\n" for path, pin in source["helper_blobs"].items()) and
+                     manifest(modified) == "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a" and
+                     set(blobs) == {fixture} and
+                     manifest(blobs) == "92556a7b45d8fdb825096efec2939d002012550217e7b3afb639eecb84e2860d" and
+                     all(blobs[path] == head(":" + path) for path in blobs) and
+                     all(subprocess.check_output(["git", "ls-tree", "HEAD", "--", path], text=True) ==
+                         f"100644 blob {pin}\t{path}\n" for path, pin in blobs.items()) and
+                     source["app_changes"] == ["A\t" + fixture] and
+                 not subprocess.check_output(["git", "ls-tree", os.environ["APP_PARENT"], "--", fixture]) and
+                     all(subprocess.check_output(["git", "ls-tree", os.environ["APP_PARENT"], "--", path], text=True) ==
+                         f"100644 blob {pin}\t{path}\n" for path, pin in modified.items()) and
+                     subprocess.check_output(["git", "diff", "--no-renames", "--name-status", os.environ["APP_PARENT"], os.environ["APP_COMMIT"], "--"],
+                                             text=True).splitlines() == source["app_changes"] and
+                     all(subprocess.check_output(["git", "ls-tree", os.environ["APP_COMMIT"], "--", path], text=True) ==
+                         f"100644 blob {pin}\t{path}\n" for path, pin in blobs.items()) and
+                     pins["fixture"] == head(":" + fixture) and
+                     pins["wrapper_tree"] == head("^{tree}") and pins["wrapper"] == head("") == os.environ["GITHUB_SHA"] and
+                     pins["app"] == os.environ["APP_COMMIT"] and pins["app_tree"] == os.environ["APP_TREE"] and
+                     pins["app_parent"] == os.environ["APP_PARENT"] == "58f3b93fdc3e0a766ce08b5159c1f7b5b9b8bd1d" and
+                     source["selector"] == os.environ["METHOD"] == expected, "Source receipt differs from checkout")
+              ensure(app == "com.greenezone.gzphotoeditor.phonetest.v29" and test == app + ".test" and
+                     runner == "androidx.test.runner.AndroidJUnitRunner", "Unexpected v29 packages or runner")
+              return dict(pins, selector=expected)
+
+          def signed_record(signed, digests):
+              signer = signed["signer_sha256"]
+              ensure(isinstance(signer, str) and re.fullmatch("[0-9a-f]{64}", signer), "Malformed signer digest")
+              ensure(set(digests) == {"app.apk", "test.apk"} and all(
+                  isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v) for v in digests.values()),
+                  "Malformed APK digest pair")
+              ensure(signed == {"app": app, "test": test, "target": app, "runner": runner, "v2": True,
+                                "signer_sha256": signer, "apk_sha256": digests, "lens_rows": lens_rows(p / "regular-lens.xml")} and signed["v2"] is True,
+                     "Signed pair receipt differs")
+              return dict(source_record(), v2=True, signer_sha256=signer, lens_rows=signed["lens_rows"],
+                          signed_app_sha256=digests["app.apk"], signed_test_sha256=digests["test.apk"])
+
+          def one_signer(label):
+              s = (p / f"{label}-signature.txt").read_text(encoding="utf-8")
+              require(sum(line.startswith("Verified using v2 scheme") for line in s.splitlines()) == 1,
+                      f"{label} APK has ambiguous v2 proof")
+              require(s.splitlines().count("Verified using v2 scheme (APK Signature Scheme v2): true") == 1,
+                      f"{label} APK v2 verification is absent")
+              require([line for line in s.splitlines() if line.startswith("Number of signers:")] ==
+                      ["Number of signers: 1"], f"{label} signer count differs")
+              fingerprints = re.findall(r"^Signer #([0-9]+) certificate SHA-256 digest: (.*)$", s, re.M)
+              require(len(fingerprints) == 1 and fingerprints[0][0] == "1" and
+                      re.fullmatch("[a-f0-9]{64}", fingerprints[0][1]), f"{label} signer fingerprint differs")
+              return fingerprints[0][1]
+
+          def verify_package(label, expected_id, expected_version=None):
+              s = (p / f"{label}-badging.txt").read_text(encoding="utf-8")
+              rows = [line for line in s.splitlines()
+                      if re.match(r"^[ \t]*package(?=[: \t]|$)", line)]
+              require(len(rows) == 1, f"{label}: expected one package declaration, found {len(rows)}")
+
+              row = rows[0]
+              require(row.startswith("package:"), f"{label}: malformed package declaration")
+              body = row[len("package:"):].rstrip(" \t")
+              tokens = list(re.finditer(r"[ \t]+([A-Za-z][A-Za-z0-9_]*)='((?:\\.|[^'\\])*)'", body))
+              require("".join(token.group(0) for token in tokens) == body,
+                      f"{label}: malformed package attribute")
+
+              fields = {}
+              for token in tokens:
+                  key, value = token.groups()
+                  require(key not in fields, f"{label}: duplicate package attribute")
+                  fields[key] = value
+
+              require(fields.get("name") == expected_id, f"{label}: unexpected package ID")
+              require("versionCode" in fields, f"{label}: missing versionCode attribute")
+              version = fields["versionCode"]
+              require(version == "" or re.fullmatch(r"[1-9][0-9]{0,9}", version) is not None,
+                      f"{label}: malformed versionCode")
+              if expected_version is not None:
+                  require(version == expected_version, f"{label}: unexpected versionCode")
+
+          verify_package("app", app, "29")
+          verify_package("test", test)
+          manifest = (p / "test-manifest.txt").read_text(encoding="utf-8")
+          components = re.findall(r"^[ \t]*E: instrumentation(?:[ \t][^\n]*)?\n((?:[ \t]+A:[^\n]*\n)+)",
+                                  manifest, re.M)
+          require(len(components) == 1, "Unexpected instrumentation declaration count")
+          for key, value in (("name", runner), ("targetPackage", app)):
+              pattern = rf'^[ \t]+A: android:{key}(?:\([^)]*\))?="([^"]+)"'
+              require(re.findall(pattern, components[0], re.M) == [value], f"Unexpected instrumentation {key}")
+
+          signer = one_signer("app")
+          require(one_signer("test") == signer, "APK signer fingerprints differ")
+          hashes = {}
+          for line in (p / "apks.sha256").read_text(encoding="ascii").splitlines():
+              row = re.fullmatch(r"([0-9a-f]{64})  ((?:app|test)\.apk)", line)
+              require(row and row[2] not in hashes, "Malformed or repeated signed APK digest")
+              hashes[row[2]] = row[1]
+          require(list(hashes) == ["app.apk", "test.apk"] and len(set(hashes.values())) == 2 and
+                  (p / "apks.sha256").read_bytes() == "".join(hashes[k] + "  " + k + "\n"
+                  for k in ("app.apk", "test.apk")).encode("ascii"), "Signed inventory changed")
+          signed = {"app": app, "test": test, "runner": runner, "target": app,
+                    "v2": True, "signer_sha256": signer, "apk_sha256": hashes, "lens_rows": lens_rows(p / "regular-lens.xml")}
+          summary = signed_record(signed, hashes)
+          for phase in ("sdk", "gradle"):
+              require((p / (phase + ".exit-code.txt")).read_text().splitlines() == ["0"], "Build phase failed")
+          (p / "signed.json").write_text(json.dumps(signed, indent=2) + "\n", encoding="utf-8")
+          observed = receipt("signed.json")
+          require(observed["v2"] is True and observed == signed, "Signed receipt readback failed")
+          print("GZ_GIF_EMPTY_OWNER_CHECK_SIGNED " + json.dumps(dict(summary, signed_sdk_exit=0, signed_gradle_exit=0), separators=(",", ":")))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: gz-gif-empty-owner-signed-inputs
+          path: pilot-input/
+          if-no-files-found: error
+
+  ordinary:
+    name: Mounted Android check on API ${{ matrix.api }}
+    needs: signed-inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 29
+            heap: 256m
+            heap_mib: 256
+            durable: 'false'
+          - api: 35
+            heap: 192m
+            heap_mib: 192
+            durable: 'true'
+    env:
+      GZ_SHARD_API: ${{ matrix.api }}
+      EXPECTED_HEAP: ${{ matrix.heap }}
+      EXPECTED_HEAP_MIB: ${{ matrix.heap_mib }}
+      DURABLE_GUEST: ${{ matrix.durable }}
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+
+      - name: Initialize tier evidence
+        if: always()
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          mkdir -p pilot-receipts
+          printf 'not-started\n' > pilot-receipts/host-runner.exit-code.txt
+          printf 'not-started\n' > pilot-receipts/guest-installed-apks.exit-code.txt
+          printf 'not-started\n' > pilot-receipts/junit-converter.exit-code.txt
+          printf 'api=%s\nheap=%s\ndurable=%s\n' "$GZ_SHARD_API" "$EXPECTED_HEAP" "$DURABLE_GUEST" \
+            > pilot-receipts/expected-profile.txt
+
+      - uses: actions/download-artifact@v4
+        timeout-minutes: 2
+        with:
+          name: gz-gif-empty-owner-signed-inputs
+          path: pilot-input
+
+      - name: Verify transferred inputs and provision the tier
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet HEAD -- .github/scripts
+          cp pilot-input/source.json pilot-input/signed.json pilot-input/regular-lens.xml pilot-input/canon500d.xml pilot-input/canon30d.xml pilot-receipts/
+          cp pilot-input/apks.sha256 pilot-receipts/signed-apks.sha256
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          from hashlib import sha256
+          from pathlib import Path
+
+          p = Path("pilot-input")
+
+          def class_rows(path, cls, names):
+              import hashlib
+              import xml.etree.ElementTree as ET
+              def check(ok, why):
+                  if not ok:
+                      raise SystemExit("GIF empty owner JVM row gate: " + why)
+              check(not path.is_symlink() and path.is_file() and 0 < path.stat().st_size <= 4194304,
+                    "missing or invalid class report")
+              raw = path.read_bytes()
+              check(len(raw) == path.stat().st_size and b"<!DOCTYPE" not in raw, "invalid class report")
+              try:
+                  suite = ET.fromstring(raw)
+              except (ET.ParseError, ValueError):
+                  raise SystemExit("GIF empty owner JVM row gate: malformed class report")
+              check(suite.tag == "testsuite" and suite.get("name") == cls, "wrong suite")
+              cases = suite.findall("testcase")
+              for name in names:
+                  matches = [c for c in cases if c.get("classname") == cls and c.get("name") == name]
+                  check(len(matches) == 1, "missing or repeated " + name)
+                  case = matches[0]
+                  check(set(case.attrib) == {"classname", "name", "time"} and not list(case) and
+                        not (case.text or "").strip() and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", case.get("time", "")),
+                        "failed, skipped or invalid " + name)
+              check(len(cases) == len(names) and list(suite.iter("testcase")) == cases and
+                    {k: suite.get(k) for k in ("tests", "skipped", "failures", "errors")} ==
+                    {"tests": str(len(names)), "skipped": "0", "failures": "0", "errors": "0"} and
+                    all(node.tag in {"testcase", "properties", "system-out", "system-err"} for node in suite) and
+                    not any(node.tag in {"error", "failure", "skipped", "flakyFailure", "rerunFailure"} for node in suite.iter()),
+                    "unexpected inventory, failure or skip")
+              return {"class": cls, "passed": list(names), "sha256": hashlib.sha256(raw).hexdigest()}
+          def lens_rows(path):
+              cls = "com.greenezone.gzphotoeditor.editor.RegularLensProfileTest"
+              names = (
+                  "exactPixelCenterModelPullsTheExpectedOriginalLattice",
+                  "syntheticPinholeRowsMatchIndependentLinearRgbCrops",
+                  "syntheticPinholeRowsResolveHalfPixelOriginErrorsAtM",
+                  "nativeCalibrationCoexistsWithPriorPrecisionFamiliesAndKeepsOldWire",
+                  "invalidOrAmbiguousNativeRecordsAreRejected",
+                  "calibratedSlantedEdgesResolveAllFiveCrossingsAndLocalColor",
+                  "calibratedMixedCornerRequiresBilinearWeightsOnBothAxes",
+              )
+              result = class_rows(path, cls, names)
+              result["canon500d"] = class_rows(path.with_name("canon500d.xml"),
+                  "com.greenezone.gzphotoeditor.editor.Canon500dPreviewTest", ["calibratedCoverageMatchesFullRows", "unsupportedGeometryKeepsFullRows", "cancelledBatchesStayPrivate"])
+              result["canon30d"] = class_rows(path.with_name("canon30d.xml"),
+                  "com.greenezone.gzphotoeditor.editor.Canon30dPreviewTest", ["calibratedPreviewMatchesNativeSites", "seamUsesFixedLevelsAfterInterpolation", "cancelledAndRejectedBatchesDoNotPublish"])
+              return result
+
+          expected = "com.greenezone.gzphotoeditor.GifEmptyOwnerTest#removedLastPhotoCanUndoWhileDeletedWorkRetiresItsRecoveryOwner"
+          fixture = "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifEmptyOwnerTest.kt"
+          app = "com.greenezone.gzphotoeditor.phonetest.v29"
+          test = app + ".test"
+          runner = "androidx.test.runner.AndroidJUnitRunner"
+
+          def need(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          def unique_keys(rows):
+              obj = dict(rows)
+              need(len(obj) == len(rows), "Duplicate transferred field")
+              return obj
+
+          def receipt(name):
+              obj = json.loads((p / name).read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+              need(isinstance(obj, dict), "Invalid transferred receipt")
+              return obj
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True).rstrip("\n")
+
+          def digest(value, length):
+              return isinstance(value, str) and len(value) == length and re.fullmatch("[0-9a-f]+", value)
+
+          def manifest(entries):
+              return sha256(json.dumps(entries, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()
+
+          need(os.environ["METHOD"] == expected and
+               (p / "precheck-methods.csv").read_bytes() == (expected + "\n").encode("ascii"),
+               "Transferred selector differs")
+          need((os.environ["APP_ID"], os.environ["TEST_ID"], os.environ["INSTRUMENTATION_RUNNER"]) ==
+               (app, test, runner), "Unexpected transfer packages or runner")
+          source = receipt("source.json")
+          identity = {"wrapper": os.environ["GITHUB_SHA"], "wrapper_tree": git("rev-parse", "--verify", "HEAD^{tree}"),
+                      "app": os.environ["APP_COMMIT"], "app_tree": os.environ["APP_TREE"],
+                      "app_parent": os.environ["APP_PARENT"]}
+          need(set(source) == set(identity) | {"selector", "app_blobs", "app_preimages",
+                                             "app_changes", "app_mode", "stock_reference", "helper_mode", "helper_blobs"},
+               "Unexpected transfer source fields")
+          need(all(digest(v, 40) and source[k] == v for k, v in identity.items()) and
+               identity["wrapper"] == git("rev-parse", "--verify", "HEAD") and
+               identity["app_parent"] == "58f3b93fdc3e0a766ce08b5159c1f7b5b9b8bd1d" and
+               source["selector"] == expected, "Transferred source identity differs")
+          need(source["app_mode"] == source["helper_mode"] == "100644" and
+               source["stock_reference"] == "74a88095301140131e4698836d027d7348e9bca0",
+               "Transferred source modes or stock reference differ")
+          blobs, prior, stock = (source[k] for k in ("app_blobs", "app_preimages", "helper_blobs"))
+          # One added test and seven exact helpers.
+          need(manifest(prior) == "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a" and
+               manifest(stock) == "9798ea94fd6fd0657a44fdbe6b5e8b84aeab90c06b4f2284acfb38e41df8dee9", "Transferred preimages or helper pins differ")
+          need(isinstance(blobs, dict) and
+               fixture == "app/src/androidTest/java/" + expected.split("#")[0].replace(".", "/") + ".kt" and
+               prior == {} and set(blobs) == {fixture} and digest(blobs[fixture], 40) and
+               len(set(blobs.values())) == 1 and manifest(blobs) == "92556a7b45d8fdb825096efec2939d002012550217e7b3afb639eecb84e2860d",
+               "Transferred test identities differ")
+          changes = ["A\t" + fixture]
+          seen = source["app_changes"]
+          need(isinstance(seen, list) and all(isinstance(row, str) for row in seen) and
+               seen == changes, "Transferred source changes differ")
+          need(not git("ls-tree", identity["app_parent"], "--", fixture) and
+               git("diff", "--no-renames", "--name-status", identity["app_parent"], identity["app"], "--").splitlines() == changes and
+               all(git("ls-tree", identity["app"], "--", path) == f"100644 blob {pin}\t{path}" for path, pin in blobs.items()),
+               "Transferred changes differ from app history")
+          for path, pin in {**blobs, **stock}.items():
+              need(git("ls-tree", identity["wrapper"], "--", path) == f"100644 blob {pin}\t{path}",
+                   "Transferred file mode or blob differs from checkout")
+
+          signed = receipt("signed.json")
+          signer, hashes = signed.get("signer_sha256"), signed.get("apk_sha256")
+          need(digest(signer, 64) and signed.get("v2") is True and
+               signed == {"app": app, "test": test, "target": app, "runner": runner, "v2": True,
+                          "signer_sha256": signer, "apk_sha256": hashes, "lens_rows": lens_rows(p / "regular-lens.xml")}, "Transferred signed identity differs")
+          need(isinstance(hashes, dict) and set(hashes) == {"app.apk", "test.apk"} and
+               all(digest(h, 64) for h in hashes.values()) and hashes["app.apk"] != hashes["test.apk"],
+               "Transferred APK digests differ")
+          # Match the producer's two ordered checksum lines before checking the file contents.
+          checks = "".join(hashes[name] + "  " + name + "\n" for name in ("app.apk", "test.apk"))
+          need((p / "apks.sha256").read_bytes() == checks.encode("ascii"), "Transferred APK inventory differs")
+          for label in ("app", "test"):
+              lines = (p / f"{label}-signature.txt").read_text(encoding="utf-8").splitlines()
+              need([row for row in lines if row.startswith("Verified using v2 scheme")] ==
+                   ["Verified using v2 scheme (APK Signature Scheme v2): true"] and
+                   [row for row in lines if row.startswith("Number of signers:")] == ["Number of signers: 1"] and
+                   [row for row in lines if re.match(r"Signer #\d+ certificate SHA-256 digest:", row)] ==
+                   ["Signer #1 certificate SHA-256 digest: " + signer], f"Transferred {label} signer proof differs")
+          PY
+          (cd pilot-input && sha256sum --check --strict apks.sha256) > pilot-receipts/transfer-check.txt 2>&1
+          printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          sdk_status=0
+          timeout --kill-after=10s 6m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            --install 'platform-tools' 'build-tools;36.0.0' 'emulator' \
+            "system-images;android-$GZ_SHARD_API;google_apis;x86_64" > pilot-receipts/sdk-setup.txt 2>&1 || sdk_status=$?
+          sdk_receipt_status=0
+          printf '%s\n' "$sdk_status" > pilot-receipts/sdk-setup.exit-code.txt || sdk_receipt_status=$?
+          if [[ "$sdk_status" != 0 ]]; then exit "$sdk_status"; fi
+          if [[ "$sdk_receipt_status" != 0 ]]; then exit "$sdk_receipt_status"; fi
+          adb_path="$ANDROID_HOME/platform-tools/adb"
+          if [[ ! -f "$adb_path" || ! -x "$adb_path" ]]; then
+            printf 'Installed platform-tools adb is unavailable: %s\n' "$adb_path" >&2
+            exit 127
+          fi
+          printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          test ! -e "$RUNNER_TEMP/gz-gif-empty-owner.sh" && test ! -L "$RUNNER_TEMP/gz-gif-empty-owner.sh" || exit 1
+          cat > "$RUNNER_TEMP/gz-gif-empty-owner.sh" <<'GZ_GIF_EMPTY_OWNER'
+           unset GZ_RUN_PHOTO_RECOVERY GZ_CI_HEAP_MIB; if [[ "$GZ_SHARD_API" == 29 ]]; then export GZ_CI_HEAP_MIB=256; fi; printf "%s\n" started > pilot-receipts/host-runner.exit-code.txt; set +e; timeout --kill-after=20s 22m bash .github/scripts/android-shard-runner.sh --methods pilot-input/precheck-methods.csv --receipts pilot-receipts --with-recovery false --durable-guest "$DURABLE_GUEST" --apk pilot-input/app.apk --test-apk pilot-input/test.apk > pilot-receipts/runner-console.txt 2>&1; status=$?; printf "%s\n" "$status" > pilot-receipts/host-runner.exit-code.txt; observe_guest_apks() {
+            local user before label package paths path answer actual expected signed_hash name count;
+            user="$(timeout 8s adb shell -T cmd activity get-current-user | tr -d "\r")" || return 1;
+            printf "%s\n" "$user" > pilot-receipts/guest-installed-user.txt || return 1;
+            [[ "$user" =~ ^[0-9]+$ ]] || return 1;
+            before="$(grep "^preinstall package query: " pilot-receipts/preinstall-package-absence.txt)" || return 1;
+            [[ "$before" == "preinstall package query: pm list packages -u --user $user" ]] || return 1;
+            printf "user\tpackage\tpath\tsha256\n" > pilot-receipts/guest-installed-apks.tsv || return 1;
+            for label in app test; do
+              if [[ "$label" == app ]]; then package="$APP_ID"; else package="$TEST_ID"; fi;
+              paths="$(timeout 8s adb shell -T pm path --user "$user" "$package" | tr -d "\r")" || return 1;
+              printf "%s\n" "$paths" > "pilot-receipts/guest-$label-package-path.txt" || return 1;
+              [[ "$paths" =~ ^package:(/data/app/[-A-Za-z0-9._~=/+]+/base\.apk)$ ]] || return 1;
+              path="${BASH_REMATCH[1]}";
+              answer="$(timeout 30s adb shell -T sha256sum "$path" | tr -d "\r")" || return 1;
+              printf "%s\n" "$answer" > "pilot-receipts/guest-$label-apk-sha256.txt" || return 1;
+              [[ "$answer" =~ ^([a-f0-9]{64})[[:blank:]]+(/data/app/[-A-Za-z0-9._~=/+]+/base\.apk)$ ]] || return 1;
+              actual="${BASH_REMATCH[1]}";
+              [[ "${BASH_REMATCH[2]}" == "$path" ]] || return 1;
+              expected=""; count=0;
+              while read -r signed_hash name; do
+                if [[ "$name" == "$label.apk" ]]; then expected="$signed_hash"; count=$((count + 1)); fi;
+              done < pilot-receipts/signed-apks.sha256;
+              [[ "$count" == 1 && "$actual" == "$expected" ]] || return 1;
+              printf "%s\t%s\t%s\t%s\n" "$user" "$package" "$path" "$actual" >> pilot-receipts/guest-installed-apks.tsv || return 1;
+            done;
+          }; observe_guest_apks; guest_status=$?; printf "%s\n" "$guest_status" > pilot-receipts/guest-installed-apks.exit-code.txt; set -e; if [[ "$status" != 0 ]]; then exit "$status"; fi; exit "$guest_status"
+          GZ_GIF_EMPTY_OWNER
+          test -s "$RUNNER_TEMP/gz-gif-empty-owner.sh"
+          bash -n "$RUNNER_TEMP/gz-gif-empty-owner.sh"
+
+          # One 120s success window including teardown, 15s additional refusal-only drain.
+          # Reserve 120s for launcher cleanup outside the reported method interval.
+      # Allow 7 minutes for boot, 22 minutes for the reviewed runner, and separate guest custody time.
+      # The step limits total 49 minutes, leaving one minute of job overhead.
+      - name: Run one ordinary GIF empty owner baseline method
+        id: emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 33
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          avd-name: test
+          ram-size: 2048M
+          force-avd-creation: true
+          disable-animations: true
+          emulator-boot-timeout: 420
+          pre-emulator-launch-script: >-
+            bash -euo pipefail -c '
+            config="${ANDROID_AVD_HOME:-$HOME/.android/avd}/test.avd/config.ini";
+            test -f "$config";
+            sed -i "/^[[:space:]]*vm[.]heapSize[[:space:]]*=/d" "$config";
+            printf "\nvm.heapSize=%s\n" "$EXPECTED_HEAP_MIB" >> "$config";
+            grep -E "^[[:space:]]*vm[.]heapSize[[:space:]]*=" "$config" | tee pilot-receipts/avd-heap-config.txt'
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
+          script: bash -euo pipefail "$RUNNER_TEMP/gz-gif-empty-owner.sh"
+
+      - name: Convert, print and verify exact ordinary receipts
+        if: always()
+        timeout-minutes: 2
+        shell: bash
+        env:
+          EMULATOR_OUTCOME: ${{ steps.emulator.outcome }}
+        run: |
+          set -euo pipefail
+          mkdir -p pilot-receipts
+          printf '%s\n' "$EMULATOR_OUTCOME" > pilot-receipts/emulator-step.txt
+          raw=pilot-receipts/ordinary.instrumentation.txt
+          junit=pilot-receipts/ordinary/TEST-android-shard.xml
+          if [[ -s "$raw" ]]; then
+            set +e
+            timeout --kill-after=2s 30s python3 .github/scripts/android-instrumentation-receipt.py --raw "$raw" --output "$junit" > pilot-receipts/junit-converter.txt 2>&1
+            conversion=$?
+            set -e
+            printf '%s\n' "$conversion" > pilot-receipts/junit-converter.exit-code.txt
+          fi
+          timeout --kill-after=2s 8s python3 -B - 2> pilot-receipts/diagnostic.stderr.txt <<'GZ_GIF_EMPTY_OWNER_FIRST' || printf 'Observation incomplete, diagnostic exit %s\n' "$?"
+          import re
+          from pathlib import Path
+
+          p = Path("pilot-receipts")
+          def data(name, limit):
+              try:
+                  with (p / name).open("rb") as file:
+                      return file.read(limit + 1)
+              except FileNotFoundError:
+                  return None
+
+          def state(name):
+              b = data(name + ".txt", 24)
+              if b is None:
+                  return "missing"
+              return b.decode().strip() if re.fullmatch(rb"(?:[0-9]{1,3}|success|failure|cancelled|skipped|started|not-started)\n", b) else "invalid"
+
+          limit = 1048576
+          raw = data("ordinary.instrumentation.txt", limit)
+          status = "missing" if raw is None else "empty" if not raw else "prefix" if len(raw) > limit else "present"
+          # The lookahead byte can prove a delimiter, never extend a value. Preserve
+          # a complete final line at EOF. On overflow discard any unfinished suffix.
+          prefix = (raw or b"")[:limit]
+          if status == "prefix" and raw[limit] not in (10, 13):
+              prefix = prefix[:max(prefix.rfind(b"\n"), prefix.rfind(b"\r")) + 1]
+          rows = re.split(r"\r\n?|\n", prefix.decode("utf-8", "replace")) if prefix else []
+          def count(code):
+              return rows.count("INSTRUMENTATION_STATUS_CODE: " + code)
+
+          print("Observation", "step", state("emulator-step"), "host", state("host-runner.exit-code"),
+                "transport", state("ordinary.exit-code"), "capture", state("ordinary.capture-exit-code"),
+                "guest compatibility" if (p / "guest-setup.txt").is_file() else "guest", state("ordinary.guest-exit-proof"), "dispatch", state("guest-dispatch.exit-code"))
+          if status == "present" and (count("1") != 1 or rows.count("INSTRUMENTATION_CODE: -1") != 1):
+              status = "incomplete"
+          print("Raw", status, "starts", count("1"), "passes", count("0"),
+                "terminal", rows.count("INSTRUMENTATION_CODE: -1"), "converter", state("junit-converter.exit-code"),
+                "xml", bool(data("ordinary/TEST-android-shard.xml", 1)))
+          setup = (data("guest-setup.txt", 32768) or b"").decode("utf-8", "replace")
+          reasons = {"parser", "no-output", "oversize", "identity", "root_uid", "properties", "mode",
+                     "primary_state", "secondary_state", "heap", "growth", "processes", "process-row",
+                     "process-name", "duplicate-pid", "activity", "primary-pid", "secondary-pid", "system-parent",
+                     "process-identity", "activity-service", "complete", "trailing", "ready"}
+          for m in list(re.finditer(r"^initial (first|last): attempt=([0-9]{1,3}) exit=([0-9]{1,3}) "
+                                    r"phase=(none|identity|properties|processes|activity|complete) "
+                                    r"observation=([a-z_-]{1,24}) result=([a-z_-]{1,24}) left=(-?[0-9]{1,6})s$", setup, re.M))[:2]:
+              if m[5] in reasons and m[6] in reasons | {"command", "late"}:
+                  print("Setup boundary attempt exit phase observation result left_s", *m.groups())
+          # A command failure at the property boundary never supplies an empty observation.
+          failed = re.search(r"^initial attempt=([1-9][0-9]?) exit=([1-9][0-9]{0,2}) phase=properties "
+                             r"observation=growth result=(command|late) left=(-?[0-9]{1,6})s$", setup, re.M)
+          if failed:
+              print("Growth query incomplete attempt exit result left_s", *failed.groups())
+          initial = [s for s in setup.splitlines() if s.startswith("initial heap=")]
+          if len(initial) == 1:
+              value = re.fullmatch(r"initial heap=[1-9][0-9]{0,8}[kKmMgG]? growth=(empty|(?:0|[1-9][0-9]{0,8})[kKmMgG]?)", initial[0])
+              if value and re.search(r"^initial last: attempt=[1-9][0-9]? exit=0 phase=complete "
+                                     r"observation=ready result=ready left=[1-9][0-9]?s$", setup, re.M):
+                  print("Initial growth observed", "empty" if value[1] == "empty" else "zero" if value[1].startswith("0") else "positive")
+          for m in list(re.finditer(r"^property (heap-write|growth-write|heap-read|growth-read|restart) exit=([0-9]{1,3})(?: result=(failed|256m))?$", setup, re.M))[:5]:
+              print("Setup property", *m.groups())
+          for row in (data("direct-verification.txt", 512) or b"").decode("ascii", "replace").splitlines()[:4]:
+              if re.fullmatch(r"verify (?:test|app) (?:started|command=[0-9]{1,3} acknowledgment=[0-9]{1,3})", row):
+                  print("DEX", row)
+          direct = (data("direct-timing.txt", 200) or b"").decode("ascii", "replace").strip()
+          if re.fullmatch(r"(?:not-started reason=(?:logging-budget|dispatch-budget left=-?[0-9]{1,6})|"
+                          r"direct left=[0-9]{1,4} after=-?[0-9]{1,6} done=-?[0-9]{1,6} transport=[0-9]{1,3} capture=[0-9]{1,3} timely=(?:true|false))", direct):
+              print("API29", direct, "guest exit not independently observed")
+          timing = data("guest-capture-timing.txt", 256) or b""
+          if timing:
+              print("Terminal observed in time", b" observed_in_time=1 " in timing, "expired", b"capture-expired" in timing)
+
+          field = re.compile(r"INSTRUMENTATION_(?:STATUS|RESULT): (stack|shortmsg|longmsg|error|failure)=(.*)", re.I | re.ASCII)
+          kind = re.compile(r"(?:[\w$]+\.)*(AssertionError|ComparisonFailure|IllegalStateException|IllegalArgumentException|IOException|FileSystemException|ErrnoException|OutOfMemoryError|TimeoutException|TestTimedOutException|ComposeTimeoutException|TimeoutCancellationException|InterruptedException|CancellationException)(?:: (.*))?")
+          location = re.compile(r"\s*at com\.greenezone\.gzphotoeditor\.(GifEmptyOwnerTest)(?:Kt)?(?:\$[\w$-]+)?\.[\w$<>-]+\(\1\.kt:([1-9][0-9]{0,5})\)", re.ASCII)
+          # Only a throwable header or the first frame can continue an empty
+          # stack field. A runner boundary, trailer or blank cannot be skipped.
+          header = re.compile(r"(?!(?:INSTRUMENTATION_|GZ_SHARD_|FAILURES!!!))"
+                              r"(?:(?:[^\W\d]|[$])[\w$]*(?:\.[\w$]+)+|[\w$]*(?:Error|Exception|Failure|Throwable))"
+                              r"(?::.*)?", re.I | re.ASCII)
+          direct = re.compile(r"[ \t]*at [^\s()]+\([^\r\n()]*\)")
+          for i, line in enumerate(rows):
+              failure = field.fullmatch(line.strip())
+              if not failure:
+                  if re.fullmatch(r"INSTRUMENTATION_STATUS_CODE: -[0-9]{1,3}", line):
+                      print("First Android failure:", line)
+                      break
+                  if line.startswith(("INSTRUMENTATION_FAILED:", "INSTRUMENTATION_ABORTED:", "FAILURES!!!")):
+                      print("First Android failure: explicit failure marker")
+                      break
+                  continue
+              start = i + 1
+              value = failure[2]
+              if not value and start < len(rows) and header.fullmatch(rows[start]):
+                  value = rows[start]
+                  start += 1
+              error = kind.fullmatch(value)
+              label = error[1] if error else failure[1].lower()
+              message = (error[2] or "") if error else ""
+              print("First Android failure:", label)
+              # Attribute only this method's first direct stack. Suppressed
+              # cleanup, later stacks and arbitrary text cannot replace the primary.
+              starts = [n for n, r in enumerate(rows[:i]) if r.startswith("INSTRUMENTATION_STATUS_CODE:")]
+              if failure[1].lower() == "stack" and len(starts) == 1 and (
+                      rows[starts[0]] == "INSTRUMENTATION_STATUS_CODE: 1" and
+                      (not value or header.fullmatch(value))):
+                  cls, method = "com.greenezone.gzphotoeditor.GifEmptyOwnerTest", "removedLastPhotoCanUndoWhileDeletedWorkRetiresItsRecoveryOwner"
+                  def owner(block, required):
+                      for key, wanted in (("class", cls), ("test", method), ("current", "1"), ("numtests", "1")):
+                          present = [r for r in block if r.strip().casefold().startswith("instrumentation_status: " + key + "=")]
+                          if (required or present) and present != ["INSTRUMENTATION_STATUS: " + key + "=" + wanted]:
+                              return False
+                      return True
+                  if not owner(rows[:starts[0]], True) or not owner(rows[starts[0]+1:i], False):
+                      break
+                  frame = None
+                  for part in rows[start:]:
+                      if not direct.fullmatch(part):
+                          break
+                      frame = frame or location.fullmatch(part)
+                  if frame:
+                      print("Fixture:", frame[1] + ".kt", frame[2])
+              break
+          else:
+              print("Android failure marker not observed in inspected raw data")
+
+          GZ_GIF_EMPTY_OWNER_FIRST
+          python3 - 2> pilot-receipts/verdict.stderr.txt <<'PY' | tee pilot-receipts/verdict.txt
+          import json
+          import os
+          import re
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          p = Path("pilot-receipts")
+
+          def class_rows(path, cls, names):
+              import hashlib
+              import xml.etree.ElementTree as ET
+              def check(ok, why):
+                  if not ok:
+                      raise SystemExit("GIF empty owner JVM row gate: " + why)
+              check(not path.is_symlink() and path.is_file() and 0 < path.stat().st_size <= 4194304,
+                    "missing or invalid class report")
+              raw = path.read_bytes()
+              check(len(raw) == path.stat().st_size and b"<!DOCTYPE" not in raw, "invalid class report")
+              try:
+                  suite = ET.fromstring(raw)
+              except (ET.ParseError, ValueError):
+                  raise SystemExit("GIF empty owner JVM row gate: malformed class report")
+              check(suite.tag == "testsuite" and suite.get("name") == cls, "wrong suite")
+              cases = suite.findall("testcase")
+              for name in names:
+                  matches = [c for c in cases if c.get("classname") == cls and c.get("name") == name]
+                  check(len(matches) == 1, "missing or repeated " + name)
+                  case = matches[0]
+                  check(set(case.attrib) == {"classname", "name", "time"} and not list(case) and
+                        not (case.text or "").strip() and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", case.get("time", "")),
+                        "failed, skipped or invalid " + name)
+              check(len(cases) == len(names) and list(suite.iter("testcase")) == cases and
+                    {k: suite.get(k) for k in ("tests", "skipped", "failures", "errors")} ==
+                    {"tests": str(len(names)), "skipped": "0", "failures": "0", "errors": "0"} and
+                    all(node.tag in {"testcase", "properties", "system-out", "system-err"} for node in suite) and
+                    not any(node.tag in {"error", "failure", "skipped", "flakyFailure", "rerunFailure"} for node in suite.iter()),
+                    "unexpected inventory, failure or skip")
+              return {"class": cls, "passed": list(names), "sha256": hashlib.sha256(raw).hexdigest()}
+          def lens_rows(path):
+              cls = "com.greenezone.gzphotoeditor.editor.RegularLensProfileTest"
+              names = (
+                  "exactPixelCenterModelPullsTheExpectedOriginalLattice",
+                  "syntheticPinholeRowsMatchIndependentLinearRgbCrops",
+                  "syntheticPinholeRowsResolveHalfPixelOriginErrorsAtM",
+                  "nativeCalibrationCoexistsWithPriorPrecisionFamiliesAndKeepsOldWire",
+                  "invalidOrAmbiguousNativeRecordsAreRejected",
+                  "calibratedSlantedEdgesResolveAllFiveCrossingsAndLocalColor",
+                  "calibratedMixedCornerRequiresBilinearWeightsOnBothAxes",
+              )
+              result = class_rows(path, cls, names)
+              result["canon500d"] = class_rows(path.with_name("canon500d.xml"),
+                  "com.greenezone.gzphotoeditor.editor.Canon500dPreviewTest", ["calibratedCoverageMatchesFullRows", "unsupportedGeometryKeepsFullRows", "cancelledBatchesStayPrivate"])
+              result["canon30d"] = class_rows(path.with_name("canon30d.xml"),
+                  "com.greenezone.gzphotoeditor.editor.Canon30dPreviewTest", ["calibratedPreviewMatchesNativeSites", "seamUsesFixedLevelsAfterInterpolation", "cancelledAndRejectedBatchesDoNotPublish"])
+              return result
+
+          selector = os.environ["METHOD"]
+          cls, method = selector.split("#")
+          api = os.environ["GZ_SHARD_API"]
+          app, test, runner = (os.environ[k] for k in ("APP_ID", "TEST_ID", "INSTRUMENTATION_RUNNER"))
+
+          def need(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          ensure = need
+          import subprocess
+
+          def unique_keys(rows):
+              obj = dict(rows)
+              ensure(len(obj) == len(rows), "Duplicate receipt field")
+              return obj
+
+          def receipt(name):
+              return json.loads((p / name).read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+
+          def source_record():
+              source = receipt("source.json")
+              expected = "com.greenezone.gzphotoeditor.GifEmptyOwnerTest#removedLastPhotoCanUndoWhileDeletedWorkRetiresItsRecoveryOwner"
+              fixture = "app/src/androidTest/java/com/greenezone/gzphotoeditor/GifEmptyOwnerTest.kt"
+              def head(suffix):
+                  return subprocess.check_output(["git", "rev-parse", "--verify", "HEAD" + suffix],
+                                                 text=True).rstrip("\n")
+              pins = {k: source[k] for k in ("wrapper", "wrapper_tree", "app", "app_tree", "app_parent")}
+              pins["fixture"] = source["app_blobs"][fixture]
+              ensure(all(isinstance(v, str) and re.fullmatch("[0-9a-f]{40}", v) for v in pins.values()),
+                     "Malformed source digest")
+              modified = source["app_preimages"]
+              blobs = source["app_blobs"]
+              from hashlib import sha256
+              def manifest(entries):
+                  return sha256(json.dumps(entries, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()
+              ensure(set(source) == {"wrapper", "wrapper_tree", "app", "app_tree", "app_parent", "selector",
+                                     "app_blobs", "app_preimages", "app_changes", "app_mode",
+                                     "stock_reference", "helper_mode", "helper_blobs"} and
+                     source["stock_reference"] == "74a88095301140131e4698836d027d7348e9bca0" and
+                     source["app_mode"] == "100644" and
+                     fixture == "app/src/androidTest/java/" + expected.split("#")[0].replace(".", "/") + ".kt" and
+                     modified == {} and
+                     source["helper_mode"] == "100644" and
+                     manifest(source["helper_blobs"]) == "9798ea94fd6fd0657a44fdbe6b5e8b84aeab90c06b4f2284acfb38e41df8dee9" and
+                     all(subprocess.check_output(["git", "ls-tree", "HEAD", "--", path], text=True) ==
+                         f"100644 blob {pin}\t{path}\n" for path, pin in source["helper_blobs"].items()) and
+                     manifest(modified) == "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a" and
+                     set(blobs) == {fixture} and
+                     manifest(blobs) == "92556a7b45d8fdb825096efec2939d002012550217e7b3afb639eecb84e2860d" and
+                     all(blobs[path] == head(":" + path) for path in blobs) and
+                     all(subprocess.check_output(["git", "ls-tree", "HEAD", "--", path], text=True) ==
+                         f"100644 blob {pin}\t{path}\n" for path, pin in blobs.items()) and
+                     source["app_changes"] == ["A\t" + fixture] and
+                 not subprocess.check_output(["git", "ls-tree", os.environ["APP_PARENT"], "--", fixture]) and
+                     all(subprocess.check_output(["git", "ls-tree", os.environ["APP_PARENT"], "--", path], text=True) ==
+                         f"100644 blob {pin}\t{path}\n" for path, pin in modified.items()) and
+                     subprocess.check_output(["git", "diff", "--no-renames", "--name-status", os.environ["APP_PARENT"], os.environ["APP_COMMIT"], "--"],
+                                             text=True).splitlines() == source["app_changes"] and
+                     all(subprocess.check_output(["git", "ls-tree", os.environ["APP_COMMIT"], "--", path], text=True) ==
+                         f"100644 blob {pin}\t{path}\n" for path, pin in blobs.items()) and
+                     pins["fixture"] == head(":" + fixture) and
+                     pins["wrapper_tree"] == head("^{tree}") and pins["wrapper"] == head("") == os.environ["GITHUB_SHA"] and
+                     pins["app"] == os.environ["APP_COMMIT"] and pins["app_tree"] == os.environ["APP_TREE"] and
+                     pins["app_parent"] == os.environ["APP_PARENT"] == "58f3b93fdc3e0a766ce08b5159c1f7b5b9b8bd1d" and
+                     source["selector"] == os.environ["METHOD"] == expected, "Source receipt differs from checkout")
+              ensure(app == "com.greenezone.gzphotoeditor.phonetest.v29" and test == app + ".test" and
+                     runner == "androidx.test.runner.AndroidJUnitRunner", "Unexpected v29 packages or runner")
+              return dict(pins, selector=expected)
+
+          def signed_record(signed, digests):
+              signer = signed["signer_sha256"]
+              ensure(isinstance(signer, str) and re.fullmatch("[0-9a-f]{64}", signer), "Malformed signer digest")
+              ensure(set(digests) == {"app.apk", "test.apk"} and all(
+                  isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v) for v in digests.values()),
+                  "Malformed APK digest pair")
+              ensure(signed == {"app": app, "test": test, "target": app, "runner": runner, "v2": True,
+                                "signer_sha256": signer, "apk_sha256": digests, "lens_rows": lens_rows(p / "regular-lens.xml")} and signed["v2"] is True,
+                     "Signed pair receipt differs")
+              return dict(source_record(), v2=True, signer_sha256=signer, lens_rows=signed["lens_rows"],
+                          signed_app_sha256=digests["app.apk"], signed_test_sha256=digests["test.apk"])
+
+          heap = os.environ["EXPECTED_HEAP"]
+          profile = heap, os.environ["EXPECTED_HEAP_MIB"], os.environ["DURABLE_GUEST"]
+          need((api, *profile) in {("29", "256m", "256", "false"), ("35", "192m", "192", "true")},
+               "Unexpected installed profile")
+
+          def lines(name):
+              f = p / name
+              need(f.is_file(), f"Required receipt is absent: {name}")
+              return f.read_text(encoding="utf-8").splitlines()
+
+          def exact(name, value):
+              need(lines(name) == value.splitlines(), f"Unexpected receipt: {name}")
+              return value
+
+          exact("emulator-step.txt", "success")
+          exits = {}
+          for name in ("sdk-setup.exit-code", "host-runner.exit-code", "guest-installed-apks.exit-code", "ordinary.exit-code",
+                       "ordinary.capture-exit-code", "ordinary.guest-exit-proof", "junit-converter.exit-code"):
+              exits[name] = int(exact(name + ".txt", "0"))
+          exact("runner-status.txt", "ordinary=0\nrecovery=not-requested")
+          need((p / "methods.csv").read_bytes() == (selector + "\n").encode("ascii"), "Wrong dispatched CSV")
+          if api == "35":
+              import hashlib
+              selector_digest = hashlib.sha256((selector + "\n").encode("ascii")).hexdigest()
+              sent = lines("ordinary.selector-transfer.txt")
+              need([x for x in sent if x.startswith("selector SHA-256:")] == ["selector SHA-256: " + selector_digest],
+                   "Wrong guest CSV transfer")
+          else:
+              need(not (p / "ordinary.selector-transfer.txt").exists(), "Unexpected API29 transfer")
+          exact("api-level.txt", api)
+          exact("heap.txt", os.environ["EXPECTED_HEAP"])
+          exact("avd-heap-config.txt", "vm.heapSize=" + os.environ["EXPECTED_HEAP_MIB"])
+          exact("packages.txt", f"{app}\n{test}\n{test}/{runner}")
+
+          def apk_hashes(file):
+              # Record the producer's original location and sequence, even for identical bytes.
+              prefix = {"signed-apks.sha256": "", "apks.sha256": "pilot-input/"}[file]
+              raw = (p / file).read_bytes()
+              expected_names = ("app.apk", "test.apk")
+              result = {}
+              for row, name in zip(raw.splitlines(), expected_names):
+                  digest = row[:64].decode("ascii")
+                  need(re.fullmatch("[a-f0-9]{64}", digest), "Invalid APK digest")
+                  result[name] = digest
+              need(len(set(result.values())) == 2 and
+                   raw == "".join(result[n] + "  " + prefix + n + "\n" for n in expected_names).encode("ascii"),
+                   "Wrong APK paths, order, length or content")
+              return result
+
+          signed = receipt("signed.json")
+          signed_digests = apk_hashes("signed-apks.sha256")
+          need(apk_hashes("apks.sha256") == signed_digests == signed["apk_sha256"],
+               "Tier input hashes differ from the common signed pair")
+          summary = signed_record(signed, signed_digests)
+          guest_user = lines("guest-installed-user.txt")
+          need(len(guest_user) == 1 and re.fullmatch(r"0|[1-9][0-9]{0,9}", guest_user[0]) and
+               int(guest_user[0]) <= 2147483647, "Invalid installed guest user")
+          preinstall = lines("preinstall-package-absence.txt")
+          need([line for line in preinstall if line.startswith("preinstall package query: ")] ==
+               [f"preinstall package query: pm list packages -u --user {guest_user[0]}"],
+               "Installed APKs were read from a different user")
+          manifest = lines("guest-installed-apks.tsv")
+          need(len(manifest) == 3 and manifest[0] == "user\tpackage\tpath\tsha256", "Invalid installed APK manifest")
+          installed = {}
+          installed_paths = set()
+          for index, (label, package) in enumerate((("app", app), ("test", test)), 1):
+              row = manifest[index].split("\t")
+              need(len(row) == 4, "Malformed installed APK row")
+              user, actual_package, path, digest = row
+              need(user == guest_user[0] and actual_package == package and
+                   re.fullmatch(r"/data/app/[-A-Za-z0-9._~=/+]+/base\.apk", path) and path not in installed_paths and
+                   digest == signed_digests[f"{label}.apk"], f"{label} installed APK identity or digest differs")
+              installed_paths.add(path)
+              exact(f"guest-{label}-package-path.txt", "package:" + path)
+              guest_hash = lines(f"guest-{label}-apk-sha256.txt")
+              need(len(guest_hash) == 1 and re.split(r"[ \t]+", guest_hash[0], maxsplit=1) == [digest, path],
+                   f"{label} installed APK raw digest differs")
+              installed[label] = guest_hash[0].split()[0]
+              sign = lines(f"{label}-signature.txt")
+              need(sign.count("Verified using v2 scheme (APK Signature Scheme v2): true") == 1 and
+                   sum(line.startswith("Verified using v2 scheme") for line in sign) == 1 and
+                   [line for line in sign if line.startswith("Number of signers:")] == ["Number of signers: 1"] and
+                   [line for line in sign if re.match(r"Signer #\d+ certificate SHA-256 digest:", line)] ==
+                   ["Signer #1 certificate SHA-256 digest: " + signed["signer_sha256"]], f"{label} installed signer differs")
+              need(preinstall.count(package + ": absent") == 1 and package + ": present" not in preinstall,
+                   f"{label} package was not proven absent before installation")
+              out = p / f"{label}-install.txt"
+              err = p / f"{label}-install.stderr.txt"
+              need(out.is_file() and err.is_file() and not out.is_symlink() and not err.is_symlink()
+                   and out.stat().st_size <= 64 and err.stat().st_size == 0 and err.read_bytes() == b""
+                   and re.fullmatch(rb"Performing Streamed Install\r?\nSuccess(?:\r?\n)?", out.read_bytes()),
+                   f"{label} install acknowledgment absent or contradictory")
+          if api == "29":
+              # The pilot writes this one transcript before the preinstall package query.
+              setup = iter(lines("guest-setup.txt"))
+              def take(pattern):
+                  match = re.fullmatch(pattern, next(setup, ""))
+                  need(match, "Missing or inconsistent API29 setup evidence")
+                  return match
+              def left_at(value, maximum):
+                  need(0 < int(value) <= maximum, "Expired or contradictory API29 observation")
+                  return int(value)
+
+              take("initial setup exit=0 window=40s")
+              left = 40
+              for attempt in range(1, 41):
+                  start = take(f"initial observation {attempt}: setup exit=0 remaining=([1-9][0-9]?)s start")
+                  window = left_at(start[1], left)
+                  need(window > 1, "No initial observation budget")
+                  obs = take(f"initial (attempt={attempt} exit=(0|[1-9][0-9]{{0,2}}) "
+                             r"phase=(none|identity|properties|processes|activity|complete) "
+                             r"observation=([a-z_][a-z_-]*) result=([a-z_][a-z_-]*) left=([1-9][0-9]?)s)")
+                  if attempt == 1:
+                      first = obs[1]
+                  left = left_at(obs[6], window)
+                  need(obs[4] in {"parser", "no-output", "oversize", "identity", "root_uid", "properties", "mode",
+                                  "primary_state", "secondary_state", "heap", "growth", "processes", "process-row",
+                                  "process-name", "duplicate-pid", "activity", "primary-pid", "secondary-pid", "system-parent",
+                                  "process-identity", "activity-service", "complete", "trailing", "ready"} and
+                       int(obs[2]) <= 255 and obs[5] == ("command" if int(obs[2]) else obs[4]),
+                       "Conflicting initial observation")
+                  if obs[5] == "ready":
+                      need(obs[3] == "complete", "Incomplete initial snapshot")
+                      break
+                  left -= 1  # Every unsuccessful observation sleeps one second.
+              else:
+                  raise SystemExit("No complete initial snapshot")
+              growth = take(r"initial heap=[1-9][0-9]{0,8}[kKmMgG]? growth=(empty|(?:0|[1-9][0-9]{0,8})[kKmMgG]?)")[1]
+              take("initial first: " + re.escape(first))
+              take("initial last: " + re.escape(obs[1]))
+              old = take(r"before ro\.zygote=(zygote64(?:_32)?) primary=([1-9][0-9]{0,8}) "
+                         r"secondary=([1-9][0-9]{0,8}|) system_server=([1-9][0-9]{0,8})")
+              dual = old[1] == "zygote64_32"
+              earlier = {old[2], old[3], old[4]} - {""}
+              need(bool(old[3]) == dual and len(earlier) == 2 + dual and "1" not in earlier, "Bad initial identities")
+              initial_left = left_at(take(r"initial admitted left=([1-9][0-9]?)s")[1], left)
+              summary["initial_growth"] = "empty" if growth == "empty" else "zero" if growth.startswith("0") else "positive"
+              for key in ("heap-write", "growth-write"):
+                  take("property " + key + " exit=0")
+              for key in ("heap-read", "growth-read"):
+                  take("property " + key + " exit=0 result=256m")
+              service = "zygote_secondary" if dual else "zygote"
+              take(r"request ctl\.restart=" + service + " after both heap properties read back 256m")
+              take("property restart exit=0")
+              left, previous, probes = 120, None, 0
+              while True:
+                  probe = take(r"after (?:not-ready|primary=([1-9][0-9]{0,8}) secondary=(none|[1-9][0-9]{0,8}) "
+                               r"system_server=([1-9][0-9]{0,8}) primary_state=running secondary_state=(running|none|stopped) "
+                               r"heap=256m growth=256m boot=1 activity=found) left=([1-9][0-9]{0,2})s")
+                  probes += 1
+                  left = left_at(probe[5], left)
+                  if probe[1]:
+                      current = probe.groups()[:3]
+                      ids = set(current) - {"none"}
+                      need((probe[2] != "none") == dual == (probe[4] == "running") and
+                           len(ids) == 2 + dual and not ids.intersection(earlier | {"1"}), "Stale framework identity")
+                      if previous == current:
+                          break
+                      previous = current
+                  else:
+                      previous = None
+                  left -= 2  # Require separated, consecutive observations of the same fresh processes.
+              framework_left = left_at(take(r"framework admitted left=([1-9][0-9]{0,2})s")[1], left)
+              take("system_server=" + probe[3] + " current_user=" + guest_user[0])
+              take("framework config=ready")
+              need(next(setup, None) is None, "Unexpected trailing setup evidence")
+              need(lines("direct-verification.txt") ==
+                   [line for role in ("test", "app") for line in
+                    (f"verify {role} started", f"verify {role} command=0 acknowledgment=0")],
+                   "API29 verifier did not complete in order")
+              need(lines("pre-instrumentation-dex-verification.txt") ==
+                   [f"Package verifier {pkg}: Success" for pkg in (test, app)], "API29 DEX proof differs")
+              timing = lines("direct-timing.txt")
+              direct = len(timing) == 1 and re.fullmatch(
+                  r"direct left=([1-9][0-9]{0,3}) after=([1-9][0-9]{0,3}) done=([1-9][0-9]{0,3}) "
+                  r"transport=0 capture=0 timely=true", timing[0])
+              need(direct, "Missing or incomplete API29 direct transport")
+              start, after, done = map(int, direct.groups())
+              finish = lines("direct-finish.txt")
+              final = len(finish) == 1 and re.fullmatch(r"finish=([1-9][0-9]{0,3})", finish[0])
+              need(final and 2 < int(final[1]) <= done, "Missing or late direct runner exit")
+              # Each interval can round up by less than 1s. Its mandatory sleeps
+              # cannot be rounded down, and the two windows are serial.
+              initial_seconds = max(attempt - 1, 40 - initial_left - 1)
+              framework_seconds = max(2 * (probes - 1), 120 - framework_left - 1)
+              # Both windows use one continuous helper clock. Their observed ticks
+              # cannot exceed the host interval by two separate rounding seconds.
+              serial_ticks = (40 - initial_left) + (120 - framework_left)
+              setup_seconds = max(initial_seconds + framework_seconds, serial_ticks - 1)
+              need(618 <= start <= 1200 - setup_seconds and 0 < done <= after <= start and
+                   start - after <= 600, "Contradictory API29 setup or capture timing")
+          else:
+              # Replay verify_stock_home's printed decisions. An adb diagnostic, ANR log or
+              # ActivityManager launch report is neither a focus sample nor a shell witness.
+              launcher = "com.google.android.apps.nexuslauncher"
+              nexus = launcher + "/.NexusLauncherActivity"
+              launchers = (nexus, launcher + "/" + launcher + ".NexusLauncherActivity")
+              transient = ("com.android.settings/.FallbackHome", "com.google.android.googlesdksetup/.DefaultActivity")
+              anr = "Application Not Responding: " + launcher
+              home_args = ("-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
+              shell_args = ("shell", "-T")
+              home_limits = {"resolve": 7, "displays": 4, "events": 4, "stop-user": 4, "stop": 5,
+                             "start-user": 4, "start": 8, "admit-user": 4}
+              def home_reserve_ms(role):
+                  # Each adb timeout also permits one second of kill grace.
+                  repair = ("events", "stop-user", "stop", "start-user", "start")
+                  if role not in repair:
+                      return (home_limits[role] + 1) * 1000
+                  # Budget the remaining repair, two full wait/resolve/focus samples and admission.
+                  suffix = repair[repair.index(role):] + ("resolve", "displays") * 2 + ("admit-user",)
+                  return (2 + sum(home_limits[item] + 1 for item in suffix)) * 1000
+
+              # Android 15 r1 DisplayContent.dump prints a prefixed header but a literal two-space focus.
+              header = re.compile(rb"( *)Display: mDisplayId=(0|[1-9][0-9]{0,9})(?: \(organized\))?")
+              field = re.compile(rb"  mCurrentFocus=(.+)")
+              window = re.compile(r"Window\{(?:0|[1-9a-f][0-9a-f]{0,7}) u0 ([ -~]+)\}")
+              def home_rows(raw):
+                  need(raw.endswith(b"\n") and b"\r" not in raw.replace(b"\r\n", b"\n") and b"\0" not in raw,
+                       "Malformed Home response")
+                  return raw.replace(b"\r\n", b"\n")[:-1].split(b"\n")
+
+              def home_focus(raw):
+                  seen = {}
+                  display = None
+                  for line in home_rows(raw):
+                      title = header.fullmatch(line)
+                      if title:
+                          display = title[2]
+                          need(display not in seen, "Repeated display")
+                          seen[display] = None
+                      else:
+                          match = field.fullmatch(line)
+                          need(match and display is not None and seen[display] is None and
+                               b"mcurrentfocus" not in match[1].lower() and b"mdisplayid" not in match[1].lower(),
+                               "Stray, malformed or repeated focus row")
+                          seen[display] = match[1]
+                  need(seen.get(b"0") and all(seen.values()), "Missing display focus")
+                  focus = seen[b"0"].decode("ascii")
+                  parsed = window.fullmatch(focus)
+                  need(parsed and parsed[1] in (*launchers, *transient, anr), "Unexpected API35 focused window")
+                  return focus, parsed[1]
+
+              def home_sequence(command, receipt, wait):
+                  previous = None
+                  restarted = False
+                  for count in range(1, 7):
+                      def call(role, *args):
+                          return command(count, role, (*shell_args, *args))
+                      def system_user(step):
+                          need(home_rows(call(step, "cmd", "activity", "get-current-user")) == [b"0"],
+                               "Current user is not 0")
+                      resolved = home_rows(call("resolve", "cmd", "package", "resolve-activity",
+                                                "--components", "--user", "0", *home_args))
+                      need(len(resolved) == 1 and resolved[0].decode("ascii") in (nexus, *transient),
+                           "Unexpected API35 Home resolution")
+                      component = resolved[0].decode("ascii")
+                      receipt("Resolved Home: " + component)
+                      focus, title = home_focus(call("displays", "dumpsys", "-t", "2", "window", "displays"))
+                      receipt(f"Home focus sample {count}: {focus}")
+                      if title == anr:
+                          need(component == nexus and not restarted, "Unmatched or repeated launcher ANR")
+                          need(count <= 4, "Too few remaining Home samples for launcher recovery")
+                          restarted = True
+                          previous = None
+                          receipt("Recovering the stock launcher ANR before instrumentation.")
+                          command(count, "events", ("logcat", "-d", "-b", "events", "-v", "threadtime", "-s", "am_anr"))
+                          system_user("stop-user")
+                          need(not call("stop", "am", "force-stop", "--user", "0", launcher), "Unexpected stop output")
+                          system_user("start-user")
+                          started = call("start", "am", "start", "-W", "--user", "0", *home_args, "-n", nexus)
+                          rows = home_rows(started)
+                          intent = ("Starting: Intent { act=android.intent.action.MAIN "
+                                    "cat=[android.intent.category.HOME] cmp=" + nexus + " }").encode("ascii")
+                          need(len(rows) in (6, 7) and rows[:2] == [intent, b"Status: ok"] and
+                               rows[2] in (b"LaunchState: COLD", b"LaunchState: WARM", b"LaunchState: HOT") and
+                               rows[3] == b"Activity: " + nexus.encode("ascii") and
+                               (len(rows) == 6 or re.fullmatch(rb"TotalTime: (0|[1-9][0-9]{0,18})", rows[4])) and
+                               re.fullmatch(rb"WaitTime: (0|[1-9][0-9]{0,18})", rows[-2]) and rows[-1] == b"Complete" and
+                               all(int(row.split()[-1]) <= 9223372036854775807 for row in rows[4:-1]),
+                               "Missing or contradictory Home launch acknowledgment")
+                      elif component == nexus and title in launchers:
+                          if previous == focus:
+                              system_user("admit-user")
+                              return count, restarted
+                          previous = focus
+                      else:
+                          previous = None
+                      if count < 6:
+                          wait()
+                  raise SystemExit("The API 35 emulator did not reach stable stock Home input focus before instrumentation.")
+
+              def replay_home():
+                  path = p / "home-readiness.txt"
+                  need(path.is_file() and not path.is_symlink() and 0 < path.stat().st_size <= 4_194_304,
+                       "Missing or oversized Home transcript")
+                  data = path.read_bytes()
+                  need(data.endswith(b"\n") and b"\r" not in data and b"\0" not in data, "Malformed Home transcript")
+                  rows = iter(data[:-1].decode("ascii").split("\n"))
+                  opening = re.fullmatch(r"Home start left=([1-9][0-9]{0,3}) cap=([1-9][0-9]{0,2})", next(rows, ""))
+                  need(opening and guest_user == ["0"], "Home entry or installed user differs")
+                  entry, cap = map(int, opening.groups())
+                  need(0 < cap == min(120, entry - 750) and entry <= 1110, "Invalid Home clock")
+                  earliest = 0
+
+                  def wait():
+                      nonlocal earliest
+                      earliest += 1000
+
+                  def expect(value):
+                      need(next(rows, None) == value, "Missing or misplaced Home decision")
+
+                  def read(sample, role, args):
+                      nonlocal earliest
+                      command = next(rows, "").split(" ")
+                      need(len(command) == 9 and command[:4] == ["Home", "cmd", str(sample), role] and
+                           command[6] == "0" and command[8] == "-" and
+                           all(re.fullmatch(r"0|[1-9][0-9]{0,5}", n) for n in command[4:6]),
+                           "Missing, failed or ambiguous Home response: " + role)
+                      before, after = map(int, command[4:6])
+                      limit = home_limits[role]
+                      need(earliest <= before <= after < before + limit * 1000 and
+                           before + home_reserve_ms(role) < cap * 1000, "Late or out-of-order Home command")
+                      earliest = after
+                      raw = b"" if command[7] == "-" else bytes.fromhex(command[7])
+                      need(command[7] == (raw.hex() or "-"), "Malformed Home output")
+                      if role == "events":
+                          events = raw.splitlines(keepends=True)
+                          need(len(events) <= 8 and all(launcher.encode() in line for line in events),
+                               "Unexpected launcher diagnostic payload")
+                      return raw
+
+                  count, restarted = home_sequence(read, expect, wait)
+                  expect("Stock Home input focus verified. Launcher restarted: " + str(restarted).lower())
+                  final = re.fullmatch(r"Home exit left=([1-9][0-9]{0,3})", next(rows, ""))
+                  need(final and next(rows, None) is None, "Missing or ambiguous Home exit")
+                  left = int(final[1])
+                  need(748 < left <= entry and earliest // 1000 <= entry - left <= cap,
+                       "Late or contradictory Home exit")
+                  return count, left
+
+              count, home_exit = replay_home()
+              def witnesses(rows, keys):
+                  failures = ("Could not resolve the API 35 emulator Home activity.",
+                              "Expected the stock NexusLauncher Home activity on the API 35 emulator.",
+                              "The stock launcher ANR still owns input focus after recovery.",
+                              "The API 35 emulator did not reach stable stock Home input focus before instrumentation.",
+                              "The non-PTY shell or ActivityManager state changed before instrumentation.")
+                  need(not any(x.strip() in failures for x in rows), "Explicit API35 readiness failure")
+                  return [x for x in rows if x.lstrip().casefold().startswith(keys)]
+              shell = witnesses(lines("ordinary-shell-readiness.txt"), ("non-pty shell",))
+              need(shell == [f"Non-PTY shell and ActivityManager sample {i}: user {guest_user[0]}"
+                             for i in (1, 2, 3)], "API35 shell samples differ from the installed user")
+              legacy = p / "ordinary-legacy-shell-readiness.txt"
+              expected_probe = (b"GZ_SHARD_PROBE\n" + guest_user[0].encode("ascii") +
+                                b"\nGZ_SHARD_PROBE_EXIT=0\n")
+              need(legacy.is_file() and not legacy.is_symlink() and legacy.stat().st_size == len(expected_probe)
+                   and legacy.read_bytes() == expected_probe, "API35 legacy shell receipt absent or inconsistent")
+              # The measured durable interval already includes the Home waits. Shell waits follow it.
+              pre_dispatch = max(count - 1, 1110 - home_exit) + 2 * 2
+              # Match the earlier samples to the independently observed, user-bound installed pair.
+              ready = p / "launch-readiness.txt"
+              before = p / "preinstall-package-absence.txt"
+              expected_before = (f"preinstall package query: pm list packages -u --user {guest_user[0]}\n"
+                                 f"{app}: absent\n{test}: absent\n").encode("ascii")
+              need(not before.is_symlink() and before.read_bytes() == expected_before,
+                   "API35 preinstall user or package order differs")
+              need(guest_user == ["0"], "API35 registration lookup requires the installed system user")
+              token = r"[-A-Za-z0-9_]{21}[AQgw]=="
+              ready_paths = []
+              for index, package in enumerate((app, test), 1):
+                  installed_path = manifest[index].split("\t")[2]
+                  need(re.fullmatch(r"/data/app/~~" + token + "/" + re.escape(package) +
+                                    "-" + token + r"/base\.apk", installed_path),
+                       "API35 installed path does not identify its package")
+                  ready_paths.append("package:" + installed_path)
+              registration = f"instrumentation:{test}/{runner} (target={app})"
+              expected_ready = ("\n".join([*ready_paths, guest_user[0], registration]) + "\n").encode("ascii")
+              need(ready.is_file() and not ready.is_symlink() and ready.stat().st_size == len(expected_ready)
+                   and ready.read_bytes() == expected_ready, "API35 launch readiness differs from installed evidence")
+              exact("guest-dispatch.exit-code.txt", "0")
+              exact("guest-terminal.txt", "0")
+              timing = lines("guest-capture-timing.txt")
+              durable = len(timing) == 1 and re.fullmatch(
+                  r"dispatch=0 budget_ok=1 polls=([1-9][0-9]{0,2}) probe=0 observed_in_time=1 "
+                  r"capture_left=([1-9][0-9]{0,3}) launcher=(0|[1-9][0-9]{0,2}) tail=(0|[1-9][0-9]{0,2})", timing[0])
+              need(durable, "Missing or late durable observation")
+              polls, left, launcher, tail = map(int, durable.groups())
+              # The GIF empty owner baseline runner allows 1200s including the final 90s collection reserve. A
+              # shortened sleep leaves <=2s, so no further probe can follow it.
+              spent = 1200 - left
+              minimum = pre_dispatch + 4 * (polls - 1)
+              need(minimum <= spent and minimum + 2 < 1110 and max(launcher, tail) <= 255,
+                   "Contradictory durable timing or diagnostic status")
+              exact("guest-capture-status.txt", "stdout_adb=0\nstdout_tee=0\nstderr_adb=0\nterminal_zero=0")
+
+          raw = lines("ordinary.instrumentation.txt")
+          records, fields, guest_start = [], {}, []
+          banner = id_seen = False
+          wanted = {"class": cls, "test": method, "current": "1", "numtests": "1"}
+          failure_keys = {"shortmsg", "longmsg", "stack", "error", "failure"}
+          # One AndroidJUnitRunner invocation. Only the class banner can span status lines.
+          # Keep the test stream distinct from the final TextListener result stream.
+          for i, line in enumerate(raw):
+              if len(records) == 2:
+                  break
+              marker = line.lstrip()
+              if marker.startswith("INSTRUMENTATION_STATUS_CODE"):
+                  code = "1" if not records else "0"
+                  need(line == "INSTRUMENTATION_STATUS_CODE: " + code, "Expected one raw start and one pass")
+                  need(fields == dict(wanted, stream="" if not records else "."),
+                       "Raw test identity, inventory or progress stream differs")
+                  records.append(i)
+                  fields = {}
+                  id_seen = False
+              elif marker.startswith("INSTRUMENTATION_STATUS"):
+                  key, separator, value = line.removeprefix("INSTRUMENTATION_STATUS: ").partition("=")
+                  need(line.startswith("INSTRUMENTATION_STATUS: ") and separator and
+                       re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", key), "Malformed Android status prefix")
+                  need(key.casefold() not in failure_keys, "Android status reported failure")
+                  if key.casefold() == "id":
+                      need(key == "id" and not id_seen and value == "AndroidJUnitRunner", "Unexpected runner ID")
+                      id_seen = True
+                  elif key.casefold() in wanted or key.casefold() == "stream":
+                      need(key == key.casefold() and key not in fields, "Unexpected or repeated raw status field")
+                      fields[key] = value
+                  else:
+                      raise SystemExit("Unexpected Android status field")
+              elif marker.startswith("GZ_SHARD_INSTRUMENTATION"):
+                  need(api == "35" and i == 0 and not id_seen and not records and not fields and not guest_start and
+                       line == "GZ_SHARD_INSTRUMENTATION_START", "Invalid durable guest start")
+                  guest_start.append(i)
+              elif line.strip():
+                  need(not banner and not records and fields.get("stream") == "" and line == cls + ":",
+                       "Unexpected text before the raw pass")
+                  banner = True
+          need(len(records) == 2 and len(guest_start) == int(api == "35"), "Missing raw start, pass or guest proof")
+          # NumberFormat prints integral seconds or up to three decimal places for elapsed milliseconds.
+          result = [line for line in raw[records[-1] + 1:] if line.strip()]
+          terminal = ["OK (1 test)", "INSTRUMENTATION_CODE: -1"]
+          if api == "35":
+              terminal.append("GZ_SHARD_INSTRUMENTATION_EXIT=0")
+          need(len(result) == 2 + len(terminal) and result[0] == "INSTRUMENTATION_RESULT: stream=" and
+               re.fullmatch(r"Time: (?:0|[1-9][0-9]{0,3})(?:[.,][0-9]{1,3})?", result[1]) and result[2:] == terminal,
+               "Unexpected Android result stream, time, summary or terminal proof")
+
+          reports = sorted(p.rglob("TEST-*.xml"))
+          need(reports == [p / "ordinary/TEST-android-shard.xml"], "Expected one ordinary JUnit file")
+          suite = ET.parse(reports[0]).getroot()
+          cases = list(suite.iter("testcase"))
+          need(suite.tag == "testsuite" and
+               {k: suite.get(k) for k in ("tests", "errors", "failures", "skipped")} ==
+               {"tests": "1", "errors": "0", "failures": "0", "skipped": "0"} and
+               len(cases) == 1 and (cases[0].get("classname"), cases[0].get("name")) == (cls, method) and
+               not any(node.tag in {"failure", "error", "skipped"} for node in suite.iter()),
+               "JUnit is not one clean exact test")
+          elapsed = result[1].removeprefix("Time: ")
+          need(0 < float(elapsed.replace(",", ".")) < 120,
+               "Elapsed time contradicts the GIF empty owner baseline reported method budget")
+          if api == "35":
+              # The guest method overlaps polling, after the same serial waits.
+              # Bash measures whole seconds. Discard only the guest subsecond remainder.
+              need(pre_dispatch + int(re.split("[.,]", elapsed)[0]) <= spent,
+                   "Guest elapsed and readiness exceed capture window")
+          else:
+              need(int(re.split("[.,]", elapsed)[0]) <= start - after,
+                   "API29 method elapsed exceeds direct capture window")
+          summary.update(api=int(api), heap=heap, guest_user=int(guest_user[0]),
+                         guest_app_sha256=installed["app"], guest_test_sha256=installed["test"],
+                         raw_starts=sum(raw[i] == "INSTRUMENTATION_STATUS_CODE: 1" for i in records),
+                         raw_passes=sum(raw[i] == "INSTRUMENTATION_STATUS_CODE: 0" for i in records),
+                         junit_tests=len(cases), junit_errors=int(suite.get("errors")),
+                         junit_failures=int(suite.get("failures")), junit_skipped=int(suite.get("skipped")),
+                         terminal=int(result[3].removeprefix("INSTRUMENTATION_CODE: ")), elapsed_seconds=elapsed,
+                         tier_sdk_setup_exit=exits["sdk-setup.exit-code"], host_exit=exits["host-runner.exit-code"], guest_hash_exit=exits["guest-installed-apks.exit-code"],
+                         ordinary_exit=exits["ordinary.exit-code"], capture_exit=exits["ordinary.capture-exit-code"],
+                         guest_exit=exits["ordinary.guest-exit-proof"] if api == "35" else None,
+                         converter_exit=exits["junit-converter.exit-code"])
+          print("GZ_GIF_EMPTY_OWNER_CHECK_TIER " + json.dumps(summary, separators=(",", ":")))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: gz-gif-empty-owner-receipts-api-${{ matrix.api }}
+          path: pilot-receipts/
+          if-no-files-found: error
