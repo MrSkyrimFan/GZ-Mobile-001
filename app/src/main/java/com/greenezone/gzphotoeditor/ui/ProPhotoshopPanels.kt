@@ -248,6 +248,20 @@ internal fun ProBlendPanel(
     onOpacity: (Float) -> Unit,
     onOpacityDone: () -> Unit
 ) {
+    ProBlendPanel(layer, backdrop, guidance, enabled, onMode, onOpacity, onOpacityDone, null)
+}
+
+@Composable
+internal fun ProBlendPanel(
+    layer: ProLayer,
+    backdrop: String,
+    guidance: String,
+    enabled: Boolean,
+    onMode: (ProBlend) -> Unit,
+    onOpacity: (Float) -> Unit,
+    onOpacityDone: () -> Unit,
+    disabledReason: String?
+) {
     var choicesOpen by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) {
         if (!enabled) choicesOpen = false
@@ -256,7 +270,8 @@ internal fun ProBlendPanel(
         Text(backdrop, color = EditorWhite, fontSize = 12.sp)
         Text(guidance, color = EditorMuted, fontSize = 12.sp)
         if (!enabled) {
-            Text("Finish the current operation to change this layer.", color = EditorMuted, fontSize = 12.sp)
+            Text(disabledReason ?: "Finish the current operation to change this layer.",
+                color = EditorMuted, fontSize = 12.sp)
         }
         Box {
             TextButton(
