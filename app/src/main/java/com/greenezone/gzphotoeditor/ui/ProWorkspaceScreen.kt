@@ -10738,6 +10738,10 @@ internal fun ProWorkspaceScreenContent(
                         expanded = !expanded
                     },
                     target = if (hasWork) listOfNotNull(
+                        if (!expanded && section == ProSection.MASK && !showingFinishedOutput &&
+                            active?.kind == ProLayerKind.IMAGE && active.mask == null &&
+                            active.compoundMask == null && active.paintedMask != null
+                        ) "${maskTarget.label} target" else null,
                         section.title, activeGroup?.name ?: active?.name,
                         if (activeGroup != null) "Layer group" else active?.kind?.label
                     ).joinToString(" · ") else "No Pro work loaded",
