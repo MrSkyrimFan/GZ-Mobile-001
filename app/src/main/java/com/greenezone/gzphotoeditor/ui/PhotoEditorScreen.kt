@@ -1508,8 +1508,12 @@ fun PhotoEditorScreen(
                     }
                 }
                 if (ownsResult() && commit(captured.copy(grade = grade))) {
-                    activeLook = "custom"
-                    notice = "$label applied"
+                    if (grade == captured.grade) {
+                        notice = "$label made no changes."
+                    } else {
+                        activeLook = "custom"
+                        notice = "$label applied"
+                    }
                 }
             } catch (canceled: CancellationException) {
                 throw canceled
