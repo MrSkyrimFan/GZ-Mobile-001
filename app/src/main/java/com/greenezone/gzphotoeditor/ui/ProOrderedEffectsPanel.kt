@@ -255,8 +255,9 @@ internal fun ProOrderedEffectsPanel(
             },
             onFinished = { if (!groupOutput) onValueFinished?.invoke(effect, ProOrderedEffectSetting.STRENGTH) }
         )
-        if (current.displacement != null) {
-            DisplacementDistance(current.amount, "amount", available,
+        val displacementAxis = current.displacement?.axis
+        if (displacementAxis != null) {
+            DisplacementDistance(displacementAxis, current.amount, "amount", available,
                 onChange = { if (it != current.amount) onAmount?.invoke(effect, it) },
                 onFinished = { onValueFinished?.invoke(effect, ProOrderedEffectSetting.AMOUNT) })
         } else if (current.groupShadow) {
@@ -607,8 +608,8 @@ internal fun ProInsetBevelDraftPanel(
             else -> if (displacement) "Displacement preview ready." else "Bevel preview ready."
         }, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("$panel-status"))
         if (draft != null) {
-            if (displacement) {
-                DisplacementDistance(draft.amount, "$tag-width", !working, onWidth)
+            if (displacementAxis != null) {
+                DisplacementDistance(displacementAxis, draft.amount, "$tag-width", !working, onWidth)
             } else {
                 Text("Light and shadow follow the photo's transparency edges.", color = EditorMuted, fontSize = 12.sp)
                 EffectSlider("Bevel width", bevelWidthLabel(draft.amount), "$tag-width",
@@ -624,10 +625,16 @@ internal fun ProInsetBevelDraftPanel(
 
 @Composable
 private fun DisplacementDistance(
+    axis: ProDisplacementAxis,
     amount: Float, tag: String, enabled: Boolean, onChange: (Float) -> Unit, onFinished: () -> Unit = {}
 ) {
-    Text("Brighter areas in the photo before effects sample farther right. The layer keeps its original alpha.",
-        color = EditorMuted, fontSize = 12.sp)
+    val guidance = when (axis) {
+        ProDisplacementAxis.HORIZONTAL ->
+            "Brighter areas in the photo before effects sample farther right. The layer keeps its original alpha."
+        ProDisplacementAxis.VERTICAL ->
+            "Brighter areas in the photo before effects sample farther down. The layer keeps its original alpha."
+    }
+    Text(guidance, color = EditorMuted, fontSize = 12.sp)
     EffectSlider("Distance", "${ProDisplacement.sourceDistance(amount)} photo px", tag,
         amount, 0f..1f, steps = ProDisplacement.MAX_PIXELS - 1, enabled = enabled,
         onChange = onChange, onFinished = onFinished)
