@@ -8636,11 +8636,26 @@ internal fun ProWorkspaceScreenContent(
                                         else -> "Blending changes the selected layer where it overlaps the backdrop."
                                     }
                                     val target = selected
+                                    val tree = latestDocument.layerTree
+                                    val leaf = active.layerId?.let { tree?.node(it) as? ProLayerNode.Layer }
+                                    val current = available && activeGroupId == null && grouping == null &&
+                                        ownsDocumentDeck() && latestDocument.layers.getOrNull(target) === active &&
+                                        (tree == null || leaf != null && tree.paintOrder.getOrNull(target) == leaf.id &&
+                                            document.indexOfLayerId(leaf.id) == target)
+                                    val editable = current && canEditLayer(target)
+                                    val disabledReason = when {
+                                        !available || editable -> null
+                                        current && tree != null && leaf != null && !tree.canChangeLock(leaf.id) ->
+                                            "Locked by group"
+                                        current && leaf?.locked == true -> "This layer is locked."
+                                        else -> "This layer is unavailable for editing."
+                                    }
                                     ProBlendPanel(
                                         layer = panelLayer ?: active,
                                         backdrop = backdrop,
                                         guidance = guidance,
-                                        enabled = available,
+                                        enabled = editable,
+                                        disabledReason = disabledReason,
                                         onMode = { mode ->
                                             if (section == ProSection.LAYERS && showLayerProperties &&
                                                 sliderControl === latestSliderControl && selected == target &&
