@@ -10974,6 +10974,7 @@ internal fun ProWorkspaceScreenContent(
         }
         ProSavedProjectDialogs(
             state = projectDialogs,
+            retryIntent = retrySave?.intent,
             workingDrafts = workingDrafts,
             onName = ::changeSaveName,
             onSave = ::submitSaveName,
@@ -11074,6 +11075,7 @@ private fun ProRasterExportDialogs(
 @Composable
 private fun ProSavedProjectDialogs(
     state: ProProjectDialogState,
+    retryIntent: ProjectSaveIntent?,
     workingDrafts: List<Pair<String, String>>,
     onName: (String) -> Unit,
     onSave: () -> Unit,
@@ -11134,14 +11136,38 @@ private fun ProSavedProjectDialogs(
         fun ownsSaveForm() = mounted.get() && state.showSave.value &&
             state.pendingReplace.value == null && state.saveRejectedTarget.value == null &&
             !state.busy.value && !state.exporting.value
-        SaveNameDialog(
+        val fixedName = retryIntent != null && retryIntent !is ProjectSaveIntent.Create
+        val name = state.draftName.value
+        val ref = retryIntent?.expectedProject
+        // A stored name can end in one space at the old 32-unit cutoff.
+        // Preserve that exact reference. The store still checks identity and version.
+        val existingLongName = ref != null && ref.kind == ProjectKind.PRO &&
+            name == ref.name && name.length in 29..32 && Charsets.UTF_8.newEncoder().canEncode(name) &&
+            !name.first().isWhitespace() &&
+            (!name.last().isWhitespace() ||
+                (name.length == 32 && name.last() == ' ' && !name[30].isWhitespace())) &&
+            Regex("\\s+").findAll(name).all { it.value == " " } &&
+            ref.id.matches(Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) &&
+            ref.version.matches(Regex("[0-9a-f]{64}"))
+        val available = !busy && !state.exporting.value
+        val description = when {
+            busy -> "Saving project…"
+            state.saveError.value != null -> state.saveError.value.orEmpty()
+            else -> "Preserves individual layers, order, adjustments and local image references."
+        }
+        SaveNameDialogContent(
             title = "Save Pro project",
             description = when {
-                busy -> "Saving project…"
-                state.saveError.value != null -> state.saveError.value.orEmpty()
-                else -> "Preserves individual layers, order, adjustments and local image references."
+                !fixedName -> description
+                !available -> "$description The project name is fixed for this save."
+                else -> "$description The name is fixed here. To choose another, cancel and use Save project as."
             },
-            name = state.draftName.value,
+            enabled = available,
+            nameEditable = !fixedName,
+            name = name,
+            validateName = if (existingLongName) {
+                { value -> if (value == name) null else "Use the saved project name." }
+            } else null,
             onName = { if (ownsSaveForm()) onName(it) },
             onSave = { if (ownsSaveForm()) onSave() },
             onDismiss = { if (ownsSaveForm()) onCancelSave() }

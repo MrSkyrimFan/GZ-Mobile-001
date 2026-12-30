@@ -20,10 +20,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -262,10 +262,10 @@ internal fun ProBlendPanel(
     onOpacityDone: () -> Unit,
     disabledReason: String?
 ) {
-    var choicesOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(enabled) {
-        if (!enabled) choicesOpen = false
-    }
+    // A retained opener must still own the current enabled menu.
+    val choices = remember(enabled) { mutableStateOf(false) }
+    val enabledChoices = rememberUpdatedState(if (enabled) choices else null)
+    var choicesOpen by choices
     Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp)) {
         Text(backdrop, color = EditorWhite, fontSize = 12.sp)
         Text(guidance, color = EditorMuted, fontSize = 12.sp)
@@ -275,7 +275,7 @@ internal fun ProBlendPanel(
         }
         Box {
             TextButton(
-                onClick = { choicesOpen = true },
+                onClick = { if (enabledChoices.value === choices) choicesOpen = true },
                 enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) { Text("Blend mode: " + layer.blend.label) }
