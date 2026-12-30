@@ -8906,11 +8906,22 @@ internal fun ProWorkspaceScreenContent(
                                                         }
                                                     }) { Text(if (linked || relinkTyped) "Relink original…" else "Replace image", color = EditorWhite) }
                                                 }
-                                                TextButton(enabled = available && selected > 0,
+                                                val moveTree = document.layerTree
+                                                val moveId = active.layerId
+                                                val moves = when {
+                                                    !available || actionsOwner == null || !ownsDocumentDeck() ||
+                                                        !ownsLayerEdit(actionsOwner) -> null
+                                                    moveTree == null -> (selected > 0) to (selected < document.layers.lastIndex)
+                                                    moveId == null || moveTree.paintOrder.getOrNull(selected) != moveId -> null
+                                                    else -> remember(moveTree, moveId) {
+                                                        (moveTree.move(moveId, -1) != null) to (moveTree.move(moveId, 1) != null)
+                                                    }
+                                                }
+                                                TextButton(enabled = moves?.first == true,
                                                     onClick = { withListTarget { moveSelectedLayer(-1) } }) {
                                                     Text("↓ Behind", color = EditorWhite)
                                                 }
-                                                TextButton(enabled = available && selected < document.layers.lastIndex,
+                                                TextButton(enabled = moves?.second == true,
                                                     onClick = { withListTarget { moveSelectedLayer(1) } }) {
                                                     Text("↑ Above", color = EditorWhite)
                                                 }

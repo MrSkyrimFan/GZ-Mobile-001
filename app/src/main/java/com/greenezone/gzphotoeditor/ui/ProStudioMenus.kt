@@ -65,6 +65,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import java.io.IOException
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -171,7 +172,7 @@ internal fun ProLayerList(
                                 fontWeight = FontWeight.SemiBold, color = if (isSelected) EditorMint else EditorWhite)
                             Text(
                                 listOfNotNull(layer.kind.label, "Mask".takeIf { layer.mask != null || layer.paintedMask != null },
-                                    layer.blend.label, "${(100 * layer.opacity).toInt()}%").joinToString(" · "),
+                                    layer.blend.label, "${(layer.opacity * 100).roundToInt()}%").joinToString(" · "),
                                 fontSize = 11.sp, color = EditorMuted
                             )
                         }
