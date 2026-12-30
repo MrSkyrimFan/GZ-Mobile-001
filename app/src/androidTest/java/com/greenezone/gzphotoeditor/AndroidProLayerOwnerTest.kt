@@ -362,7 +362,11 @@ class AndroidProLayerOwnerTest {
     @Volatile private var reveal = "none"
 
     private val scenes = ArrayList<Scene>()
-    private val outer = TestRule { base, _ ->
+    private data class Route(
+        val name: String, val first: Int, val leaf: Boolean, val group: Boolean, val edit: Boolean
+    )
+    private var selectedMethod: String? = null
+    private val outer = TestRule { base, description ->
         object : Statement() {
             override fun evaluate() {
                 driver = Thread.currentThread()
@@ -370,6 +374,7 @@ class AndroidProLayerOwnerTest {
                 try {
                     attempt("rule") {
                         gate("rule entry")
+                        selectedMethod = description.methodName
                         base.evaluate()
                         handback = "inner returned"
                         gate("rule return")
@@ -2035,6 +2040,24 @@ class AndroidProLayerOwnerTest {
                 expected = initial
                 trackB = same
                 pinB = !healthy
+                // Check the selected method against the generated document before mounting.
+                val route = when (selectedMethod) {
+                    "sameLayerBRelocksOnUndoAndUnlocksOnRedo" -> Route("same B", 2, true, false, false)
+                    "selectedBRefusesModeAndOpacityUnderLeafLock" -> Route("leaf", 0, true, false, false)
+                    "selectedBBecomesEditableAfterParentUnlock" -> Route("parent", 0, false, true, false)
+                    "selectedBRemainsLeafLockedAfterParentUnlock" -> Route("both", 0, true, true, false)
+                    "selectedBModeKeepsHistoryAfterDepartureCancel" -> Route("mode", 0, false, false, true)
+                    "selectedBOpacityKeepsHistoryAfterDraftCancellation" -> Route("opacity", 0, false, false, true)
+                    else -> error("Unrecognized layer test method")
+                }
+                val tree = checkNotNull(initial.layerTree)
+                val actual = Route(scenario, seed.selectedLayer,
+                    (tree.node(bid) as ProLayerNode.Layer).locked,
+                    (tree.node(gid) as ProLayerNode.Group).locked, healthy)
+                check(route == actual && target == route.first && direct == route.leaf && group == route.group) {
+                    "Expected $route actual=$actual target=$target leaf=$direct group=$group"
+                }
+                check(!complete && scenes.singleOrNull() === this)
                 mount()
                 when {
                     same -> sameB()
@@ -2042,6 +2065,16 @@ class AndroidProLayerOwnerTest {
                     else -> lockCase(direct, group)
                 }
                 settled("$scenario final owner")
+                if (route.group) {
+                    // After one group unlock, B must reopen exactly when its own lock is clear.
+                    val after = checkNotNull(expected.layerTree)
+                    val locked = (after.node(bid) as ProLayerNode.Layer).locked
+                    val inherited = (after.node(gid) as ProLayerNode.Group).locked
+                    check(target == 2 && serial == 1 && !inherited && locked == route.leaf && open == !route.leaf) {
+                        "After group unlock expected B writes=1 leaf=${route.leaf} open=${!route.leaf} " +
+                            "actual target=$target writes=$serial group=$inherited leaf=$locked open=$open"
+                    }
+                }
                 check(retained == null && bound == null)
                 gate("$scenario body")
             } catch (t: ComposeTimeoutException) {
@@ -2074,5 +2107,46 @@ class AndroidProLayerOwnerTest {
         body = "all closed"
         complete = true
         gate("method return")
+    }
+
+    private fun runAdditional(name: String) {
+        check(Thread.currentThread() === driver && Looper.myLooper() !== Looper.getMainLooper())
+        gate("begin $name")
+        body = name
+        lockEvidence = "$name policy not yet observed"
+        window = null
+        directThumb = "no direct read"
+        val instance = Scene(name)
+        scenes.add(instance)
+        instance.runCase()
+        gate("returned $name")
+        body = "all closed"
+        complete = true
+        gate("method return")
+    }
+
+    @Test
+    fun selectedBRefusesModeAndOpacityUnderLeafLock() {
+        runAdditional("leaf")
+    }
+
+    @Test
+    fun selectedBBecomesEditableAfterParentUnlock() {
+        runAdditional("parent")
+    }
+
+    @Test
+    fun selectedBRemainsLeafLockedAfterParentUnlock() {
+        runAdditional("both")
+    }
+
+    @Test
+    fun selectedBModeKeepsHistoryAfterDepartureCancel() {
+        runAdditional("mode")
+    }
+
+    @Test
+    fun selectedBOpacityKeepsHistoryAfterDraftCancellation() {
+        runAdditional("opacity")
     }
 }
