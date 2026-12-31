@@ -9,6 +9,7 @@ import android.content.SharedPreferences
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.CancellationSignal
@@ -29,6 +30,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Recomposer
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
@@ -105,6 +109,7 @@ class AndroidRegularAutoTest {
     @Volatile private var phase = "no entry"
     @Volatile private var first = ""
     @Volatile private var close = "not started"
+    @Volatile private var wbEvidence: WbAdmission? = null
     private var complete = false
     private var joined = false
     private fun now() = SystemClock.elapsedRealtime()
@@ -143,11 +148,14 @@ class AndroidRegularAutoTest {
         try { observe(label, action) } catch (_: Throwable) { /* Continue independent release. */ }
     }
 
-    private fun gate(label: String, until: Long = end, closing: Boolean = false): Long {
+    private fun gate(
+        label: String, until: Long = end, closing: Boolean = false, retainDriverSample: Boolean = false
+    ): Long {
         site = label
         val thread = Thread.currentThread()
-        if (driver.isInterrupted || thread.isInterrupted) {
-            if (driver.isInterrupted) restoreInterrupt = true
+        val driverInterrupted = driver.isInterrupted
+        if (driverInterrupted || thread.isInterrupted) {
+            if (if (retainDriverSample) driverInterrupted else driver.isInterrupted) restoreInterrupt = true
             record(InterruptedException(label), label)
             if (closing && thread === driver) Thread.interrupted()
         }
@@ -161,7 +169,7 @@ class AndroidRegularAutoTest {
     }
 
     // Only bounded terms, counts, clock readings and equality outcomes go into the report.
-    private inner class Probe(val label: String, val until: Long) {
+    private inner class Probe(val label: String, val until: Long, val retainDriverSample: Boolean = false) {
         private var count = 0
         private var initial = "-"
         private var latestRefusal = "-"
@@ -170,17 +178,17 @@ class AndroidRegularAutoTest {
         private var current = "not entered"
         private var read = "none"
         private var mismatch: String? = null
-        fun publish() {
-            window = "$label cap=$until n=$count first=$initial latestRefusal=$latestRefusal " +
-                "last=$last current=$current read=$read"
-        }
+        fun summary() = "$label cap=$until n=$count first=$initial latestRefusal=$latestRefusal " +
+            "last=$last current=$current read=$read"
+
+        fun publish() { window = summary() }
         fun enter() {
             current = "no entry"
             read = "-"
             mismatch = null
             visibility = ""
             publish()
-            val t = gate("$label entry", until)
+            val t = gate("$label entry", until, retainDriverSample = retainDriverSample)
             count++
             current = "incomplete from $t"
             publish()
@@ -199,7 +207,7 @@ class AndroidRegularAutoTest {
             publish()
             return expected == actual
         }
-        fun finish(ok: Boolean) {
+        fun finish(ok: Boolean, completed: ((Long) -> Unit)? = null) {
             val t = now()
             val disposition = when {
                 t < until -> "early"
@@ -213,21 +221,24 @@ class AndroidRegularAutoTest {
                 latestRefusal = current
             }
             publish()
-            gate("$label sample returned", until)
+            completed?.invoke(t)
+            gate("$label sample returned", until, retainDriverSample = retainDriverSample)
         }
     }
 
-    private fun await(label: String, until: Long = cap(), test: (Probe) -> Boolean) {
-        val p = Probe(label, until)
+    private fun await(
+        label: String, until: Long = cap(), retainDriverSample: Boolean = false, test: (Probe) -> Boolean
+    ) {
+        val p = Probe(label, until, retainDriverSample)
         observe(label) {
             while (true) {
                 p.enter()
                 val ok = test(p)
                 p.finish(ok)
                 if (ok) break
-                val before = gate("$label pause", until)
+                val before = gate("$label pause", until, retainDriverSample = retainDriverSample)
                 Thread.sleep(minOf(20L, until - before))
-                gate("$label resume", until)
+                gate("$label resume", until, retainDriverSample = retainDriverSample)
             }
         }
     }
@@ -236,10 +247,12 @@ class AndroidRegularAutoTest {
     private val stopped = CountDownLatch(1)
     init { family.invokeOnCompletion { stopped.countDown() } }
 
-    private fun <T> storage(label: String, until: Long, action: suspend () -> T): T = observe(label) {
-        val before = gate(label, until)
+    private fun <T> storage(
+        label: String, until: Long, retainDriverSample: Boolean = false, action: suspend () -> T
+    ): T = observe(label) {
+        val before = gate(label, until, retainDriverSample = retainDriverSample)
         val result = runBlocking(family) { withTimeout(until - before) { action() } }
-        gate("$label returned", until)
+        gate("$label returned", until, retainDriverSample = retainDriverSample)
         result
     }
 
@@ -267,7 +280,8 @@ class AndroidRegularAutoTest {
                     val error = primary ?: t
                     try {
                         val report = "first=$first total=$end phase=$phase current=$window step=$step " +
-                            "input=$dispatch close=$close joined=$joined body=$complete"
+                            "input=$dispatch close=$close joined=$joined body=$complete" +
+                            (wbEvidence?.summary() ?: "")
                         val chunks = report.chunked(850)
                         chunks.forEachIndexed { i, part ->
                             try { Log.e("RegularAuto", "first " + (i + 1) + "/" + chunks.size + " " + part) }
@@ -323,6 +337,72 @@ class AndroidRegularAutoTest {
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
             return out.toByteArray().also { check(it.size in 1..4096) }
         } finally { bitmap.recycle() }
+    }
+
+    private fun releaseReferenceBitmap(bitmap: Bitmap, label: String, until: Long) {
+        duty(label) {
+            gate("$label admission", until, closing = true)
+            bitmap.recycle()
+            gate("$label returned", until, closing = true)
+        }
+    }
+
+    private fun makeTintedReference(until: Long): ByteArray = observe("tinted reference") {
+        gate("reference allocation", until)
+        val pixels = IntArray(64 * 64) { Color.BLACK }
+        val colored = Color.rgb(120, 128, 148)
+        for (row in 0 until 6) pixels.fill(colored, row * 64, row * 64 + 10)
+        val bitmap = Bitmap.createBitmap(pixels, 64, 64, Bitmap.Config.ARGB_8888)
+        val encoded = try {
+            observe("encode reference") {
+                gate("reference bitmap returned", until)
+                val out = object : ByteArrayOutputStream(4096) {
+                    override fun write(value: Int) {
+                        observe("bounded PNG byte") { check(size() < 4096) }
+                        super.write(value)
+                    }
+
+                    override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                        observe("bounded PNG block") { check(length in 0..(4096 - size())) }
+                        super.write(buffer, offset, length)
+                    }
+                }
+                gate("reference encode admission", until)
+                val compressed = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                gate("reference encode returned", until)
+                check(compressed && out.size() in 1..4096)
+                out.toByteArray()
+            }
+        } finally {
+            releaseReferenceBitmap(bitmap, "encoded reference bitmap recycle", until)
+        }
+
+        val options = BitmapFactory.Options().apply {
+            inScaled = false
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        gate("reference decode admission", until)
+        val decoded = BitmapFactory.decodeByteArray(encoded, 0, encoded.size, options)
+        try {
+            observe("compare decoded reference pixels") {
+                gate("reference decode returned", until)
+                val image = checkNotNull(decoded)
+                check(image.width == 64 && image.height == 64)
+                val decodedPixels = IntArray(64 * 64)
+                gate("reference pixel read admission", until)
+                image.getPixels(decodedPixels, 0, 64, 0, 0, 64, 64)
+                gate("reference pixel read returned", until)
+                for (index in decodedPixels.indices) {
+                    val expected = if (index % 64 < 10 && index / 64 < 6) 0xff788094.toInt() else 0xff000000.toInt()
+                    check(decodedPixels[index] == expected) { "Reference pixel mismatch at index=$index" }
+                }
+                gate("reference comparison returned", until)
+            }
+        } finally {
+            if (decoded != null) releaseReferenceBitmap(decoded, "decoded reference bitmap recycle", until)
+        }
+        gate("verified reference returned", until)
+        encoded
     }
 
     // The wrapped resolver never delegates. One tiny PNG fits in the empty pipe before transfer.
@@ -465,12 +545,12 @@ class AndroidRegularAutoTest {
     private val t = n.copy(grade = Grade(temperature = .34f, vibrance = .22f))
     private fun state(value: NativeRegularState) = NativeWorkState(rootId, NativeWorkMode.REGULAR, value, null, null)
 
-    private fun setup() {
+    private fun setup(source: ((Long) -> ByteArray)? = null) {
         val until = cap()
         gate("setup", until)
         activity = ui.activity
         gate("activity acquired", until)
-        bytes = makeGray()
+        bytes = source?.invoke(until) ?: makeGray()
         isolate(until)
         val proof = ProMaskSourceRef(digest(bytes), bytes.size.toLong(), ProPixelSize(64, 64))
         seed = NativeRegularState(ownerId, sourceId, 0L, 1L, uri, n, n, n, n, EditHistory(), null,
@@ -532,7 +612,12 @@ class AndroidRegularAutoTest {
         gate("mount returned", until)
     }
 
-    private data class Expected(val number: Long, val doc: EditDocument, val history: EditHistory)
+    private data class Expected(
+        val number: Long,
+        val doc: EditDocument,
+        val history: EditHistory,
+        val verifyWhiteBalanceBits: Boolean = false
+    )
     private val looks = "Looks"
     private val vintage = "Preset look Vintage"
     private val golden = "Preset look Golden"
@@ -642,7 +727,7 @@ class AndroidRegularAutoTest {
         return item
     }
 
-    private fun live(p: Probe, expected: Expected): Boolean {
+    private fun live(p: Probe, expected: Expected, pending: ((Boolean?) -> Unit)? = null): Boolean {
         p.at("mounted activity")
         if (!p.eq("installed stages", stages.size, progress) || !p.eq("mounts", 1, mounts) ||
             !p.eq("disposals", 0, disposals) || !p.eq("registrations", 1, registrations) ||
@@ -658,11 +743,13 @@ class AndroidRegularAutoTest {
         return p.eq("settled", true, current != null) &&
             p.eq("editor identity", true, current?.editorOwner == ownerId) &&
             p.eq("live revision", expected.number, current?.revision) &&
-            p.eq("pending", false, engine?.hasPendingWork)
+            p.eq("pending", false, (engine?.hasPendingWork).also { pending?.invoke(it) })
     }
 
-    private fun home(p: Probe, nodes: List<SemanticsNode>, expected: Expected, tab: String): Boolean {
-        if (!live(p, expected)) return false
+    private fun home(
+        p: Probe, nodes: List<SemanticsNode>, expected: Expected, tab: String, pending: ((Boolean?) -> Unit)? = null
+    ): Boolean {
+        if (!live(p, expected, pending)) return false
         val roots = nodes.filter { hasTestTag(tag).matches(it) }
         if (!p.eq("tagged roots", 1, roots.size)) return false
         val child = roots.single().root as? View
@@ -683,7 +770,7 @@ class AndroidRegularAutoTest {
         p.at("Main read")
         return ui.runOnUiThread {
             observe("Main read") {
-                gate("sample Main", p.until)
+                gate("sample Main", p.until, retainDriverSample = p.retainDriverSample)
                 home(p, nodes, expected, tab) && test(nodes)
             }
         }
@@ -698,15 +785,23 @@ class AndroidRegularAutoTest {
         else -> "other"
     }
 
-    private fun probeRecord(p: Probe, expected: Expected, tab: String): Boolean {
+    private fun whiteBalanceBits(grade: Grade): Pair<String, String> {
+        val temperature = Integer.toHexString(grade.temperature.toRawBits()).padStart(8, '0')
+        val tint = Integer.toHexString(grade.tint.toRawBits()).padStart(8, '0')
+        return temperature to tint
+    }
+
+    private fun probeRecord(
+        p: Probe, expected: Expected, tab: String, inspect: ((List<SemanticsNode>) -> Boolean)? = null
+    ): Boolean {
         // Recover to an active reference, read its immutable record, then bracket the live UI with that reference.
         p.at("active record")
-        val (catalog, actual) = storage("load working", p.until) {
+        val (catalog, actual) = storage("load working", p.until, p.retainDriverSample) {
             val before = store.recover().valueOrFail("recover")
             val ref = checkNotNull(before.active).ref
             check(before.route == NativeWorkMode.REGULAR && ref.id == rootId &&
                 before.retiredOwnerIds.isEmpty() && before.drafts.isEmpty())
-            gate("read current", p.until)
+            gate("read current", p.until, retainDriverSample = p.retainDriverSample)
             val result = store.load(ref)
             when {
                 result is NativeWorkResult.Failed && result.reason.name == "STALE" -> before to null
@@ -722,15 +817,23 @@ class AndroidRegularAutoTest {
             !p.eq("same source", true, item.sourceId == sourceId && item.uri == uri &&
                 item.ordinaryOriginalProof == seed.ordinaryOriginalProof) ||
             !p.eq("source revision", 0L, item.sourceRevision) ||
-            !p.eq("stored revision", expected.number, item.contentRevision) ||
-            !p.eq("document", codeOf(expected.doc), codeOf(item.document)) ||
+            !p.eq("stored revision", expected.number, item.contentRevision)) return false
+        if (expected.verifyWhiteBalanceBits) {
+            p.at("stored white balance Temperature/Tint bits")
+            val wantedGrade = expected.doc.grade
+            val actualGrade = item.document.grade
+            val wantedBits = whiteBalanceBits(wantedGrade)
+            val actualBits = whiteBalanceBits(actualGrade)
+            if (!p.eq("stored white balance Temperature/Tint bits", wantedBits, actualBits)) return false
+        }
+        if (!p.eq("document", codeOf(expected.doc), codeOf(item.document)) ||
             !p.eq("undo", expected.history.undo.map(::codeOf), item.history.undo.map(::codeOf)) ||
             !p.eq("redo", expected.history.redo.map(::codeOf), item.history.redo.map(::codeOf)) ||
             !p.eq("full record", true, item == seed.copy(document = expected.doc, history = expected.history,
                 contentRevision = expected.number, viewport = item.viewport))) return false
-        if (!screen(p, expected, tab) { true }) return false
+        if (!screen(p, expected, tab) { inspect?.invoke(it) ?: true }) return false
         p.at("active readback")
-        val after = storage("confirm working", p.until) { store.recover().valueOrFail("confirm") }
+        val after = storage("confirm working", p.until, p.retainDriverSample) { store.recover().valueOrFail("confirm") }
         return p.eq("stable reference", true, catalog == after)
     }
 
@@ -818,6 +921,214 @@ class AndroidRegularAutoTest {
         return limit
     }
 
+    private data class WbReceiver(val id: Int, val layout: LayoutInfo, val root: RootForTest) {
+        fun matches(node: SemanticsNode) = node.id == id && node.layoutInfo === layout && node.root === root
+    }
+
+    private inner class WbAttempt(val number: Int, val probe: Probe) {
+        var stage = "not entered"
+        var validation = false
+        var pendingReached = false
+        var pending: Boolean? = null
+        var sampleAt: Long? = null
+        var ready = false
+        var admission: Long? = null
+        var actionLimit: Long? = null
+        var enteredCall = false
+        var handled: Boolean? = null
+        var bridgeAt: Long? = null
+        var deferrable = false
+        fun pendingSummary() = "#$number finishAt=${sampleAt ?: "unknown"}"
+        fun summary(): String {
+            val value = if (pendingReached) pending?.toString() ?: "unknown" else "skipped"
+            return "#$number stage=$stage validation=$validation pending=$value sampleAt=$sampleAt ready=$ready " +
+                "admission=$admission limit=$actionLimit call=$enteredCall handled=$handled bridgeAt=$bridgeAt " +
+                probe.summary()
+        }
+    }
+
+    private inner class WbAdmission(val deadline: Long) {
+        var current: WbAttempt? = null
+        var attempts = 0
+        var pendingCount = 0
+        var firstPending: WbAttempt? = null
+        var latestPending: WbAttempt? = null
+        var lastCompleted: WbAttempt? = null
+        var admittedAt: Long? = null
+        var deferredBridges = 0
+        var priorBracket: Probe? = null
+        var lastAcceptedBracket: Probe? = null
+
+        fun recordPending(attempt: WbAttempt, value: Boolean?) {
+            attempt.pendingReached = true
+            attempt.pending = value
+            if (value == true) {
+                pendingCount++
+                if (firstPending == null) firstPending = attempt
+                latestPending = attempt
+            }
+        }
+
+        fun summary() = " wbEntry{D=$deadline attempts=$attempts pendingCount=$pendingCount " +
+            "firstPending=${firstPending?.pendingSummary()} latestPending=${latestPending?.pendingSummary()} " +
+            "lastCompleted=${lastCompleted?.summary()} current=${current?.summary()} " +
+            "deferredBridges=$deferredBridges spentAt=$admittedAt bracket=${priorBracket?.summary()} " +
+            "lastAcceptedBracket=${lastAcceptedBracket?.summary()}}"
+    }
+
+    private fun admitWhiteBalance(operation: WbAdmission, attempt: WbAttempt, label: String) {
+        val entry = "dispatch $label"
+        site = entry
+        val thread = Thread.currentThread()
+        check(Looper.myLooper() === Looper.getMainLooper())
+        var observedDriverInterrupt = false
+        var observedMainInterrupt = false
+        var rejectedTime: Long? = null
+        val accepted = synchronized(this) {
+            observedDriverInterrupt = driver.isInterrupted
+            observedMainInterrupt = thread.isInterrupted
+            if (observedDriverInterrupt || observedMainInterrupt || primary != null ||
+                operation.current !== attempt || operation.admittedAt != null || !attempt.validation ||
+                attempt.deferrable || !attempt.ready || attempt.sampleAt == null ||
+                !attempt.pendingReached || attempt.pending != false || attempt.enteredCall
+            ) {
+                false
+            } else {
+                val time = now()
+                if (time >= operation.deadline) {
+                    rejectedTime = time
+                    false
+                } else {
+                    operation.admittedAt = time
+                    attempt.admission = time
+                    attempt.actionLimit = minOf(operation.deadline, time + 4_500L)
+                    true
+                }
+            }
+        }
+        if (accepted) return
+        if (observedDriverInterrupt) restoreInterrupt = true
+        if (observedDriverInterrupt || observedMainInterrupt) throw InterruptedException(entry)
+        primary?.let { throw it }
+        rejectedTime?.let { throw TimeoutException("$entry at=$it limit=${operation.deadline}") }
+        error("White balance entry is no longer eligible")
+    }
+
+    private fun wbAction(
+        p: Probe, nodes: List<SemanticsNode>, original: WbReceiver, matcher: SemanticsMatcher,
+        supplied: (() -> Boolean)? = null
+    ): Boolean {
+        val recipient = one(p, nodes, white, matcher) ?: return false
+        if (!p.eq("WB receiver ID", original.id, recipient.id) ||
+            !p.eq("WB receiver layout", true, recipient.layoutInfo === original.layout) ||
+            !p.eq("WB receiver root", true, recipient.root === original.root)) return false
+        p.at("WB current merged configuration")
+        val config = recipient.config
+        if (!p.eq("WB receiver enabled", true, SemanticsProperties.Disabled !in config)) return false
+        val action = config.getOrNull(SemanticsActions.OnClick)?.action
+        return p.eq("WB receiver action", true, action != null) &&
+            (supplied == null || p.eq("WB delivered action identity", true, action === supplied)) &&
+            p.eq("WB prior outcomes", emptyList<Int>(), outcome(nodes, white))
+    }
+
+    private fun clickFinalWhiteBalance(before: Expected, tab: String): Long {
+        check(Thread.currentThread() === driver && Looper.myLooper() !== Looper.getMainLooper())
+        val until = cap()
+        val matcher = owned and hasText(white)
+        val operation = WbAdmission(until)
+        wbEvidence = operation
+        dispatch = "$step $white not entered"
+        var fixed: WbReceiver? = null
+        await("ready $white", until, retainDriverSample = true) { p ->
+            screen(p, before, tab) { nodes ->
+                val node = control(p, nodes, white, matcher) ?: return@screen false
+                val root = node.root
+                if (!p.eq("WB original nonnull root", true, root != null) ||
+                    !p.eq("prior Auto outcomes", emptyList<Int>(), outcome(nodes, white))
+                ) return@screen false
+                fixed = WbReceiver(node.id, node.layoutInfo, checkNotNull(root))
+                true
+            }
+        }
+        val original = checkNotNull(fixed)
+        while (true) {
+            if (operation.deferredBridges > 0) {
+                val fresh = Probe("WB replacement record", until, retainDriverSample = true)
+                operation.priorBracket = fresh
+                observe("WB replacement record") {
+                    fresh.enter()
+                    val same = probeRecord(fresh, before, tab) { wbAction(fresh, it, original, matcher) }
+                    fresh.finish(same)
+                    check(same)
+                    operation.lastAcceptedBracket = fresh
+                }
+            }
+            val validation = Probe("current $white", until, retainDriverSample = true)
+            val attempt = WbAttempt(++operation.attempts, validation)
+            operation.current = attempt
+            observe("transfer $white") {
+                validation.enter()
+                gate("WB stock fetch", until, retainDriverSample = true)
+                attempt.stage = "stock resolving"
+                dispatch = "$step $white resolving"
+                ui.onNode(matcher and SemanticsMatcher("same $white", original::matches))
+                    .performSemanticsAction(SemanticsActions.OnClick) { supplied ->
+                        observe("invoke $white") validate@ {
+                            check(!attempt.validation && operation.current === attempt && operation.admittedAt == null)
+                            attempt.validation = true
+                            attempt.stage = "validation entered"
+                            gate("WB validation entry", until, retainDriverSample = true)
+                            validation.at("WB current merged scene")
+                            val nodes = original.root.semanticsOwner.getAllSemanticsNodes(
+                                mergingEnabled = true, skipDeactivatedNodes = true
+                            )
+                            check(nodes.size < 2048)
+                            val ready = home(validation, nodes, before, tab) {
+                                operation.recordPending(attempt, it)
+                            } && wbAction(validation, nodes, original, matcher, supplied)
+                            validation.finish(ready) {
+                                attempt.sampleAt = it
+                                operation.lastCompleted = attempt
+                            }
+                            if (attempt.pendingReached && attempt.pending == true) {
+                                check(!ready && operation.admittedAt == null && !attempt.enteredCall)
+                                attempt.deferrable = true
+                                attempt.stage = "pending, callback skipped"
+                                return@validate
+                            }
+                            check(ready)
+                            attempt.ready = true
+                            admitWhiteBalance(operation, attempt, white)
+                            attempt.enteredCall = true
+                            val handled = supplied()
+                            attempt.handled = handled
+                            dispatch = "$step $white callback returned=$handled"
+                            gate("callback return $white", checkNotNull(attempt.actionLimit), retainDriverSample = true)
+                            check(handled)
+                        }
+                    }
+                attempt.stage = if (attempt.validation) "stock returned" else "stock returned without validation"
+                dispatch += " transfer returned"
+                val bridgeAt = gate("transfer return $white", attempt.actionLimit ?: until, retainDriverSample = true)
+                attempt.bridgeAt = bridgeAt
+                check(attempt.validation)
+                if (!attempt.deferrable) {
+                    check(attempt.enteredCall && attempt.handled == true)
+                    return checkNotNull(attempt.actionLimit)
+                }
+                check(operation.admittedAt == null && !attempt.enteredCall && attempt.handled == null)
+                operation.deferredBridges++
+            }
+            observe("WB readiness pause") {
+                val before = gate("WB readiness pause", until, retainDriverSample = true)
+                attempt.stage = "pause entered"
+                Thread.sleep(minOf(20L, until - before))
+                attempt.stage = "pause returned"
+                gate("WB readiness resume", until, retainDriverSample = true)
+            }
+        }
+    }
+
     private fun revealTile(name: String, before: Expected, selected: Boolean? = null) {
         val until = cap()
         val index = when (name) { vintage -> 25; golden -> 2; none -> 0; else -> error("tile") }
@@ -881,16 +1192,17 @@ class AndroidRegularAutoTest {
     }
 
     private fun auto(id: String, command: String, before: Expected, after: Expected,
-                     preset: String, changed: Boolean) {
+                     preset: String, changed: Boolean, finalAdmission: Boolean = false) {
         step = id
         val tab = if (command == white) "Color" else "Light"
         val wanted = command + if (changed) " applied" else " made no changes."
         check((before != after) == changed)
         click(tab, tool(tab), before, looks)
         stable(before, tab)
-        val until = click(command, owned and hasText(command), before, tab, auto = true)
+        val until = if (finalAdmission) clickFinalWhiteBalance(before, tab)
+            else click(command, owned and hasText(command), before, tab, auto = true)
         // A contradictory command result is decisive. Never navigate to obtain a later replacement.
-        await("new $command notice", until) { p ->
+        await("new $command notice", until, retainDriverSample = finalAdmission) { p ->
             screen(p, after, tab) { nodes ->
                 val actual = outcome(nodes, command)
                 val right = p.eq("notice", listOf(wanted), actual.map { notices[it] })
@@ -1080,6 +1392,37 @@ class AndroidRegularAutoTest {
                 check(Thread.currentThread() === driver && Looper.myLooper() !== Looper.getMainLooper())
                 setup()
                 actions()
+                complete = true
+            }
+        } finally {
+            shutdown()
+        }
+        gate("test body handback")
+    }
+
+    @Test
+    fun ordinaryAutoWhiteBalanceAppliesExactNonzeroGoldenGrade() {
+        try {
+            observe("nonzero white balance body") {
+                check(Thread.currentThread() === driver && Looper.myLooper() !== Looper.getMainLooper())
+                setup(::makeTintedReference)
+                val blank = Expected(1, n, EditHistory())
+                val first = Expected(2, v, EditHistory(listOf(n), emptyList()))
+                val second = Expected(3, g, EditHistory(listOf(n, v), emptyList()))
+                val graded = g.copy(grade = g.grade.copy(
+                    temperature = Float.fromBits(0x3e60e0e4),
+                    tint = Float.fromBits(0x3d90908a)
+                ))
+                val corrected = Expected(4, graded, EditHistory(listOf(n, v, g), emptyList()),
+                    verifyWhiteBalanceBits = true)
+                step = "installed"
+                await("ordered restore") { p -> ui.runOnUiThread { live(p, blank) } }
+                stable(blank)
+                checkSource()
+                look("S01", vintage, blank, first)
+                look("S02", golden, first, second)
+                auto("WB", white, second, corrected, golden, true, finalAdmission = true)
+                gate("ordered actions complete")
                 complete = true
             }
         } finally {
