@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -135,7 +136,7 @@ class GifEmptyOwnerTest {
                         owner = number
                         phase = "seal"
                         gate()
-                        space.sealForRetirement()
+                        space.sealForRetirement(if (number == 2) 3 else 4)
                         gate()
                     }
                     for ((number, space) in ready) {
@@ -240,6 +241,63 @@ class GifEmptyOwnerTest {
         var want = "unread"
         var got = "unread"
         var refused: String? = null
+
+        private var photoTerm: String? = null
+        private var photoResult = "unread"
+        var photoRootCount = -1
+        var photoLiveMatches = -1
+        var photoLiveScanReturned = false
+        var photoFrameCount = -1
+        var photoOwnerChildCount = -1
+        var photoRunner = "skipped"
+
+        fun photoStep(term: String) {
+            photoTerm = term
+            photoResult = "incomplete"
+        }
+
+        fun photoReturned(result: String) {
+            photoResult = result
+        }
+
+        inline fun photoCheck(term: String, block: () -> Boolean): Boolean {
+            photoStep(term)
+            val ok = block()
+            photoReturned(if (ok) "true" else "false")
+            return ok
+        }
+
+        fun photoEvidence(failure: Throwable): String {
+            val term = photoTerm ?: return " photoCensus=skipped"
+            val liveCount = when {
+                photoLiveMatches < 0 -> "skipped"
+                photoLiveScanReturned -> photoLiveMatches.toString()
+                term == "current-root-single" && photoLiveMatches == 0 &&
+                    failure is NoSuchElementException -> "0"
+                else -> "prefix:$photoLiveMatches"
+            }
+            val roots = when {
+                photoRootCount >= 0 -> photoRootCount.toString()
+                term == "unmerged-root-count" -> "incomplete"
+                else -> "skipped"
+            }
+            val frames = when {
+                photoFrameCount >= 0 -> photoFrameCount.toString()
+                term == "frame-count" -> "incomplete"
+                else -> "skipped"
+            }
+            val ownerChildren = when {
+                photoOwnerChildCount >= 0 -> photoOwnerChildCount.toString()
+                term == "owner-child-count" && photoResult == "false" -> "absent"
+                term == "owner-child-count" -> "incomplete"
+                else -> "skipped"
+            }
+            val later = if (term == "main-returned") "none" else "not-reached"
+            return " photoCensus=$term photoResult=$photoResult photoRootCount=$roots " +
+                "photoLiveMatches=$liveCount photoFrameCount=$frames photoCountAt=unknown photoLater=$later " +
+                "photoOwnerChildCount=$ownerChildren photoRunner=$photoRunner"
+        }
+
         fun <T> read(name: String, block: () -> T): T {
             term = name
             want = "return"
@@ -276,7 +334,10 @@ class GifEmptyOwnerTest {
     }
 
     // Only labels, counts, time and comparisons. A throwing operation is never a negative sample.
-    private fun await(label: String, draining: Boolean = false, stop: Long = until, body: Sample.() -> Boolean) {
+    private fun await(
+        label: String, draining: Boolean = false, stop: Long = until,
+        reportPhotoFrames: Boolean = false, body: Sample.() -> Boolean
+    ) {
         val id = ++occurrence
         phase = label
         val limit = minOf(stop, now() + 15_000L)
@@ -294,11 +355,12 @@ class GifEmptyOwnerTest {
             val seen = now()
             fail(t)
             runCatching {
+                val photo = if (reportPhotoFrames) sample.photoEvidence(t) else ""
                 t.addSuppressed(AssertionError("owner=$owner wait=$label occurrence=$id started=$started " +
                     "finished=$finished state=$state point=$point term=${sample.term} " +
                     "expected=${sample.want} actual=${sample.got} refused=${sample.refused ?: "none"} " +
                     "first=$earliest firstAt=$firstAt last=$latest lastAt=$latestAt " +
-                    "completed=$completedAt seen=$seen limit=$limit dispatch=$dispatch"))
+                    "completed=$completedAt seen=$seen limit=$limit dispatch=$dispatch$photo"))
             }
             throw t
         }
@@ -522,7 +584,7 @@ class GifEmptyOwnerTest {
             val start = entry(pair, b.id)
             return when (revision) {
                 1 -> GifUndoStack(listOf(start))
-                2 -> GifUndoStack(listOf(start, entry(one, a.id)))
+                2, 4 -> GifUndoStack(listOf(start, entry(one, a.id)))
                 3 -> GifUndoStack(listOf(start), listOf(entry(zero, null)))
                 else -> error("unexpected revision")
             }
@@ -586,7 +648,7 @@ class GifEmptyOwnerTest {
                             mapOf(GifRootRecoveryStore.SourceKey(person.ownerId, uri.toString()) to
                                 GifRootRecoveryStore.Fingerprint(pixels.size.toLong(), digest(pixels)))
                         }
-                        val doc = if (revision == 2) zero else one
+                        val doc = if (revision == 2 || revision == 4) zero else one
                         val s = c.session
                         check(same("revision", revision.toLong(), c.revision) &&
                             same("owner", true, s.identity == person) && same("saved", true, s.savedName == name) &&
@@ -604,8 +666,8 @@ class GifEmptyOwnerTest {
             }
         }
 
-        fun sealForRetirement() {
-            check(accepted == 3)
+        fun sealForRetirement(revision: Int) {
+            check(accepted == revision)
             check(serving.compareAndSet(true, false))
             check(borrowed.isNotEmpty() && borrowed.none { it.valid() })
         }
@@ -674,7 +736,11 @@ class GifEmptyOwnerTest {
         private val dialog = hasAnyAncestor(isDialog())
         private val document = mutableStateOf(space.pair)
         private val session = mutableStateOf(space.seed)
-        private val changes = listOf(space.one, space.zero, if (delete) GifDocument() else space.one)
+        private val changes = if (delete) {
+            listOf(space.one, space.zero, GifDocument())
+        } else {
+            listOf(space.one, space.zero, space.one, space.zero)
+        }
         private var calls = 0
         private var video: GifWorkspaceSession? = null
         private val parent = Job()
@@ -739,6 +805,11 @@ class GifEmptyOwnerTest {
                                         active()
                                         check(calls < changes.size && next == changes[calls]) {
                                             "wrong document transition $calls"
+                                        }
+                                        if (!delete && calls == 3) {
+                                            check(dispatch == "redo-enqueued" || dispatch == "redo-returned") {
+                                                "fourth Photos publication before timely completed Redo enqueue"
+                                            }
                                         }
                                         calls++
                                         document.value = next
@@ -872,10 +943,122 @@ class GifEmptyOwnerTest {
             }
         }
 
+        // This is the census Main hop. Keep the other owner checks on their original route.
+        private fun Sample.emptyPhotosOwnerActive() {
+            photoStep("owner-gate")
+            gate()
+            check(photoCheck("owner-entered") { entered } &&
+                photoCheck("owner-not-disposed") { !disposed } &&
+                emptyPhotosOwnerAttached() &&
+                photoCheck("owner-parent-active") { parent.isActive } &&
+                photoCheck("owner-runner-active") {
+                    photoRunner = "incomplete"
+                    val currentRunner = runner
+                    if (currentRunner == null) {
+                        photoRunner = "absent"
+                        false
+                    } else {
+                        val active = currentRunner.isActive
+                        photoRunner = if (active) "true" else "false"
+                        active
+                    }
+                })
+        }
+
+        private fun Sample.emptyPhotosOwnerAttached(): Boolean {
+            photoStep("owner-child")
+            val child = view
+            if (child == null) {
+                photoReturned("false")
+                return false
+            }
+            photoReturned("true")
+            return photoCheck("owner-token-present") { token != null } &&
+                photoCheck("owner-child-window") { child.windowToken === token } &&
+                photoCheck("owner-child-attached") { child.isAttachedToWindow } &&
+                photoCheck("owner-child-parent") { child.parent === content } &&
+                photoCheck("owner-child-count") {
+                    val host = content
+                    if (host == null) false else {
+                        val count = host.childCount
+                        photoOwnerChildCount = count
+                        count == 1
+                    }
+                } &&
+                photoCheck("owner-activity-content") {
+                    activity.findViewById<ViewGroup>(android.R.id.content) === content
+                } &&
+                photoCheck("owner-activity-not-finishing") { !activity.isFinishing } &&
+                photoCheck("owner-activity-not-destroyed") { !activity.isDestroyed }
+        }
+
+        private fun Sample.emptyPhotoFrames(): Boolean {
+            val scope = present("empty-photos-root") {
+                photoStep("unmerged-root-fetch")
+                val nodes = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes()
+                photoStep("unmerged-root-count")
+                val count = nodes.size
+                photoRootCount = count
+                photoReturned(if (count == 1) "true" else "false")
+                if (count == 1) {
+                    photoStep("unmerged-root-node")
+                    nodes[0]
+                } else null
+            }
+            return read("empty-photos-current-frame-census") {
+                photoStep("main-bridge")
+                val observed = rule.runOnUiThread {
+                    emptyPhotosOwnerActive()
+                    photoStep("scope-root")
+                    val scopeRoot = scope.root as? ViewRootForTest
+                    photoReturned(if (scopeRoot != null) "true" else "false")
+                    val root = checkNotNull(scopeRoot)
+                    check(photoCheck("root-parent") { root.view.parent === view } &&
+                        photoCheck("root-window") { root.view.windowToken === token } &&
+                        photoCheck("root-shown") { root.view.isShown } &&
+                        photoCheck("root-focus") { root.view.hasWindowFocus() } &&
+                        photoCheck("root-resumed") { root.isLifecycleInResumedState })
+                    photoStep("current-unmerged-nodes")
+                    val current = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+                    photoLiveMatches = 0
+                    photoStep("current-root-single")
+                    // single stops at the second hit. Only retain the prefix if it throws.
+                    val live = current.single {
+                        photoStep("current-root-match")
+                        val matches = hasTestTag(tag).matches(it)
+                        if (matches) photoLiveMatches++
+                        photoStep("current-root-single")
+                        matches
+                    }
+                    photoLiveScanReturned = true
+                    check(photoCheck("live-id") { live.id == scope.id } &&
+                        photoCheck("live-layout") { live.layoutInfo === scope.layoutInfo } &&
+                        photoCheck("live-attached") { live.layoutInfo.isAttached } &&
+                        photoCheck("live-placed") { live.layoutInfo.isPlaced })
+                    photoStep("frame-caption")
+                    val frameCaption = Regex("Photo [1-9][0-9]*")
+                    photoStep("frame-count")
+                    val frames = current.count { node ->
+                        home.matches(node) && node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                            .any { frameCaption.matches(it.text) }
+                    }
+                    photoFrameCount = frames
+                    photoReturned(if (frames == 0) "true" else "false")
+                    requireSame("empty-photos-frame-chips", 0, frames)
+                    photoStep("main-body-return")
+                    true
+                }
+                photoStep("main-returned")
+                photoReturned("true")
+                observed
+            }
+        }
+
         private fun surface(count: Int) {
             val fresh = delete && count == 3
-            val photos = when (count) { 0 -> 2; 2 -> 0; else -> if (fresh) 0 else 1 }
-            await("surface-$count") {
+            val emptyPhotos = !delete && (count == 2 || count == 4)
+            val photos = when (count) { 0 -> 2; 2, 4 -> 0; else -> if (fresh) 0 else 1 }
+            await("surface-$count", reportPhotoFrames = emptyPhotos) {
                 scoped(count) && quantity("popup", isPopup(), 0) && quantity("dialog", isDialog(), 0) &&
                     button("options", options, true) && button("undo", undo, count > 0 && !fresh) &&
                     button("redo", redo, !delete && count == 3) &&
@@ -887,7 +1070,7 @@ class GifEmptyOwnerTest {
                             quantity("second", home and hasText("Photo 2"), if (photos == 2) 1 else 0)
                         else -> quantity("remove", remove, 0) &&
                             quantity("sequence", home and hasText("Photo sequence"), if (fresh) 0 else 1) &&
-                            emptyFooter(fresh) &&
+                            emptyFooter(fresh) && (!emptyPhotos || emptyPhotoFrames()) &&
                             quantity("video", home and hasText("Use Options to open a video, GIF or saved project."),
                                 if (fresh) 1 else 0)
                     }
@@ -913,6 +1096,59 @@ class GifEmptyOwnerTest {
             dispatch = "$label-issued"
             target.performClick()
             dispatch = "$label-returned"
+            gate()
+        }
+
+        private fun redoRestoredPhoto() {
+            phase = "redo-recipient"
+            gate()
+            val header = home and hasTestTag("workspace-header")
+            val target = redo and hasAnyAncestor(header)
+            val currentHeader = rule.onNode(header).fetchSemanticsNode()
+            val current = rule.onNode(target).fetchSemanticsNode()
+            val bounds = rule.runOnUiThread {
+                active()
+                current.boundsInRoot.also { check(!it.isEmpty) }
+            }
+            val pinned = target and SemanticsMatcher("current owned Photos Redo receiver") { node ->
+                active()
+                check(!delete && calls == 3 && document.value == space.one &&
+                    session.value === space.seed && video == null) { "Redo requires the restored Photos visit" }
+                val host = checkNotNull(node.root as? ViewRootForTest)
+                check(node.root === current.root && sameNode(node, current) &&
+                    host.view.parent === view && host.view.windowToken === token &&
+                    host.view.isShown && host.view.hasWindowFocus() && host.isLifecycleInResumedState)
+                val liveHeader = generateSequence(node.parent) { it.parent }.single { header.matches(it) }
+                check(sameNode(liveHeader, currentHeader) &&
+                    liveHeader.layoutInfo.isAttached && liveHeader.layoutInfo.isPlaced)
+                val origin = node.positionInRoot
+                val paint = Rect(origin.x, origin.y, origin.x + node.size.width, origin.y + node.size.height)
+                check(node.layoutInfo.isAttached && node.layoutInfo.isPlaced && node.boundsInRoot == bounds &&
+                    paint == bounds && node.config.getOrNull(SemanticsProperties.Role) == Role.Button &&
+                    SemanticsProperties.Disabled !in node.config &&
+                    node.config.getOrNull(SemanticsActions.OnClick)?.action != null)
+                true
+            }
+            phase = "redo-admission"
+            dispatch = "redo-ready"
+            val bound = rule.onNode(pinned)
+            bound.assertIsDisplayed().assertIsEnabled()
+            gate()
+            bound.performTouchInput {
+                protect {
+                    gate()
+                    check(dispatch == "redo-ready") { "Redo touch already started" }
+                    gate()
+                    dispatch = "redo-enqueue-entered"
+                    this.click()
+                    dispatch = "redo-enqueue-returned"
+                    gate()
+                    // Input is flushed during scope disposal, after the queue call returns.
+                    dispatch = "redo-enqueued"
+                }
+            }
+            check(dispatch == "redo-enqueued")
+            dispatch = "redo-returned"
             gate()
         }
 
@@ -1357,6 +1593,9 @@ class GifEmptyOwnerTest {
                 click("undo", undo)
                 surface(3)
                 space.checkpoint(3)
+                redoRestoredPhoto()
+                surface(4)
+                space.checkpoint(4)
                 return
             }
             confirm(cancel = true)
@@ -1456,7 +1695,7 @@ class GifEmptyOwnerTest {
             try {
                 route?.drain()
                 gate()
-                space.checkpoint(3, marker = number == 2, advance = false)
+                space.checkpoint(if (number == 2) 3 else 4, marker = number == 2, advance = false)
                 gate()
                 ready.add(number to space)
                 handed = true
