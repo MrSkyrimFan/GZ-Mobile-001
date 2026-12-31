@@ -9,6 +9,7 @@ import android.content.SharedPreferences
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.CancellationSignal
@@ -325,6 +326,72 @@ class AndroidRegularAutoTest {
         } finally { bitmap.recycle() }
     }
 
+    private fun releaseReferenceBitmap(bitmap: Bitmap, label: String, until: Long) {
+        duty(label) {
+            gate("$label admission", until, closing = true)
+            bitmap.recycle()
+            gate("$label returned", until, closing = true)
+        }
+    }
+
+    private fun makeTintedReference(until: Long): ByteArray = observe("tinted reference") {
+        gate("reference allocation", until)
+        val pixels = IntArray(64 * 64) { Color.BLACK }
+        val colored = Color.rgb(120, 128, 148)
+        for (row in 0 until 6) pixels.fill(colored, row * 64, row * 64 + 10)
+        val bitmap = Bitmap.createBitmap(pixels, 64, 64, Bitmap.Config.ARGB_8888)
+        val encoded = try {
+            observe("encode reference") {
+                gate("reference bitmap returned", until)
+                val out = object : ByteArrayOutputStream(4096) {
+                    override fun write(value: Int) {
+                        observe("bounded PNG byte") { check(size() < 4096) }
+                        super.write(value)
+                    }
+
+                    override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                        observe("bounded PNG block") { check(length in 0..(4096 - size())) }
+                        super.write(buffer, offset, length)
+                    }
+                }
+                gate("reference encode admission", until)
+                val compressed = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                gate("reference encode returned", until)
+                check(compressed && out.size() in 1..4096)
+                out.toByteArray()
+            }
+        } finally {
+            releaseReferenceBitmap(bitmap, "encoded reference bitmap recycle", until)
+        }
+
+        val options = BitmapFactory.Options().apply {
+            inScaled = false
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        gate("reference decode admission", until)
+        val decoded = BitmapFactory.decodeByteArray(encoded, 0, encoded.size, options)
+        try {
+            observe("compare decoded reference pixels") {
+                gate("reference decode returned", until)
+                val image = checkNotNull(decoded)
+                check(image.width == 64 && image.height == 64)
+                val decodedPixels = IntArray(64 * 64)
+                gate("reference pixel read admission", until)
+                image.getPixels(decodedPixels, 0, 64, 0, 0, 64, 64)
+                gate("reference pixel read returned", until)
+                for (index in decodedPixels.indices) {
+                    val expected = if (index % 64 < 10 && index / 64 < 6) 0xff788094.toInt() else 0xff000000.toInt()
+                    check(decodedPixels[index] == expected) { "Reference pixel mismatch at index=$index" }
+                }
+                gate("reference comparison returned", until)
+            }
+        } finally {
+            if (decoded != null) releaseReferenceBitmap(decoded, "decoded reference bitmap recycle", until)
+        }
+        gate("verified reference returned", until)
+        encoded
+    }
+
     // The wrapped resolver never delegates. One tiny PNG fits in the empty pipe before transfer.
     private inner class Source : ContentProvider() {
         override fun onCreate() = true
@@ -465,12 +532,12 @@ class AndroidRegularAutoTest {
     private val t = n.copy(grade = Grade(temperature = .34f, vibrance = .22f))
     private fun state(value: NativeRegularState) = NativeWorkState(rootId, NativeWorkMode.REGULAR, value, null, null)
 
-    private fun setup() {
+    private fun setup(source: ((Long) -> ByteArray)? = null) {
         val until = cap()
         gate("setup", until)
         activity = ui.activity
         gate("activity acquired", until)
-        bytes = makeGray()
+        bytes = source?.invoke(until) ?: makeGray()
         isolate(until)
         val proof = ProMaskSourceRef(digest(bytes), bytes.size.toLong(), ProPixelSize(64, 64))
         seed = NativeRegularState(ownerId, sourceId, 0L, 1L, uri, n, n, n, n, EditHistory(), null,
@@ -532,7 +599,12 @@ class AndroidRegularAutoTest {
         gate("mount returned", until)
     }
 
-    private data class Expected(val number: Long, val doc: EditDocument, val history: EditHistory)
+    private data class Expected(
+        val number: Long,
+        val doc: EditDocument,
+        val history: EditHistory,
+        val verifyWhiteBalanceBits: Boolean = false
+    )
     private val looks = "Looks"
     private val vintage = "Preset look Vintage"
     private val golden = "Preset look Golden"
@@ -698,6 +770,12 @@ class AndroidRegularAutoTest {
         else -> "other"
     }
 
+    private fun whiteBalanceBits(grade: Grade): Pair<String, String> {
+        val temperature = Integer.toHexString(grade.temperature.toRawBits()).padStart(8, '0')
+        val tint = Integer.toHexString(grade.tint.toRawBits()).padStart(8, '0')
+        return temperature to tint
+    }
+
     private fun probeRecord(p: Probe, expected: Expected, tab: String): Boolean {
         // Recover to an active reference, read its immutable record, then bracket the live UI with that reference.
         p.at("active record")
@@ -722,8 +800,16 @@ class AndroidRegularAutoTest {
             !p.eq("same source", true, item.sourceId == sourceId && item.uri == uri &&
                 item.ordinaryOriginalProof == seed.ordinaryOriginalProof) ||
             !p.eq("source revision", 0L, item.sourceRevision) ||
-            !p.eq("stored revision", expected.number, item.contentRevision) ||
-            !p.eq("document", codeOf(expected.doc), codeOf(item.document)) ||
+            !p.eq("stored revision", expected.number, item.contentRevision)) return false
+        if (expected.verifyWhiteBalanceBits) {
+            p.at("stored white balance Temperature/Tint bits")
+            val wantedGrade = expected.doc.grade
+            val actualGrade = item.document.grade
+            val wantedBits = whiteBalanceBits(wantedGrade)
+            val actualBits = whiteBalanceBits(actualGrade)
+            if (!p.eq("stored white balance Temperature/Tint bits", wantedBits, actualBits)) return false
+        }
+        if (!p.eq("document", codeOf(expected.doc), codeOf(item.document)) ||
             !p.eq("undo", expected.history.undo.map(::codeOf), item.history.undo.map(::codeOf)) ||
             !p.eq("redo", expected.history.redo.map(::codeOf), item.history.redo.map(::codeOf)) ||
             !p.eq("full record", true, item == seed.copy(document = expected.doc, history = expected.history,
@@ -1080,6 +1166,37 @@ class AndroidRegularAutoTest {
                 check(Thread.currentThread() === driver && Looper.myLooper() !== Looper.getMainLooper())
                 setup()
                 actions()
+                complete = true
+            }
+        } finally {
+            shutdown()
+        }
+        gate("test body handback")
+    }
+
+    @Test
+    fun ordinaryAutoWhiteBalanceAppliesExactNonzeroGoldenGrade() {
+        try {
+            observe("nonzero white balance body") {
+                check(Thread.currentThread() === driver && Looper.myLooper() !== Looper.getMainLooper())
+                setup(::makeTintedReference)
+                val blank = Expected(1, n, EditHistory())
+                val first = Expected(2, v, EditHistory(listOf(n), emptyList()))
+                val second = Expected(3, g, EditHistory(listOf(n, v), emptyList()))
+                val graded = g.copy(grade = g.grade.copy(
+                    temperature = Float.fromBits(0x3e60e0e4),
+                    tint = Float.fromBits(0x3d90908a)
+                ))
+                val corrected = Expected(4, graded, EditHistory(listOf(n, v, g), emptyList()),
+                    verifyWhiteBalanceBits = true)
+                step = "installed"
+                await("ordered restore") { p -> ui.runOnUiThread { live(p, blank) } }
+                stable(blank)
+                checkSource()
+                look("S01", vintage, blank, first)
+                look("S02", golden, first, second)
+                auto("WB", white, second, corrected, golden, true)
+                gate("ordered actions complete")
                 complete = true
             }
         } finally {
