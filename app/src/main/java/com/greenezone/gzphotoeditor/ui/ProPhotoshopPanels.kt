@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +16,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -251,6 +254,7 @@ internal fun ProBlendPanel(
     ProBlendPanel(layer, backdrop, guidance, enabled, onMode, onOpacity, onOpacityDone, null)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProBlendPanel(
     layer: ProLayer,
@@ -299,12 +303,29 @@ internal fun ProBlendPanel(
         }
         val percentage = (layer.opacity * 100).roundToInt().toString() + "%"
         Text("Layer opacity · " + percentage, color = EditorMuted, fontSize = 12.sp)
-        Slider(value = layer.opacity, enabled = enabled, onValueChange = onOpacity,
+        val opacityInteractions = remember { MutableInteractionSource() }
+        val opacityColors = SliderDefaults.colors()
+        Slider(
+            value = layer.opacity,
+            enabled = enabled,
+            onValueChange = onOpacity,
             onValueChangeFinished = onOpacityDone,
             modifier = Modifier.fillMaxWidth().testTag("pro-layer-opacity").semantics {
                 contentDescription = "Layer opacity"
                 stateDescription = percentage
-            })
+            },
+            interactionSource = opacityInteractions,
+            colors = opacityColors,
+            thumb = {
+                Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                    SliderDefaults.Thumb(
+                        interactionSource = opacityInteractions,
+                        colors = opacityColors,
+                        enabled = enabled
+                    )
+                }
+            }
+        )
     }
 }
 
