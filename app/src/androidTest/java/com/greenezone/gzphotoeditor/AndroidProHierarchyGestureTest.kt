@@ -358,34 +358,160 @@ class AndroidProHierarchyGestureTest {
         restore("Redo", undone, replacementEntry, afterReplace)
     }
 
-    @Test fun replaceRefusesDiscardedLeafUnlockAndIgnoresLockedSibling() = withWork { work, _ ->
-        val ids = openReplacementPhotos(work)
+    @Test fun replaceRefusesDiscardedLeafUnlockAndIgnoresLockedSibling() = withReplaceWork { work, report ->
+        val ids = openReplacementPhotos(work, report)
+        assertEquals(2, ids.distinct().size)
+        val (siblingId, targetId) = ids
+        val originalBlue = bytes(work.blue)
+        val originalRed = bytes(work.red)
+        val topologyTerms = listOf(
+            "photo count", "photo kind", "photo identities", "layer tree", "root count",
+            "sibling direct leaf", "target direct leaf", "root identities",
+            "sibling locked", "target locked", "sibling editable", "target editable"
+        )
+
+        fun directLeaves(
+            document: ProDocument, siblingLocked: Boolean, targetLocked: Boolean, sample: ReplaceSample
+        ): Boolean {
+            val photos = document.layers
+            if (!sample.observe("photo count", 2) { term -> term.result(photos.size, photos.size == 2) }) return false
+            if (!sample.observe("photo kind", "two image layers") { term ->
+                val matches = photos.all { it.kind == ProLayerKind.IMAGE }
+                term.result(if (matches) "two image layers" else "different", matches)
+            }) return false
+            if (!sample.observe("photo identities", "original sibling then target") { term ->
+                val matches = photos.map { it.layerId } == ids
+                term.result(if (matches) "matches" else "different", matches)
+            }) return false
+            val tree = sample.capture("layer tree", "present") { document.layerTree } ?: return false
+            val roots = tree.roots
+            if (!sample.observe("root count", 2) { term -> term.result(roots.size, roots.size == 2) }) return false
+            val sibling = sample.capture("sibling direct leaf", "direct layer", "direct layer", "non-layer") {
+                roots[0] as? ProLayerNode.Layer
+            } ?: return false
+            val target = sample.capture("target direct leaf", "direct layer", "direct layer", "non-layer") {
+                roots[1] as? ProLayerNode.Layer
+            } ?: return false
+            return sample.observe("root identities", "original sibling then target") { term ->
+                val matches = sibling.id == siblingId && target.id == targetId
+                term.result(if (matches) "matches" else "different", matches)
+            } && sample.observe("sibling locked", siblingLocked) { term ->
+                val locked = sibling.locked
+                term.result(locked, locked == siblingLocked)
+            } && sample.observe("target locked", targetLocked) { term ->
+                val locked = target.locked
+                term.result(locked, locked == targetLocked)
+            } && sample.observe("sibling editable", !siblingLocked) { term ->
+                val editable = tree.canEdit(siblingId)
+                term.result(editable, editable != siblingLocked)
+            } && sample.observe("target editable", !targetLocked) { term ->
+                val editable = tree.canEdit(targetId)
+                term.result(editable, editable != targetLocked)
+            }
+        }
+
+        fun assertDirectLeaves(phase: String, document: ProDocument, siblingLocked: Boolean, targetLocked: Boolean) {
+            report.stage(phase)
+            val sample = ReplaceSample(1, topologyTerms)
+            val accepted = directLeaves(document, siblingLocked, targetLocked, sample)
+            sample.matches = accepted
+            if (!accepted) {
+                throw AssertionError("$phase ${sample.report()}")
+            }
+        }
+
+        fun awaitDirectLeaves(phase: String, siblingLocked: Boolean, targetLocked: Boolean) {
+            replaceWait(report, phase, topologyTerms) { sample ->
+                directLeaves(work.document.value, siblingLocked, targetLocked, sample)
+            }
+        }
+
+        fun assertSelectedTarget(current: Snapshot) {
+            val selected = current.session.selectedLayer
+            assertEquals(targetId, current.document.layers.getOrNull(selected)?.layerId)
+            rule.onNodeWithTag("pro-layer-$selected").assertIsSelected()
+        }
+
+        report.stage("Ordinary photo identities before first Lock")
+        val beforeLock = snapshot(work).document
+        assertNull("The ordinary photo setup is flat before Lock", beforeLock.layerTree)
+        assertEquals(ids, beforeLock.layers.map { it.layerId })
+        assertEquals(listOf(work.blue.toString(), work.red.toString()), beforeLock.layers.map { it.uri })
+        assertTrue("Expected two ordinary image layers before Lock", beforeLock.layers.all {
+            it.kind == ProLayerKind.IMAGE && it.precisionPng16 == null && it.originalIdentity == null
+        })
+        report.stage("Direct target lock touches")
         tapTag("pro-layer-1")
         tapTag("pro-layer-lock")
-        rule.waitUntil(15_000) { work.document.value.layerTree?.canEdit(ids.last()) == false }
+        awaitDirectLeaves("Direct target lock publication", false, true)
         rule.onNodeWithText("Replace image", substring = false).assertDoesNotExist()
-        saveReplacementBaseline(work)
+        saveReplacementBaseline(work, report)
+        val locked = snapshot(work)
+        assertSelectedTarget(locked)
+        val savedLocked = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(savedLocked.project, locked.session.saveTarget.savedRef)
+        assertEquals(locked.document, savedLocked.content.document)
+        assertDirectLeaves("Save 1 saved direct target lock", savedLocked.content.document, false, true)
 
+        report.stage("Unsaved direct target unlock touch")
         tapTag("pro-layer-lock")
-        rule.waitUntil(15_000) { work.document.value.layerTree?.canEdit(ids.last()) == true }
-        assertDiscardedUnlockRefused(work, ids.last())
+        awaitDirectLeaves("Unsaved direct target unlock publication", false, false)
+        val unlocked = snapshot(work)
+        assertDirectLeaves("Unsaved unlock live direct leaves", unlocked.document, false, false)
+        assertSelectedTarget(unlocked)
+        assertEquals(savedLocked.project, unlocked.session.saveTarget.savedRef)
+        assertEquals(savedLocked, ProStore.loadNamed(work.context, work.name))
+        assertDiscardedUnlockRefused(work, targetId, report)
+        assertEquals(savedLocked, ProStore.loadNamed(work.context, work.name))
+        assertArrayEquals(originalBlue, bytes(work.blue))
+        assertArrayEquals(originalRed, bytes(work.red))
 
+        report.stage("Unrelated direct sibling lock touches")
         tapTag("pro-layer-0")
         tapTag("pro-layer-lock")
-        rule.waitUntil(15_000) { work.document.value.layerTree?.canEdit(ids.first()) == false }
+        awaitDirectLeaves("Unrelated direct sibling lock publication", true, false)
         tapTag("pro-layer-1")
-        saveReplacementBaseline(work)
+        saveReplacementBaseline(work, report)
         val clean = snapshot(work)
-        val tree = requireNotNull(clean.document.layerTree)
-        assertFalse(tree.canEdit(ids.first()))
-        assertTrue(tree.canEdit(ids.last()))
+        assertSelectedTarget(clean)
+        assertDirectLeaves("Save 2 live sibling-only direct lock", clean.document, true, false)
+        val savedBeforeRename = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(savedBeforeRename.project, clean.session.saveTarget.savedRef)
+        assertEquals(clean.document, savedBeforeRename.content.document)
+        assertDirectLeaves("Save 2 saved sibling-only direct lock", savedBeforeRename.content.document, true, false)
+        val cleanTarget = clean.document.layers.last()
+        val dirtyName = "Unsaved photo name"
+        assertNotEquals(dirtyName, cleanTarget.name)
 
+        report.stage("Unsaved Rename touches")
         tapText("Rename", scroll = true)
-        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Unsaved photo name")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(dirtyName)
         tapDialogSave()
-        rule.waitUntil(15_000) { work.document.value.layers.last().name == "Unsaved photo name" }
+        replaceWait(report, "Unsaved Rename publication", topologyTerms + "target name") { sample ->
+            val document = work.document.value
+            directLeaves(document, true, false, sample) && sample.observe("target name", dirtyName) { term ->
+                val matches = document.layers.last().name == dirtyName
+                term.result(if (matches) "matches" else "different", matches)
+            }
+        }
+        report.stage("Unsaved Rename and earlier named-record assertions")
         val dirty = snapshot(work)
-        assertReplacementUsesRetainedPhoto(work, clean, dirty, discard = true)
+        assertSelectedTarget(dirty)
+        assertEquals(cleanTarget.copy(name = dirtyName), dirty.document.layers.last())
+        assertEquals(clean.document.layers.first(), dirty.document.layers.first())
+        assertEquals(savedBeforeRename.project, dirty.session.saveTarget.savedRef)
+        assertEquals(savedBeforeRename, ProStore.loadNamed(work.context, work.name))
+        assertReplacementUsesRetainedPhoto(work, clean, dirty, discard = true, report = report)
+
+        val replaced = snapshot(work)
+        assertDirectLeaves("Retained recipient and unchanged direct sibling", replaced.document, true, false)
+        assertSelectedTarget(replaced)
+        assertEquals(clean.document.layers.first(), replaced.document.layers.first())
+        assertEquals(cleanTarget.name, replaced.document.layers.last().name)
+        assertEquals(savedBeforeRename.project, replaced.session.saveTarget.savedRef)
+        assertEquals(savedBeforeRename, ProStore.loadNamed(work.context, work.name))
+        assertArrayEquals(originalBlue, bytes(work.blue))
+        assertArrayEquals(originalRed, bytes(work.red))
     }
 
     private fun openReplacementPhotos(work: Work, report: ReplaceReport? = null): List<String> {
