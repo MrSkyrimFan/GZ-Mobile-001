@@ -99,16 +99,20 @@ private val gifTopics = listOf(
 
 private val photoTopics = listOf(
     HelpTopic("Work on the photo at full size",
-        "Open a photo and choose a tool from the bottom row. Tap the image to hide the controls and tap again to restore them.",
-        "Pinch to inspect detail. Fit returns to the whole photo. Use Before to compare the original with your edits."),
+        "If no photo is open, choose Options → New Photo. With a photo open, use Tools to choose editing controls. Tap the image to hide or restore the controls.",
+        "Pinch to inspect detail. When Fit canvas is shown, use it to return to the whole photo. Use Before to compare, then Edited to return. If Help is disabled, wait for the current operation or finish the gesture. Finish or dismiss any open picker or prompt first."),
     HelpTopic("Balance light and color",
-        "Start in Light. Adjust Exposure for the whole photo, Highlights for bright regions, and Shadows for dark regions.",
-        "In Color, use Temperature and Tint to correct a color cast. Mix changes one color family. Curves lets you change shadows, midtones and highlights in RGB or a single color channel."),
+        "For a standard photo, use Light to adjust Exposure for the whole photo, Highlights for bright regions, and Shadows for dark regions.",
+        "In standard Color, use Temperature and Tint to correct a cast. Mix changes one color family and Curves adjusts tones in RGB or one channel. In Develop, use Color mixer, Master curve or RGB curves."),
     HelpTopic("Blur or cover a private detail",
-        "Open Blur & cover to obscure a face or detail. Position a region or paint with a brush. Inspect the entire area before exporting."),
+        "In the standard photo tools, open Blur & cover to obscure a face or detail. Position a region or paint with a brush. Inspect the entire area before exporting."),
     HelpTopic("Save a look, project or finished image",
-        "Looks → Save my look stores the grade for another photo. Options → Save project keeps this photo’s editable settings. Save project as… creates a separate named project. Keep the original photo on your device.",
-        "Options → Export image… creates a new image. For an exact platform size choose its preset. Fit preserves the whole photo and Fill crops the edges to cover the frame.")
+        "For a standard photo, Looks → Save my look stores the grade. In standalone Photo, Options → Save project keeps the photo editable. " +
+            "Save project as… creates a separate named project when you use an unused name. In a collage photo, Options → Save photo project keeps the photo editable. " +
+            "Save photo project as… creates a separate named photo project when you use an unused name. If the name already exists, choose Replace to replace the saved project or Cancel to keep it. Keep the original photo on your device.",
+        "Use Options → Export image… for an ordinary standalone copy. For fixed dimensions, choose a preset or custom size. Fit preserves the whole photo and Fill can crop the edges.\n" +
+            "After Done returns you to the collage, choose Options → Export image… in the collage.\n" +
+            "For HDR, choose Export HDR PQ PNG… for HDR or Export tone-mapped SDR… for SDR. For other precision photos, Export image… writes a 16-bit PNG. Choose Export 16-bit TIFF… for TIFF.")
 )
 
 @Composable

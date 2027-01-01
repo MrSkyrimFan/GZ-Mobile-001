@@ -9,6 +9,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.greenezone.gzphotoeditor.ui.EditorWorkspaceHeader
 import com.greenezone.gzphotoeditor.ui.GifHelpDialog
+import com.greenezone.gzphotoeditor.ui.PhotoHelpDialog
 import com.greenezone.gzphotoeditor.ui.ProHelpDialog
 import com.greenezone.gzphotoeditor.ui.WorkspaceCommand
 import com.greenezone.gzphotoeditor.ui.WorkspaceCommandId
@@ -105,5 +106,41 @@ class WorkspaceHelpTest {
         visibleHelp("Options → New photo sequence")
         visibleHelp("Options → Add photos…")
         visibleHelp("Options → Open project… to reopen a saved photo sequence.")
+    }
+
+    @Test fun photoHelpExplainsExportRoutesAndReturnsToFilteredTopics() {
+        var dismissed = false
+        rule.setContent { MaterialTheme { PhotoHelpDialog { dismissed = true } } }
+        rule.onNodeWithText("Photo editing help", substring = false).assertIsDisplayed()
+        rule.onNodeWithText("Work on the photo at full size", substring = false).performClick()
+        rule.onNodeWithText("If no photo is open, choose Options → New Photo", substring = true)
+            .assertExists()
+        rule.onNodeWithText("If Help is disabled, wait for the current operation or finish the gesture", substring = true)
+            .assertExists()
+        rule.onNodeWithText("When Fit canvas is shown, use it to return to the whole photo", substring = true)
+            .assertExists()
+        rule.onNodeWithText("All topics", substring = false).performClick()
+
+        rule.onNode(hasSetTextAction()).performTextInput("tone-mapped SDR")
+        val saveTopic = "Save a look, project or finished image"
+        rule.onNodeWithText(saveTopic, substring = false).performScrollTo().performClick()
+        listOf(
+            "Use Options → Export image… for an ordinary standalone copy",
+            "Fit preserves the whole photo and Fill can crop the edges",
+            "In a collage photo, Options → Save photo project keeps the photo editable",
+            "Save project as… creates a separate named project when you use an unused name",
+            "Save photo project as… creates a separate named photo project when you use an unused name",
+            "If the name already exists, choose Replace to replace the saved project or Cancel to keep it",
+            "After Done returns you to the collage, choose Options → Export image… in the collage",
+            "For HDR, choose Export HDR PQ PNG… for HDR or Export tone-mapped SDR… for SDR",
+            "For other precision photos, Export image… writes a 16-bit PNG",
+            "Choose Export 16-bit TIFF… for TIFF"
+        ).forEach { text -> rule.onNodeWithText(text, substring = true).assertExists() }
+
+        rule.onNodeWithText("All topics", substring = false).performClick()
+        rule.onNodeWithText(saveTopic, substring = false).assertExists()
+        rule.onNodeWithText("Work on the photo at full size", substring = false).assertDoesNotExist()
+        rule.onNodeWithText("Close", substring = false).performClick()
+        rule.runOnIdle { check(dismissed) }
     }
 }
