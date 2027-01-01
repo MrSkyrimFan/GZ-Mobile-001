@@ -5,6 +5,9 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,8 +19,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.ProLayeredFormat
 
 /**
  * Use a stable key for the operation so recreation can receive Android's delayed
@@ -64,6 +71,24 @@ internal fun RecoverableExportPicker(
     }
 }
 
+private fun earlierProExportHint(request: PendingExport): String? {
+    if (request.workspace != ExportWorkspace.PRO) return null
+    val layered = ProLayeredFormat.fromMime(request.mime)
+    val description = if (layered != null) {
+        (layered.label to layered.filename).takeIf { (_, name) -> request.filename == name }
+    } else {
+        ImageExportFormat.entries.mapNotNull { format ->
+            val name = "GZEditorPro_Pro.${format.extension}"
+            if (request.mime == format.mime && request.filename == name) {
+                format.label.substringBefore(" · ") to name
+            } else null
+        }.distinct().singleOrNull()
+    }
+    return description?.let { (label, name) ->
+        "Earlier Pro export request: $label\nSuggested name: $name"
+    } ?: "This choice concerns an earlier Pro export request."
+}
+
 @Composable
 internal fun RecoverableExportDialog(
     request: PendingExport,
@@ -71,17 +96,29 @@ internal fun RecoverableExportDialog(
     onDiscard: () -> Unit,
     onDismiss: () -> Unit,
     unavailable: String? = null,
-    failure: String? = null
+    failure: String? = null,
+    modifier: Modifier = Modifier
 ) {
     val message = unavailable ?: when (request.phase) {
         PendingExportPhase.COPYING, PendingExportPhase.DESTINATION_UNCERTAIN ->
             "The previous destination may contain an incomplete or already finished file. Choose a new destination to retry with the saved edits."
         else -> "Your export settings and edits were kept. Choose a destination to try again."
     }
+    val status = if (failure == null) message else failure + "\n\n" + message
+    val hint = earlierProExportHint(request)
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = modifier,
         title = { Text(if (unavailable == null) "Resume export" else "Export recovery unavailable") },
-        text = { Text(if (failure == null) message else failure + "\n\n" + message) },
+        text = {
+            if (hint == null) {
+                Text(status)
+            } else {
+                val body = "$status\n\n$hint"
+                val scroll = remember(body) { ScrollState(0) }
+                Box(Modifier.verticalScroll(scroll)) { Text(body) }
+            }
+        },
         confirmButton = {
             if (unavailable == null) TextButton(onClick = onRetry) { Text("Retry export") }
         },
