@@ -29,6 +29,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Recomposer
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
@@ -107,6 +111,49 @@ class AndroidRegularAutoTest {
     @Volatile private var close = "not started"
     private var complete = false
     private var joined = false
+
+    private enum class LooksPlacementPhase { INITIAL_LOOKS, LIGHT, RETURNED_LOOKS }
+
+    private data class LooksCount(val wanted: Int, val merged: Int, val raw: Int)
+
+    private data class LooksCounts(
+        val save: LooksCount? = null,
+        val lookFiles: LooksCount? = null,
+        val toolsRail: LooksCount? = null,
+        val looksRail: LooksCount? = null
+    )
+
+    private data class LooksPlacementSample(
+        val requested: Int,
+        val cap: Long,
+        val enteredAt: Long?,
+        val reached: String,
+        val firstMismatch: String?,
+        val counts: LooksCounts,
+        val localCensus: Boolean?,
+        val confirmationRequested: Boolean,
+        val bracketMatched: Boolean?,
+        val finishedAt: Long?,
+        val sampleOk: Boolean?,
+        val timing: String?,
+        val returnGateAt: Long?
+    )
+
+    private data class LooksPlacementPhaseReport(
+        val current: LooksPlacementSample,
+        val priorReturned: LooksPlacementSample?,
+        val firstMismatch: LooksPlacementSample?
+    )
+
+    private data class LooksPlacementReport(
+        val initialLooks: LooksPlacementPhaseReport? = null,
+        val light: LooksPlacementPhaseReport? = null,
+        val returnedLooks: LooksPlacementPhaseReport? = null
+    )
+
+    @Volatile private var looksPlacementReport: LooksPlacementReport? = null
+    private var firstLooksPlacementReport: LooksPlacementReport? = null
+
     private fun now() = SystemClock.elapsedRealtime()
     private fun cap() = minOf(end, now() + 10_000L)
 
@@ -119,7 +166,9 @@ class AndroidRegularAutoTest {
         if (prior == null) {
             drain = minOf(end + 15_000L, now() + 15_000L)
             first = "$where step=$step site=$site phase=$phase input=$dispatch wait=$window"
+            val placementAtFirst = looksPlacementReport
             primary = t
+            firstLooksPlacementReport = placementAtFirst
         } else if (prior !== t) {
             try {
                 if (prior.suppressed.none { it === t }) prior.addSuppressed(t)
@@ -161,7 +210,11 @@ class AndroidRegularAutoTest {
     }
 
     // Only bounded terms, counts, clock readings and equality outcomes go into the report.
-    private inner class Probe(val label: String, val until: Long) {
+    private inner class Probe(
+        val label: String,
+        val until: Long,
+        private val looksPhase: LooksPlacementPhase? = null
+    ) {
         private var count = 0
         private var initial = "-"
         private var latestRefusal = "-"
@@ -170,20 +223,99 @@ class AndroidRegularAutoTest {
         private var current = "not entered"
         private var read = "none"
         private var mismatch: String? = null
+        private var looksRequested = 0
+        private var looksEnteredAt: Long? = null
+        private var looksCounts: LooksCounts? = null
+        private var looksCensus: Boolean? = null
+        private var looksConfirmationRequested = false
+        private var looksBracket: Boolean? = null
+        private var looksFinishedAt: Long? = null
+        private var looksSampleOk: Boolean? = null
+        private var looksTiming: String? = null
+        private var looksReturnGateAt: Long? = null
+        private var priorLooksReturned: LooksPlacementSample? = null
+        private var firstLooksMismatch: LooksPlacementSample? = null
+
+        private fun publishLooks() {
+            val phase = looksPhase ?: return
+            val counts = looksCounts ?: return
+            val currentSample = LooksPlacementSample(
+                looksRequested, until, looksEnteredAt, read, mismatch, counts,
+                looksCensus, looksConfirmationRequested, looksBracket, looksFinishedAt,
+                looksSampleOk, looksTiming, looksReturnGateAt
+            )
+            if (firstLooksMismatch == null && mismatch != null) firstLooksMismatch = currentSample
+            val evidence = LooksPlacementPhaseReport(currentSample, priorLooksReturned, firstLooksMismatch)
+            val report = looksPlacementReport ?: LooksPlacementReport()
+            looksPlacementReport = when (phase) {
+                LooksPlacementPhase.INITIAL_LOOKS -> report.copy(initialLooks = evidence)
+                LooksPlacementPhase.LIGHT -> report.copy(light = evidence)
+                LooksPlacementPhase.RETURNED_LOOKS -> report.copy(returnedLooks = evidence)
+            }
+            if (looksReturnGateAt != null) priorLooksReturned = currentSample
+        }
+
         fun publish() {
             window = "$label cap=$until n=$count first=$initial latestRefusal=$latestRefusal " +
                 "last=$last current=$current read=$read"
+            publishLooks()
         }
         fun enter() {
             current = "no entry"
             read = "-"
             mismatch = null
             visibility = ""
+            if (looksPhase != null) {
+                looksRequested = count + 1
+                looksEnteredAt = null
+                looksCounts = LooksCounts()
+                looksCensus = null
+                looksConfirmationRequested = false
+                looksBracket = null
+                looksFinishedAt = null
+                looksSampleOk = null
+                looksTiming = null
+                looksReturnGateAt = null
+            }
             publish()
             val t = gate("$label entry", until)
             count++
             current = "incomplete from $t"
+            if (looksPhase != null) looksEnteredAt = t
             publish()
+        }
+
+        fun looksCount(label: String, name: String, wanted: Int, merged: Int, raw: Int): Boolean {
+            val counts = looksCounts
+            if (counts != null) {
+                val fact = LooksCount(wanted, merged, raw)
+                looksCounts = when (name) {
+                    "Save my look" -> counts.copy(save = fact)
+                    "Look files…" -> counts.copy(lookFiles = fact)
+                    "photo-tools" -> counts.copy(toolsRail = fact)
+                    "regular-look-tiles" -> counts.copy(looksRail = fact)
+                    else -> counts
+                }
+            }
+            return eq(label, listOf(wanted, wanted), listOf(merged, raw))
+        }
+
+        fun looksCensusReturned(value: Boolean) {
+            if (looksPhase == null) return
+            looksCensus = value
+            publishLooks()
+        }
+
+        fun looksConfirmationRequested() {
+            if (looksPhase == null) return
+            looksConfirmationRequested = true
+            publishLooks()
+        }
+
+        fun looksBracketReturned(matched: Boolean) {
+            if (looksPhase == null) return
+            looksBracket = matched
+            publishLooks()
         }
         fun at(term: String) { read = term; publish() }
         // The existing aggregate consumes the details. A cropped tile can request a reveal.
@@ -212,13 +344,24 @@ class AndroidRegularAutoTest {
                 if (initial == "-") initial = current
                 latestRefusal = current
             }
+            if (looksPhase != null) {
+                looksFinishedAt = t
+                looksSampleOk = ok
+                looksTiming = disposition
+            }
             publish()
-            gate("$label sample returned", until)
+            val returned = gate("$label sample returned", until)
+            if (looksPhase != null) {
+                looksReturnGateAt = returned
+                publishLooks()
+            }
         }
     }
 
-    private fun await(label: String, until: Long = cap(), test: (Probe) -> Boolean) {
-        val p = Probe(label, until)
+    private fun await(
+        label: String, until: Long = cap(), looksPhase: LooksPlacementPhase? = null, test: (Probe) -> Boolean
+    ) {
+        val p = Probe(label, until, looksPhase)
         observe(label) {
             while (true) {
                 p.enter()
@@ -266,8 +409,11 @@ class AndroidRegularAutoTest {
                     record(t, site)
                     val error = primary ?: t
                     try {
+                        val looksReport = looksPlacementReport
                         val report = "first=$first total=$end phase=$phase current=$window step=$step " +
-                            "input=$dispatch close=$close joined=$joined body=$complete"
+                            "input=$dispatch close=$close joined=$joined body=$complete" +
+                            (if (looksReport == null) ""
+                            else " looksAtFirst=$firstLooksPlacementReport looksFinal=$looksReport")
                         val chunks = report.chunked(850)
                         chunks.forEachIndexed { i, part ->
                             try { Log.e("RegularAuto", "first " + (i + 1) + "/" + chunks.size + " " + part) }
@@ -698,7 +844,9 @@ class AndroidRegularAutoTest {
         else -> "other"
     }
 
-    private fun probeRecord(p: Probe, expected: Expected, tab: String): Boolean {
+    private fun probeRecord(
+        p: Probe, expected: Expected, tab: String, inspect: (List<SemanticsNode>) -> Boolean = { true }
+    ): Boolean {
         // Recover to an active reference, read its immutable record, then bracket the live UI with that reference.
         p.at("active record")
         val (catalog, actual) = storage("load working", p.until) {
@@ -728,10 +876,13 @@ class AndroidRegularAutoTest {
             !p.eq("redo", expected.history.redo.map(::codeOf), item.history.redo.map(::codeOf)) ||
             !p.eq("full record", true, item == seed.copy(document = expected.doc, history = expected.history,
                 contentRevision = expected.number, viewport = item.viewport))) return false
-        if (!screen(p, expected, tab) { true }) return false
+        if (!screen(p, expected, tab, inspect)) return false
         p.at("active readback")
+        p.looksConfirmationRequested()
         val after = storage("confirm working", p.until) { store.recover().valueOrFail("confirm") }
-        return p.eq("stable reference", true, catalog == after)
+        val matches = catalog == after
+        p.looksBracketReturned(matches)
+        return p.eq("stable reference", true, matches)
     }
 
     private fun stable(expected: Expected, tab: String = looks) {
@@ -745,14 +896,18 @@ class AndroidRegularAutoTest {
         }
 
     private fun click(label: String, matcher: SemanticsMatcher, before: Expected, tab: String,
-                      selected: Boolean? = null, auto: Boolean = false): Long {
+                      selected: Boolean? = null, auto: Boolean = false, unselectedTab: Boolean = false): Long {
         val until = cap()
         dispatch = "$step $label not entered"
         var receiver: SemanticsNode? = null
         await("ready $label", until) { p ->
             screen(p, before, tab) { nodes ->
                 receiver = control(p, nodes, label, matcher, selected = selected)
-                receiver != null && (!auto || p.eq("prior Auto outcomes", emptyList<Int>(), outcome(nodes, label)))
+                val current = receiver
+                current != null &&
+                    (!unselectedTab || p.eq("target tab selected", false,
+                        current.config.getOrNull(SemanticsProperties.Selected) == true)) &&
+                    (!auto || p.eq("prior Auto outcomes", emptyList<Int>(), outcome(nodes, label)))
             }
         }
         val firstNode = checkNotNull(receiver)
@@ -782,6 +937,8 @@ class AndroidRegularAutoTest {
                     }
                     val same = home(current, nodes, before, tab) &&
                         control(current, nodes, label, matcher, selected = selected)?.let {
+                            if (unselectedTab && !current.eq("entry target tab selected", false,
+                                    it.config.getOrNull(SemanticsProperties.Selected) == true)) return@let false
                             current.at("receiver layout candidate")
                             val layout = it.layoutInfo
                             current.at("receiver layout target")
@@ -906,6 +1063,181 @@ class AndroidRegularAutoTest {
         revealTile(preset, after, !changed)
         if (changed) revealTile(none, after, false)
         stable(after)
+    }
+
+    private fun captionText(node: SemanticsNode, caption: String): Boolean =
+        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == caption }
+
+    private fun hasClick(node: SemanticsNode): Boolean =
+        node.config.getOrNull(SemanticsActions.OnClick)?.action != null
+
+    private fun samePlacementNode(left: SemanticsNode, right: SemanticsNode): Boolean =
+        left.root === right.root && left.id == right.id && left.layoutInfo === right.layoutInfo
+
+    private fun captionReceivers(
+        p: Probe, merged: List<SemanticsNode>, raw: List<SemanticsNode>, caption: String, wanted: Int
+    ): List<SemanticsNode>? {
+        p.at("$caption merged action census")
+        val exposed = merged.filter { captionText(it, caption) && hasClick(it) }
+        p.at("$caption raw text and action census")
+        val rawOwners = raw.filter { captionText(it, caption) }.map { text ->
+            generateSequence(text) { it.parent }.firstOrNull(::hasClick)
+        }
+        val actions = rawOwners.filterNotNull().distinctBy { it.id }
+        if (!p.eq("$caption current action attachment", true, (exposed + actions).all {
+                it.layoutInfo.isAttached && !it.layoutInfo.isDeactivated
+            })) return null
+        if (!p.looksCount("$caption action counts merged/raw", caption, wanted, exposed.size, actions.size) ||
+            !p.eq("$caption raw orphan count", 0, rawOwners.count { it == null }) ||
+            !p.eq("$caption merged/raw identity", true, exposed.all { action ->
+                actions.count { samePlacementNode(action, it) } == 1
+            })) return null
+        return exposed
+    }
+
+    private fun placementRail(
+        p: Probe, merged: List<SemanticsNode>, raw: List<SemanticsNode>, railTag: String, wanted: Int
+    ): List<SemanticsNode>? {
+        p.at("$railTag current merged/raw anchors")
+        val label = hasTestTag(railTag)
+        val anchors = merged.filter { label.matches(it) }
+        val exactRaw = raw.filter { label.matches(it) }
+        if (!p.looksCount("$railTag anchor counts merged/raw", railTag, wanted, anchors.size, exactRaw.size)) return null
+        if (wanted == 0) return anchors
+        val anchor = anchors.single()
+        if (!p.eq("$railTag merged/raw identity", true, samePlacementNode(anchor, exactRaw.single())) ||
+            !p.eq("$railTag active placed rail", true, anchor.layoutInfo.isAttached &&
+                anchor.layoutInfo.isPlaced && !anchor.layoutInfo.isDeactivated) ||
+            !p.eq("$railTag horizontal range", true,
+                anchor.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null) ||
+            !p.eq("$railTag scroll action present", true,
+                anchor.config.getOrNull(SemanticsActions.ScrollToIndex)?.action != null)) return null
+        return anchors
+    }
+
+    private fun layoutPath(layout: LayoutInfo): Sequence<LayoutInfo> =
+        generateSequence(layout) { it.parentInfo }
+
+    private fun branchInDeck(layout: LayoutInfo, deck: LayoutInfo): LayoutInfo? =
+        layoutPath(layout).takeWhile { it !== deck }.lastOrNull()?.takeIf { it.parentInfo === deck }
+
+    private fun placementBounds(p: Probe, label: String, layout: LayoutInfo): Rect? {
+        p.at("$label layout before bounds")
+        if (!p.eq("$label active attached placed", true,
+                layout.isAttached && layout.isPlaced && !layout.isDeactivated)) return null
+        val coordinates = layout.coordinates
+        if (!p.eq("$label coordinates attached", true, coordinates.isAttached)) return null
+        p.at("$label unclipped window bounds")
+        val bounds = coordinates.boundsInWindow(clipBounds = false)
+        return bounds.takeIf {
+            p.eq("$label finite positive bounds", true, bounds.left.isFinite() && bounds.top.isFinite() &&
+                bounds.right.isFinite() && bounds.bottom.isFinite() &&
+                bounds.width > 0f && bounds.height > 0f)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun shownPlacementAction(p: Probe, label: String, node: SemanticsNode, raw: List<SemanticsNode>): Boolean {
+        p.at("$label semantic exposure")
+        val rawAction = raw.single { samePlacementNode(node, it) }
+        val rawLabels = raw.filter { entry ->
+            captionText(entry, label) && generateSequence(entry) { it.parent }
+                .firstOrNull(::hasClick)?.let { samePlacementNode(it, rawAction) } == true
+        }
+        val hidden = (listOf(rawAction) + rawLabels).any { entry ->
+            generateSequence(entry) { it.parent }.any {
+                SemanticsProperties.HideFromAccessibility in it.config ||
+                    SemanticsProperties.InvisibleToUser in it.config
+            }
+        }
+        return p.eq("$label semantically hidden", false, hidden) &&
+            p.eq("$label enabled", true, SemanticsProperties.Disabled !in node.config) &&
+            p.eq("$label full exposure", true, visible(p, node, label))
+    }
+
+    private fun looksPlacement(
+        p: Probe, expected: Expected, tab: String, nodes: List<SemanticsNode>
+    ): Boolean {
+        val root = checkNotNull(nodes.single { hasTestTag(tag).matches(it) }.root)
+        p.at("current owned merged semantics")
+        val merged = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true, skipDeactivatedNodes = true)
+        p.at("current owned unmerged semantics")
+        val raw = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false, skipDeactivatedNodes = true)
+        if (!p.eq("current raw root", true, raw.all { it.root === root }) ||
+            !home(p, merged, expected, tab)) return false
+        val wanted = if (tab == looks) 1 else 0
+        val save = captionReceivers(p, merged, raw, "Save my look", wanted) ?: return false
+        val files = captionReceivers(p, merged, raw, "Look files…", wanted) ?: return false
+        val tools = placementRail(p, merged, raw, "photo-tools", 1)?.single() ?: return false
+        val tiles = placementRail(p, merged, raw, "regular-look-tiles", wanted) ?: return false
+        val otherTab = if (tab == looks) "Light" else looks
+        p.at("other tab current selection")
+        val other = merged.filter { tool(otherTab).matches(it) }
+        if (!p.eq("other tab count", 1, other.size) ||
+            !p.eq("other tab selected", false,
+                other.single().config.getOrNull(SemanticsProperties.Selected) == true)) return false
+        if (wanted == 0) {
+            if (!p.eq("Light Auto tone raw caption count", 1, raw.count { captionText(it, tone) })) return false
+            val autoTone = captionReceivers(p, merged, raw, tone, 1)?.single() ?: return false
+            val toolsLayout = tools.layoutInfo
+            val deck = toolsLayout.parentInfo
+            if (!p.eq("Light Auto tone separate owned dock child", true, owned.matches(autoTone) &&
+                    deck != null && autoTone.layoutInfo.parentInfo === deck &&
+                    !samePlacementNode(autoTone, tools))) return false
+            val toneBounds = placementBounds(p, tone, autoTone.layoutInfo) ?: return false
+            val toolsBounds = placementBounds(p, "tools rail", toolsLayout) ?: return false
+            return p.eq("Light Auto tone above tools rail", true, toneBounds.bottom <= toolsBounds.top) &&
+                shownPlacementAction(p, tone, autoTone, raw)
+        }
+
+        val saveNode = save.single()
+        val filesNode = files.single()
+        if (!p.eq("Look files current tag", true, hasTestTag("regular-look-files").matches(filesNode)) ||
+            !p.eq("distinct command receivers", true, !samePlacementNode(saveNode, filesNode))) return false
+        val commandRow = saveNode.layoutInfo.parentInfo
+        if (!p.eq("shared command row", true, commandRow != null &&
+                commandRow === filesNode.layoutInfo.parentInfo)) return false
+        checkNotNull(commandRow)
+        val tileLayout = tiles.single().layoutInfo
+        val toolsLayout = tools.layoutInfo
+        p.at("current deck ancestry")
+        val deck = layoutPath(tileLayout).firstOrNull { candidate ->
+            layoutPath(toolsLayout).any { it === candidate }
+        }
+        if (!p.eq("current rail deck present", true, deck != null)) return false
+        checkNotNull(deck)
+        val commandBranch = branchInDeck(commandRow, deck)
+        val tilesBranch = branchInDeck(tileLayout, deck)
+        val toolsBranch = branchInDeck(toolsLayout, deck)
+        if (!p.eq("three separate deck branches", true, commandBranch != null && tilesBranch != null &&
+                toolsBranch != null && commandBranch !== tilesBranch && commandBranch !== toolsBranch &&
+                tilesBranch !== toolsBranch)) return false
+        val rowBounds = placementBounds(p, "command row", commandRow) ?: return false
+        val tilesBounds = placementBounds(p, "Looks rail", tileLayout) ?: return false
+        val toolsBounds = placementBounds(p, "tools rail", toolsLayout) ?: return false
+        return p.eq("command row above Looks rail", true, rowBounds.bottom <= tilesBounds.top) &&
+            p.eq("Looks rail above tools rail", true, tilesBounds.bottom <= toolsBounds.top) &&
+            shownPlacementAction(p, "Save my look", saveNode, raw) &&
+            shownPlacementAction(p, "Look files…", filesNode, raw)
+    }
+
+    private fun stableLooksPlacement(expected: Expected, tab: String, phase: LooksPlacementPhase) {
+        await("current $tab placement", looksPhase = phase) { p ->
+            var placement: Boolean? = null
+            val stable = probeRecord(p, expected, tab) { nodes ->
+                val result = looksPlacement(p, expected, tab, nodes)
+                placement = result
+                p.looksCensusReturned(result)
+                true
+            }
+            if (!stable) return@await false
+            val matched = checkNotNull(placement)
+            if (!matched) {
+                p.finish(false)
+                error("Wrong placement in settled $tab")
+            }
+            true
+        }
     }
 
     private fun actions() {
@@ -1080,6 +1412,38 @@ class AndroidRegularAutoTest {
                 check(Thread.currentThread() === driver && Looper.myLooper() !== Looper.getMainLooper())
                 setup()
                 actions()
+                complete = true
+            }
+        } finally {
+            shutdown()
+        }
+        gate("test body handback")
+    }
+
+    @Test
+    fun ordinaryGoldenLooksPlacementStaysInLooksAcrossLightAndReturn() {
+        try {
+            observe("Golden Looks placement body") {
+                check(Thread.currentThread() === driver && Looper.myLooper() !== Looper.getMainLooper())
+                setup()
+                val blank = Expected(1, n, EditHistory())
+                val first = Expected(2, v, EditHistory(listOf(n), emptyList()))
+                val goldenState = Expected(3, g, EditHistory(listOf(n, v), emptyList()))
+                step = "installed"
+                await("ordered restore") { p -> ui.runOnUiThread { live(p, blank) } }
+                stable(blank)
+                checkSource()
+                look("S01", vintage, blank, first)
+                look("S02", golden, first, goldenState)
+                step = "Golden Looks initial"
+                stableLooksPlacement(goldenState, looks, LooksPlacementPhase.INITIAL_LOOKS)
+                step = "Golden Light"
+                click("Light", tool("Light"), goldenState, looks, unselectedTab = true)
+                stableLooksPlacement(goldenState, "Light", LooksPlacementPhase.LIGHT)
+                step = "Golden Looks return"
+                click(looks, tool(looks), goldenState, "Light", unselectedTab = true)
+                stableLooksPlacement(goldenState, looks, LooksPlacementPhase.RETURNED_LOOKS)
+                gate("Golden Looks placement complete")
                 complete = true
             }
         } finally {
