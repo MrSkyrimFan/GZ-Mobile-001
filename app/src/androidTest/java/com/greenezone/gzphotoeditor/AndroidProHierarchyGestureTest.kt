@@ -54,6 +54,8 @@ import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPhotoRange
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPlacement
+import com.greenezone.gzphotoeditor.editor.ProHistory
+import com.greenezone.gzphotoeditor.editor.ProHistoryEntry
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
@@ -237,6 +239,316 @@ class AndroidProHierarchyGestureTest {
             assertEquals(1, work.multiplePickers)
             assertEquals(4, work.destinations)
         }
+    }
+
+    @Test fun replaceRefusesDiscardedGroupUnlockAndAllowsSavedUnlock() = withReplaceWork { work, report ->
+        val ids = openReplacementPhotos(work, report)
+        report.stage("Create Group touches")
+        tapTag("pro-group-select")
+        tapTag("pro-layer-1")
+        tapTag("pro-layer-0")
+        tapTag("pro-group-create")
+        waitForReplacementGroup(work, report, "Group created", expectedLock = null)
+        val groupId = snapshot(work).group.id
+        report.stage("Group lock touch")
+        tapTag("pro-group-lock")
+        waitForReplacementGroup(work, report, "Group locked", expectedLock = true)
+        tapTag("pro-layer-1")
+        rule.onNodeWithTag("pro-layer-1").assertIsSelected()
+        rule.onNodeWithText("Replace image", substring = false).assertDoesNotExist()
+        saveReplacementBaseline(work, report)
+
+        report.stage("Unsaved group unlock touches")
+        tapTag("pro-group-$groupId")
+        tapTag("pro-group-lock")
+        waitForReplacementGroup(work, report, "Unsaved group unlock", expectedLock = false)
+        tapTag("pro-layer-1")
+        assertDiscardedUnlockRefused(work, ids.last(), report)
+
+        saveReplacementBaseline(work, report)
+        val clean = snapshot(work)
+        val receiver = ids.last()
+        assertTrue(requireNotNull(clean.document.layerTree).canEdit(receiver))
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        val blueBytes = bytes(work.blue)
+        val redBytes = bytes(work.red)
+        assertReplacementUsesRetainedPhoto(work, clean, clean, discard = false, report = report)
+        val replaced = snapshot(work)
+
+        fun receiverIndex(document: ProDocument) = document.layers.withIndex().single {
+            it.value.layerId == receiver
+        }.index
+
+        val originalIndex = receiverIndex(clean.document)
+        val replacedIndex = receiverIndex(replaced.document)
+        val original = clean.document.layers[originalIndex]
+        val replacement = replaced.document.layers[replacedIndex]
+        val originalPlacement = requireNotNull(original.sourcePlacement)
+        val replacementPlacement = requireNotNull(replacement.sourcePlacement)
+        assertEquals(originalIndex, clean.session.selectedLayer)
+        assertEquals(replacedIndex, replaced.session.selectedLayer)
+        assertEquals(work.red.toString(), original.uri)
+        assertEquals(work.blue.toString(), replacement.uri)
+        assertNotEquals(originalPlacement.id, replacementPlacement.id)
+        assertEquals(originalPlacement.copy(id = replacementPlacement.id), replacementPlacement)
+
+        val originalEntry = ProHistoryEntry(clean.document, clean.session.resetDocument, originalIndex, clean.session.saveTarget)
+        val replacementEntry = ProHistoryEntry(
+            replaced.document, replaced.session.resetDocument, replacedIndex, replaced.session.saveTarget
+        )
+        val afterReplace = ProHistory(undo = (clean.session.history.undo + originalEntry).takeLast(35))
+        val afterUndo = ProHistory(undo = afterReplace.undo.dropLast(1), redo = listOf(replacementEntry))
+        assertEquals(afterReplace, replaced.session.history)
+
+        fun restore(
+            label: String, before: Snapshot, expected: ProHistoryEntry, expectedHistory: ProHistory
+        ): Snapshot {
+            val mapped = receiverIndex(expected.document)
+            assertEquals(mapped, expected.selectedLayer)
+            report.stage("$label touch")
+            rule.onNode(
+                hasContentDescription(label, substring = false) and hasAnyAncestor(hasTestTag("workspace-header"))
+            ).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            replaceWait(report, "$label publication",
+                listOf("session", "document", "contentRevision", "sourceRevision", "history")) { sample ->
+                val published = sample.capture("session", "available") { work.session.value }
+                sample.observe("document", "requested $label document") { term ->
+                    val matches = work.document.value == expected.document
+                    term.result(if (matches) "matches" else "different", matches)
+                } && sample.observe("contentRevision", "next revision") { term ->
+                    val actual = published.contentRevision
+                    val expectedRevision = before.session.contentRevision + 1L
+                    term.expected = expectedRevision
+                    term.result(actual, actual == expectedRevision)
+                } && sample.observe("sourceRevision", "next revision") { term ->
+                    val actual = published.sourceRevision
+                    val expectedRevision = before.session.sourceRevision + 1L
+                    term.expected = expectedRevision
+                    term.result(actual, actual == expectedRevision)
+                } && sample.observe("history", "ordered $label history") { term ->
+                    val matches = published.history == expectedHistory
+                    term.result(if (matches) "matches" else "different", matches)
+                }
+            }
+            report.stage("$label settled assertions")
+            val after = snapshot(work)
+            assertEquals(expected.document, after.document)
+            assertEquals(expected.resetDocument, after.session.resetDocument)
+            assertEquals(expected.saveTarget, after.session.saveTarget)
+            assertEquals(expectedHistory, after.session.history)
+            assertEquals(before.session.contentRevision + 1L, after.session.contentRevision)
+            assertEquals(before.session.sourceRevision + 1L, after.session.sourceRevision)
+            val selected = after.session.selectedLayer
+            assertEquals(mapped, selected)
+            assertEquals(receiver, after.document.layers[selected].layerId)
+            assertEquals(expected.document.layers[mapped], after.document.layers[selected])
+            assertEquals(clean.document.layers.first(), after.document.layers.first())
+            rule.onNodeWithTag("pro-layer-$mapped").assertIsSelected()
+            assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+            assertArrayEquals(blueBytes, bytes(work.blue))
+            assertArrayEquals(redBytes, bytes(work.red))
+            rule.runOnIdle {
+                assertEquals(2, work.singlePickers)
+                assertEquals(1, work.multiplePickers)
+            }
+            return after
+        }
+
+        val undone = restore("Undo", replaced, originalEntry, afterUndo)
+        restore("Redo", undone, replacementEntry, afterReplace)
+    }
+
+    @Test fun replaceRefusesDiscardedLeafUnlockAndIgnoresLockedSibling() = withWork { work, _ ->
+        val ids = openReplacementPhotos(work)
+        tapTag("pro-layer-1")
+        tapTag("pro-layer-lock")
+        rule.waitUntil(15_000) { work.document.value.layerTree?.canEdit(ids.last()) == false }
+        rule.onNodeWithText("Replace image", substring = false).assertDoesNotExist()
+        saveReplacementBaseline(work)
+
+        tapTag("pro-layer-lock")
+        rule.waitUntil(15_000) { work.document.value.layerTree?.canEdit(ids.last()) == true }
+        assertDiscardedUnlockRefused(work, ids.last())
+
+        tapTag("pro-layer-0")
+        tapTag("pro-layer-lock")
+        rule.waitUntil(15_000) { work.document.value.layerTree?.canEdit(ids.first()) == false }
+        tapTag("pro-layer-1")
+        saveReplacementBaseline(work)
+        val clean = snapshot(work)
+        val tree = requireNotNull(clean.document.layerTree)
+        assertFalse(tree.canEdit(ids.first()))
+        assertTrue(tree.canEdit(ids.last()))
+
+        tapText("Rename", scroll = true)
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Unsaved photo name")
+        tapDialogSave()
+        rule.waitUntil(15_000) { work.document.value.layers.last().name == "Unsaved photo name" }
+        val dirty = snapshot(work)
+        assertReplacementUsesRetainedPhoto(work, clean, dirty, discard = true)
+    }
+
+    private fun openReplacementPhotos(work: Work, report: ReplaceReport? = null): List<String> {
+        report?.stage("New Photo touch")
+        option("New Photo")
+        if (report == null) {
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.blue.toString() }
+            waitForEditableCanvas()
+        } else {
+            replaceWait(report, "First photo publication",
+                listOf("photo layers", "layer count", "photo source")) { sample ->
+                val layers = sample.capture("photo layers", "present") { work.document.value.layers }
+                sample.observe("layer count", 1) { term ->
+                    val actual = layers.size
+                    term.result(actual, actual == 1)
+                } && sample.observe("photo source", "first photo") { term ->
+                    val actual = layers[0].uri
+                    val matches = actual == work.blue.toString()
+                    val observed = when {
+                        matches -> "matches"
+                        actual.isEmpty() -> "missing"
+                        else -> "different"
+                    }
+                    term.result(observed, matches)
+                }
+            }
+            waitForEditableCanvas(report, "First editable canvas")
+        }
+        report?.stage("Add Photo touch")
+        rule.openProTool("Layers")
+        tapText("+ Add layer", scroll = true)
+        tapText("Add Photo", scroll = true)
+        if (report == null) {
+            rule.waitUntil(15_000) { work.document.value.layers.size == 2 }
+            waitForEditableCanvas()
+        } else {
+            replaceWait(report, "Second photo publication", listOf("layer count")) { sample ->
+                sample.observe("layer count", 2) { term ->
+                    val actual = work.document.value.layers.size
+                    term.result(actual, actual == 2)
+                }
+            }
+            waitForEditableCanvas(report, "Second editable canvas")
+        }
+        report?.stage("Photo picker and layer assertions")
+        val photos = snapshot(work).document.layers
+        assertEquals(listOf(work.blue.toString(), work.red.toString()), photos.map { it.uri })
+        rule.runOnIdle {
+            assertEquals(1, work.singlePickers)
+            assertEquals(1, work.multiplePickers)
+        }
+        return photos.map { requireNotNull(it.layerId) }
+    }
+
+    private fun saveReplacementBaseline(work: Work, report: ReplaceReport? = null) {
+        val phase = report?.nextSave()
+        if (phase != null) report?.stage("$phase capture and touch")
+        val capture = snapshot(work)
+        option("Save project")
+        if (capture.session.saveTarget.savedRef == null) {
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(work.name)
+            tapDialogSave()
+        }
+        if (report == null) {
+            waitText("Editable Pro project saved")
+            rule.waitUntil(15_000) {
+                val ref = work.session.value.saveTarget.savedRef
+                ref != null && ref != capture.session.saveTarget.savedRef
+            }
+        } else {
+            waitText("Editable Pro project saved", report = report, phase = "$phase notice")
+            replaceWait(report, "$phase reference publication",
+                listOf("saved reference", "saved reference change")) { sample ->
+                val ref = sample.capture("saved reference", "present") { work.session.value.saveTarget.savedRef }
+                ref != null && sample.observe("saved reference change", "different from captured reference") { term ->
+                    val changed = ref != capture.session.saveTarget.savedRef
+                    term.result(if (changed) "changed" else "stationary", changed)
+                }
+            }
+            report.stage("$phase saved-record assertions")
+        }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(capture.document, saved.content.document)
+        assertEquals(saved.project, snapshot(work).session.saveTarget.savedRef)
+    }
+
+    private fun discardReplacementPrompt() {
+        rule.onNode(hasText("Unsaved Pro changes", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed()
+        rule.onNode(hasText("Discard", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun assertDiscardedUnlockRefused(work: Work, targetId: String, report: ReplaceReport? = null) {
+        report?.stage("Discarded unlock preconditions")
+        val before = snapshot(work)
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        val blueBytes = bytes(work.blue)
+        val redBytes = bytes(work.red)
+        assertEquals(targetId, before.document.layers[before.session.selectedLayer].layerId)
+        assertTrue(requireNotNull(before.document.layerTree).canEdit(targetId))
+        assertFalse(requireNotNull(saved.content.document.layerTree).canEdit(targetId))
+        assertEquals(before.document.layers.map { it.layerId }, saved.content.document.layers.map { it.layerId })
+
+        report?.stage("Discarded unlock Replace and Discard touches")
+        tapText("Replace image", scroll = true)
+        discardReplacementPrompt()
+        waitText("The selected image is locked or unavailable in the work being kept. Current work kept.",
+            report = report, phase = "Discarded unlock refusal notice")
+        report?.stage("Discarded unlock stationary assertions")
+        rule.runOnIdle { assertEquals(1, work.singlePickers) }
+        rule.onNodeWithTag("pro-layer-1").assertIsSelected()
+        val after = snapshot(work)
+        assertEquals(before.document, after.document)
+        assertEquals(before.session.history, after.session.history)
+        assertEquals(before.session.saveTarget, after.session.saveTarget)
+        assertEquals(before.session.resetDocument, after.session.resetDocument)
+        assertEquals(before.session.selectedLayer, after.session.selectedLayer)
+        assertEquals(before.session.contentRevision, after.session.contentRevision)
+        assertEquals(before.session.sourceRevision, after.session.sourceRevision)
+        assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+        assertArrayEquals(blueBytes, bytes(work.blue))
+        assertArrayEquals(redBytes, bytes(work.red))
+    }
+
+    private fun assertReplacementUsesRetainedPhoto(
+        work: Work, clean: Snapshot, before: Snapshot, discard: Boolean, report: ReplaceReport? = null
+    ) {
+        report?.stage("Retained Replace preconditions")
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        val blueBytes = bytes(work.blue)
+        val redBytes = bytes(work.red)
+        val red = clean.document.layers.last()
+        assertEquals(red.layerId, before.document.layers[before.session.selectedLayer].layerId)
+        assertEquals(work.red.toString(), red.uri)
+
+        report?.stage("Retained Replace touch")
+        tapText("Replace image", scroll = true)
+        if (discard) discardReplacementPrompt()
+        waitText("Source replaced. Layer edits preserved.", report = report, phase = "Retained Replace notice")
+        report?.stage("Retained Replace publication assertions")
+        rule.runOnIdle { assertEquals(2, work.singlePickers) }
+        rule.onNodeWithTag("pro-layer-1").assertIsSelected()
+        val after = snapshot(work)
+        val replacement = after.document.layers.last()
+        assertEquals(work.blue.toString(), replacement.uri)
+        assertNotEquals(red.nativePlacementId, replacement.nativePlacementId)
+        assertEquals(red.copy(uri = replacement.uri, sourcePlacement = replacement.sourcePlacement), replacement)
+        assertEquals(clean.document.copy(layers = listOf(clean.document.layers.first(), replacement)), after.document)
+        assertEquals(clean.session.saveTarget, after.session.saveTarget)
+        assertEquals(clean.session.resetDocument, after.session.resetDocument)
+        assertEquals(before.session.selectedLayer, after.session.selectedLayer)
+        assertEquals(before.session.contentRevision + 1L, after.session.contentRevision)
+        assertEquals(before.session.sourceRevision + 1L, after.session.sourceRevision)
+        val undo = after.session.history.undo
+        if (discard) assertEquals(1, undo.size)
+        else assertEquals(clean.session.history.undo, undo.dropLast(1))
+        assertEquals(clean.document, undo.last().document)
+        assertEquals(clean.session.resetDocument, undo.last().resetDocument)
+        assertTrue(after.session.history.redo.isEmpty())
+        assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+        assertArrayEquals(blueBytes, bytes(work.blue))
+        assertArrayEquals(redBytes, bytes(work.red))
     }
 
     @Test fun sameNameVisibilityTargetsKeepLeafFlagsSeparateFromHiddenAndLockedGroups() = withWork { work, _ ->
@@ -1634,6 +1946,204 @@ class AndroidProHierarchyGestureTest {
         assertArrayEquals(source, bytes(work.blue))
     }
 
+    private class ReplaceTerm(val name: String, var expected: Any?) {
+        private var observed: Any? = null
+        var accepted: Boolean? = null
+            private set
+
+        fun result(value: Any?, matches: Boolean): Boolean {
+            observed = value
+            accepted = matches
+            return matches
+        }
+
+        fun report() = "$name expected=$expected observed=${observed ?: "unknown"} accepted=${accepted ?: "unknown"}"
+    }
+
+    private class ReplaceSample(val occurrence: Int, private val planned: List<String>) {
+        private val reached = ArrayList<ReplaceTerm>(5)
+        val depth: Int get() = reached.size
+        var matches: Boolean? = null
+        var completedNs: Long? = null
+
+        fun observe(name: String, expected: Any?, read: (ReplaceTerm) -> Boolean): Boolean =
+            read(ReplaceTerm(name, expected).also { reached.add(it) })
+
+        fun <T> capture(
+            name: String, expected: String, present: String = "present", missing: String = "missing", read: () -> T
+        ): T {
+            val term = ReplaceTerm(name, expected).also { reached.add(it) }
+            return read().also { term.result(if (it == null) missing else present, it != null) }
+        }
+
+        fun report(): String {
+            val first = reached.firstOrNull { it.accepted != true }?.name ?: "none reached"
+            val skipped = planned.filter { operand -> reached.none { it.name == operand } }
+            return "#$occurrence matches=${matches ?: "incomplete"} firstNonpass=$first " +
+                "sampleCompletion=${replaceCut(completedNs)} terms=[${reached.joinToString(" | ") { it.report() }}] " +
+                "skipped=[${skipped.joinToString()}]"
+        }
+    }
+
+    private class ReplaceWait(val phase: String, private val planned: List<String>) {
+        private var occurrence = 0
+        private var current: ReplaceSample? = null
+        private var lastCompleted: ReplaceSample? = null
+        private var priorCompleted: ReplaceSample? = null
+        private var latestRefusal: ReplaceSample? = null
+        private var deepestAttempt: ReplaceSample? = null
+        var outcome = "entered"
+        var returnNs: Long? = null
+
+        fun enter(): ReplaceSample {
+            keepDeepestCurrent()
+            priorCompleted = lastCompleted
+            return ReplaceSample(++occurrence, planned).also { current = it }
+        }
+
+        fun complete(sample: ReplaceSample, matches: Boolean, elapsed: Long) {
+            sample.matches = matches
+            sample.completedNs = elapsed
+            lastCompleted = sample
+            if (!matches || elapsed >= REPLACE_WAIT_NS) latestRefusal = sample
+        }
+
+        private fun keepDeepestCurrent() {
+            val attempt = current ?: return
+            // Keep the earlier attempt on a tie and count entered, incomplete operands.
+            if (attempt.depth > (deepestAttempt?.depth ?: -1)) deepestAttempt = attempt
+        }
+
+        fun report(): String {
+            keepDeepestCurrent()
+            return "$phase outcome=$outcome return=${replaceCut(returnNs)} planned=[${planned.joinToString()}] " +
+                "current=${current?.report() ?: "no sample"} priorCompleted=${priorCompleted?.report() ?: "none"} " +
+                "latestRefusal=${latestRefusal?.report() ?: "none"} deepest=${deepestAttempt?.report() ?: "none"}"
+        }
+    }
+
+    private class ReplaceReport {
+        private var phase = "fixture setup"
+        private var save = 0
+        private var pickerOccurrence = 0
+        @Volatile private var lastPicker = "none"
+        private var currentWait: ReplaceWait? = null
+        private var priorCompletedWait: ReplaceWait? = null
+        private var cleanup: String? = null
+
+        fun stage(label: String) { phase = label }
+        fun nextSave(): String = "Save ${++save}"
+        fun pickerEntered() { lastPicker = "#${++pickerOccurrence} entered" }
+        fun pickerStep(step: String) { lastPicker = "#$pickerOccurrence $step" }
+        fun releaseFailed(step: String) { if (cleanup == null) cleanup = step }
+
+        fun enterWait(label: String, planned: List<String>): ReplaceWait {
+            stage(label)
+            if (currentWait?.outcome == "returned normally") priorCompletedWait = currentWait
+            return ReplaceWait(label, planned).also { currentWait = it }
+        }
+
+        fun attach(primary: Throwable) {
+            try {
+                primary.addSuppressed(AssertionError(
+                    "Replace observation phase=$phase picker=$lastPicker cleanup=${cleanup ?: "unobserved"} " +
+                        "wait={${currentWait?.report() ?: "none"}} " +
+                        "previousReturned={${priorCompletedWait?.report() ?: "none"}}"
+                ))
+            } catch (_: Throwable) {
+                // Diagnostic delivery must never replace the original failure.
+            }
+        }
+    }
+
+    private fun replaceWait(
+        report: ReplaceReport, phase: String, planned: List<String>, check: (ReplaceSample) -> Boolean
+    ) {
+        val wait = report.enterWait(phase, planned)
+        var fixtureRefusal: AssertionError? = null
+        try {
+            // Separate fixture clock. Compose's private start and timeout remain unobserved.
+            val start = System.nanoTime()
+            rule.waitUntil(15_000) {
+                val sample = wait.enter()
+                val matches = check(sample)
+                val elapsed = System.nanoTime() - start
+                wait.complete(sample, matches, elapsed)
+                if (elapsed >= REPLACE_WAIT_NS) {
+                    val refusal = AssertionError("$phase sample completion ${replaceCut(elapsed)}")
+                    fixtureRefusal = refusal
+                    throw refusal
+                }
+                matches
+            }
+            val elapsed = System.nanoTime() - start
+            wait.returnNs = elapsed
+            if (elapsed >= REPLACE_WAIT_NS) {
+                val refusal = AssertionError("$phase wait returned ${replaceCut(elapsed)}")
+                fixtureRefusal = refusal
+                throw refusal
+            }
+            wait.outcome = "returned normally"
+        } catch (primary: Throwable) {
+            wait.outcome = when {
+                primary === fixtureRefusal -> "fixture cutoff"
+                primary is ComposeTimeoutException -> "Compose timeout"
+                else -> "threw before credit"
+            }
+            throw primary
+        }
+    }
+
+    private fun waitForReplacementGroup(
+        work: Work, report: ReplaceReport, phase: String, expectedLock: Boolean?
+    ) = replaceWait(report, phase,
+        listOf("layer tree", "root count", "root type", if (expectedLock == null) "group name" else "group locked")
+    ) { sample ->
+        val tree = sample.capture("layer tree", "present") { work.document.value.layerTree }
+            ?: return@replaceWait false
+        val roots = tree.roots
+        val single = sample.observe("root count", 1) { term ->
+            val actual = roots.size
+            term.result(actual, actual == 1)
+        }
+        if (!single) return@replaceWait false
+        val group = sample.capture("root type", "group", present = "group", missing = "non-group") {
+            roots[0] as? ProLayerNode.Group
+        } ?: return@replaceWait false
+        if (expectedLock == null) {
+            sample.observe("group name", "Group") { term ->
+                val matches = group.name == "Group"
+                term.result(if (matches) "matches" else "different", matches)
+            }
+        } else {
+            sample.observe("group locked", expectedLock) { term ->
+                val actual = group.locked
+                term.result(actual, actual == expectedLock)
+            }
+        }
+    }
+
+    private fun withReplaceWork(test: (Work, ReplaceReport) -> Unit) {
+        val report = ReplaceReport()
+        try {
+            withWork(report = report) { work, _ -> test(work, report) }
+        } catch (primary: Throwable) {
+            report.attach(primary)
+            throw primary
+        }
+    }
+
+    private fun retainReplaceCleanup(primary: Throwable?, release: Throwable) {
+        if (primary == null) throw release
+        if (primary !== release) {
+            try {
+                primary.addSuppressed(release)
+            } catch (_: Throwable) {
+                // Preserve the primary even when suppression is unavailable.
+            }
+        }
+    }
+
     private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }
 
     private fun assertCheckpoint(before: Snapshot, after: Snapshot) {
@@ -1651,9 +2161,21 @@ class AndroidProHierarchyGestureTest {
         }
     }
 
-    private fun waitForEditableCanvas() = rule.waitUntil(15_000) {
-        rule.onAllNodesWithContentDescription("Pro editable composition", substring = false)
-            .fetchSemanticsNodes().isNotEmpty()
+    private fun waitForEditableCanvas(report: ReplaceReport? = null, phase: String = "Editable canvas") {
+        if (report == null) {
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        } else {
+            replaceWait(report, phase, listOf("editable composition semantics")) { sample ->
+                sample.observe("editable composition semantics", "present") { term ->
+                    val present = rule.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+                        .fetchSemanticsNodes().isNotEmpty()
+                    term.result(if (present) "present" else "absent", present)
+                }
+            }
+        }
     }
 
     private fun tapDialogSave() {
@@ -1672,9 +2194,20 @@ class AndroidProHierarchyGestureTest {
         node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
     }
 
-    private fun waitText(label: String, substring: Boolean = false) {
-        rule.waitUntil(15_000) {
-            rule.onAllNodesWithText(label, substring = substring).fetchSemanticsNodes().isNotEmpty()
+    private fun waitText(
+        label: String, substring: Boolean = false, report: ReplaceReport? = null, phase: String = "Expected text"
+    ) {
+        if (report == null) {
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText(label, substring = substring).fetchSemanticsNodes().isNotEmpty()
+            }
+        } else {
+            replaceWait(report, phase, listOf("expected notice semantics")) { sample ->
+                sample.observe("expected notice semantics", "present") { term ->
+                    val present = rule.onAllNodesWithText(label, substring = substring).fetchSemanticsNodes().isNotEmpty()
+                    term.result(if (present) "present" else "absent", present)
+                }
+            }
         }
     }
 
@@ -1717,7 +2250,8 @@ class AndroidProHierarchyGestureTest {
     }
 
     private fun withWork(
-        bluePixel: Int = Color.BLUE, splitPhoto: Boolean = false, test: (Work, MutableList<Uri>) -> Unit
+        bluePixel: Int = Color.BLUE, splitPhoto: Boolean = false,
+        report: ReplaceReport? = null, test: (Work, MutableList<Uri>) -> Unit
     ) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-group-gesture-").toFile()
@@ -1728,12 +2262,15 @@ class AndroidProHierarchyGestureTest {
         }
         val owned = mutableListOf<Uri>()
         var fixture: Work? = null
+        var bodyFault: Throwable? = null
         try {
-            val blue = photo("blue", bluePixel, if (splitPhoto) Color.RED else null).also { owned += it }
-            val red = photo("red", Color.RED).also { owned += it }
+            report?.stage("Fixture source preparation")
+            val blue = photo("blue", bluePixel, if (splitPhoto) Color.RED else null, report).also { owned += it }
+            val red = photo("red", Color.RED, report = report).also { owned += it }
             val current = Work(context, blue, red, "Groups " + System.nanoTime().toString().takeLast(12))
-            val picker = picker(current)
+            val picker = picker(current, report)
             fixture = current
+            report?.stage("Fixture content mount")
             rule.setContent {
                 if (current.mounted.value) key(current.generation.intValue) {
                     CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
@@ -1748,19 +2285,35 @@ class AndroidProHierarchyGestureTest {
                 }
             }
             test(current, owned)
+        } catch (problem: Throwable) {
+            if (report != null) bodyFault = problem
+            throw problem
         } finally {
-            fixture?.let { current ->
-                rule.runOnIdle { current.mounted.value = false }
-                rule.waitForIdle()
-                ProStore.delete(context, current.name)
+            var cleanupStep = "unmount fixture"
+            try {
+                fixture?.let { current ->
+                    rule.runOnIdle { current.mounted.value = false }
+                    cleanupStep = "await unmount idle"
+                    rule.waitForIdle()
+                    cleanupStep = "delete generated named record"
+                    ProStore.delete(context, current.name)
+                }
+                cleanupStep = "delete generated media"
+                owned.forEach { resolver.delete(it, null, null) }
+                cleanupStep = "delete fixture scratch"
+                folder.deleteRecursively()
+            } catch (release: Throwable) {
+                report?.releaseFailed(cleanupStep)
+                retainReplaceCleanup(bodyFault, release)
             }
-            owned.forEach { resolver.delete(it, null, null) }
-            folder.deleteRecursively()
         }
     }
 
-    private fun photo(role: String, pixel: Int, secondPixel: Int? = null): Uri = media(role) { out ->
+    private fun photo(
+        role: String, pixel: Int, secondPixel: Int? = null, report: ReplaceReport? = null
+    ): Uri = media(role, report) { out ->
         val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        var renderFault: Throwable? = null
         try {
             bitmap.eraseColor(pixel)
             if (secondPixel != null) {
@@ -1768,12 +2321,20 @@ class AndroidProHierarchyGestureTest {
                 android.graphics.Canvas(bitmap).drawRect(32f, 0f, 64f, 64f, paint)
             }
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
+        } catch (problem: Throwable) {
+            if (report != null) renderFault = problem
+            throw problem
         } finally {
-            bitmap.recycle()
+            try {
+                bitmap.recycle()
+            } catch (release: Throwable) {
+                report?.releaseFailed("recycle generated bitmap")
+                retainReplaceCleanup(renderFault, release)
+            }
         }
     }
 
-    private fun media(role: String, write: (OutputStream) -> Unit): Uri {
+    private fun media(role: String, report: ReplaceReport? = null, write: (OutputStream) -> Unit): Uri {
         val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "gz-hierarchy-$role-${System.nanoTime()}.png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
@@ -1786,25 +2347,34 @@ class AndroidProHierarchyGestureTest {
             }, null, null))
             return uri
         } catch (problem: Throwable) {
-            resolver.delete(uri, null, null)
+            try {
+                resolver.delete(uri, null, null)
+            } catch (release: Throwable) {
+                report?.releaseFailed("delete partially prepared media")
+                retainReplaceCleanup(if (report != null) problem else null, release)
+            }
             throw problem
         }
     }
 
     private fun bytes(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
 
-    private fun picker(work: Work): ActivityResultRegistryOwner = object : ActivityResultRegistryOwner {
+    private fun picker(work: Work, report: ReplaceReport? = null): ActivityResultRegistryOwner =
+        object : ActivityResultRegistryOwner {
         override val activityResultRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
                 requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
             ) {
+                report?.pickerEntered()
                 val result = when (contract) {
                     is ActivityResultContracts.PickVisualMedia -> {
+                        report?.pickerStep("single photo contract reached")
                         check((input as PickVisualMediaRequest).mediaType == ActivityResultContracts.PickVisualMedia.ImageOnly)
                         work.singlePickers++
                         Intent().setData(work.blue)
                     }
                     is ActivityResultContracts.PickMultipleVisualMedia -> {
+                        report?.pickerStep("multiple photo contract reached")
                         check((input as PickVisualMediaRequest).mediaType == ActivityResultContracts.PickVisualMedia.ImageOnly)
                         work.multiplePickers++
                         Intent().apply { clipData = ClipData.newRawUri("Photo", work.red) }
@@ -1817,12 +2387,23 @@ class AndroidProHierarchyGestureTest {
                     }
                     else -> error("Unexpected picker contract: $contract")
                 }
+                report?.pickerStep("dispatch entered")
                 dispatchResult(requestCode, Activity.RESULT_OK, result)
+                report?.pickerStep("dispatch returned")
             }
         }
     }
 
     private companion object {
+        const val REPLACE_WAIT_NS = 15_000_000_000L
+
+        fun replaceCut(elapsed: Long?): String = when {
+            elapsed == null -> "unobserved"
+            elapsed < REPLACE_WAIT_NS -> "before ($elapsed ns)"
+            elapsed == REPLACE_WAIT_NS -> "equal ($elapsed ns)"
+            else -> "late ($elapsed ns)"
+        }
+
         val PNG_END = byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126).toList()
     }
 }
