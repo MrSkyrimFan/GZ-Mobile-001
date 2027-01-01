@@ -917,6 +917,11 @@ private sealed interface ProDestination {
     data class RelinkOriginal(val id: String, val source: ProMaskSourceRef) : ProDestination
     data class RelinkTypedOriginal(val layer: ProLayer) : ProDestination
 }
+private data class ProRetainedReplacement(val document: ProDocument, val index: Int, val layer: ProLayer)
+
+private const val ProReplaceTargetRefusal =
+    "The selected image is locked or unavailable in the work being kept. Current work kept."
+
 private sealed interface ProLayeredImportReview {
     val format: ProLayeredFormat
     val notes: List<ProOraRecordNote>
@@ -5456,6 +5461,38 @@ internal fun ProWorkspaceScreenContent(
         if (request.discard) request.session.discarded(request.document)
         else request.document to request.session
 
+    fun retainedReplacement(request: ProDepartureRequest): ProRetainedReplacement? {
+        val action = request.destination as? ProDestination.ReplaceImage ?: return null
+        val (retained, _) = resolved(request)
+        val targetId = action.layer.layerId
+        val placementId = action.layer.nativePlacementId
+        val index = when {
+            targetId != null -> retained.indexOfLayerId(targetId)
+            retained === request.document -> action.index
+            else -> retained.layers.withIndex().singleOrNull { candidate ->
+                candidate.value === action.layer ||
+                    (placementId != null && candidate.value.nativePlacementId == placementId)
+            }?.index ?: -1
+        }
+        val layer = retained.layers.getOrNull(index) ?: return null
+        val typed = action.layer.precisionPng16 != null
+        if (layer.kind != ProLayerKind.IMAGE || (layer.precisionPng16 != null) != typed) return null
+        if (!typed) {
+            if (layer.originalIdentity != null || layer.compoundMask != null ||
+                layer.paintedMask?.linkedSelection != null) return null
+            val tree = retained.layerTree
+            if (tree != null && (layer.layerId?.let(tree::canEdit) != true ||
+                    tree.paintOrder.getOrNull(index) != layer.layerId)) return null
+        }
+        return ProRetainedReplacement(retained, index, layer)
+    }
+
+    fun ownsRetainedReplacement(request: ProDepartureRequest, target: ProRetainedReplacement): Boolean {
+        if (pendingDeparture !== request || !ownsCapture(request.token, request.document, request.session)) return false
+        val current = retainedReplacement(request) ?: return false
+        return current.document === target.document && current.index == target.index && current.layer === target.layer
+    }
+
     suspend fun finishDeparture(
         request: ProDepartureRequest,
         prepared: ProDocument? = null,
@@ -5466,18 +5503,27 @@ internal fun ProWorkspaceScreenContent(
         openedNamedProject: NamedProject<ProStore.SavedProject>? = null,
         priorRecoverySuperseded: Boolean = false,
         prepareSourceAdoption: (() -> Unit)? = null,
-        adoptPreparedSources: (() -> Unit)? = null
+        adoptPreparedSources: (() -> Unit)? = null,
+        replacementTarget: ProRetainedReplacement? = null
     ): Boolean {
-        if (pendingDeparture?.token?.operationId != request.token.operationId ||
-            !ownsCapture(request.token, request.document, request.session)) {
+        val replacement = request.destination as? ProDestination.ReplaceImage
+        fun ownsPreparedDeparture(): Boolean =
+            if (replacement != null && replacement.layer.precisionPng16 == null) {
+                replacementTarget != null && preparedSelection == replacementTarget.index &&
+                    ownsRetainedReplacement(request, replacementTarget)
+            } else {
+                pendingDeparture?.token?.operationId == request.token.operationId &&
+                    ownsCapture(request.token, request.document, request.session)
+            }
+
+        if (!ownsPreparedDeparture()) {
             cancelDeparture()
             notice = "The work changed. The pending action was canceled."
             return false
         }
         if (prepared != null && prepareSourceAdoption != null) {
             withContext(Dispatchers.IO) { prepareSourceAdoption() }
-            if (pendingDeparture?.token?.operationId != request.token.operationId ||
-                !ownsCapture(request.token, request.document, request.session)) {
+            if (!ownsPreparedDeparture()) {
                 cancelDeparture()
                 notice = "The work changed. The pending action was canceled."
                 return false
@@ -5492,8 +5538,7 @@ internal fun ProWorkspaceScreenContent(
                 departureStage = ProDepartureStage.PROMPT
                 return false
             }
-            if (pendingDeparture?.token?.operationId != request.token.operationId ||
-                !ownsCapture(request.token, request.document, request.session)) {
+            if (!ownsPreparedDeparture()) {
                 cancelDeparture()
                 notice = "The work changed. The pending action was canceled."
                 return false
@@ -5800,28 +5845,19 @@ internal fun ProWorkspaceScreenContent(
                 busy = true
                 scope.launch {
                     try {
+                        val replacementTarget = if (request.destination is ProDestination.ReplaceImage) {
+                            requireNotNull(retainedReplacement(request)) { ProReplaceTargetRefusal }
+                        } else null
                         val prepared = withContext(Dispatchers.IO) {
+                            if (replacementTarget != null && replacementTarget.layer.precisionPng16 == null) {
+                                require(ownsRetainedReplacement(request, replacementTarget)) { ProReplaceTargetRefusal }
+                            }
                             try {
                                 resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             } catch (_: SecurityException) {}
-                            val (retained, _) = resolved(request)
-                            when (val action = request.destination) {
+                            when (request.destination) {
                                 is ProDestination.ReplaceImage -> {
-                                    val targetId = action.layer.layerId
-                                    val placementId = action.layer.nativePlacementId
-                                    val index = when {
-                                        targetId != null -> retained.indexOfLayerId(targetId)
-                                        retained === request.document -> action.index
-                                        else -> retained.layers.withIndex().singleOrNull { candidate ->
-                                            candidate.value === action.layer ||
-                                                (placementId != null && candidate.value.nativePlacementId == placementId)
-                                        }?.index ?: -1
-                                    }
-                                    require(index in retained.layers.indices &&
-                                        retained.layers[index].kind == ProLayerKind.IMAGE) {
-                                        "The selected layer changed. Current work is kept; choose the layer again."
-                                    }
-                                    val previous = retained.layers[index]
+                                    val (retained, index, previous) = checkNotNull(replacementTarget)
                                     if (previous.precisionPng16 != null) {
                                         val job = currentCoroutineContext()
                                         ProPrecisionBridge.verifyReselectedSource(resolver, previous, uri) { job.ensureActive() }
@@ -5887,8 +5923,8 @@ internal fun ProWorkspaceScreenContent(
                             }
                         }
                         finishDeparture(request, prepared.first, prepared.first,
-                            replacementOnly = request.destination is ProDestination.ReplaceImage,
-                            preparedSelection = prepared.second)
+                            replacementOnly = replacementTarget != null,
+                            preparedSelection = prepared.second, replacementTarget = replacementTarget)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: OutOfMemoryError) {
@@ -6041,6 +6077,11 @@ internal fun ProWorkspaceScreenContent(
                 finishDeparture(request, established, established)
             }
             ProDestination.OpenPhoto, is ProDestination.ReplaceImage -> {
+                if (action is ProDestination.ReplaceImage && retainedReplacement(request) == null) {
+                    cancelDeparture()
+                    notice = ProReplaceTargetRefusal
+                    return@LaunchedEffect
+                }
                 departureStage = ProDepartureStage.PICKER
                 try {
                     departurePhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
