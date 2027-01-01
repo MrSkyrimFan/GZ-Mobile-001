@@ -157,30 +157,50 @@ class AndroidRegularAutoTest {
     private fun now() = SystemClock.elapsedRealtime()
     private fun cap() = minOf(end, now() + 10_000L)
 
-    @Synchronized private fun record(t: Throwable, where: String) {
+    private val seenSecondaryFailures = java.util.IdentityHashMap<Throwable, Unit>()
+    private val checkedDriverCauses = java.util.IdentityHashMap<Throwable, Unit>()
+
+    @Synchronized private fun claimFault(t: Throwable, where: String, composeTimeout: Boolean) {
         val prior = primary
-        if (Thread.currentThread() === driver && (driver.isInterrupted ||
-                prior !== t && (t is InterruptedException || t.cause is InterruptedException))) {
-            restoreInterrupt = true
-        }
         if (prior == null) {
-            drain = minOf(end + 15_000L, now() + 15_000L)
-            first = "$where step=$step site=$site phase=$phase input=$dispatch wait=$window"
-            val placementAtFirst = looksPlacementReport
             primary = t
-            firstLooksPlacementReport = placementAtFirst
+            // Keep deadline initialization under the same lock. A failed clock leaves drain closed.
+            try { drain = minOf(end + 15_000L, now() + 15_000L) } catch (_: Throwable) { }
+            firstLooksPlacementReport = looksPlacementReport
+            try {
+                val label = if (composeTimeout) "$where ComposeTimeout" else where
+                first = "$label step=$step site=$site phase=$phase input=$dispatch wait=$window"
+            } catch (_: Throwable) { /* The exact primary is already stored. */ }
         } else if (prior !== t) {
             try {
-                if (prior.suppressed.none { it === t }) prior.addSuppressed(t)
+                if (seenSecondaryFailures.put(t, Unit) == null && prior.suppressed.none { it === t }) {
+                    prior.addSuppressed(t)
+                }
             } catch (_: Throwable) { /* The original remains primary. */ }
         }
+    }
+
+    @Synchronized private fun firstDriverCause(t: Throwable): Boolean =
+        checkedDriverCauses.put(t, Unit) == null
+
+    @Synchronized private fun failureDeadline(): Long = if (primary == null) end else drain
+
+    private fun record(t: Throwable, where: String, composeTimeout: Boolean = false) {
+        claimFault(t, where, composeTimeout)
+        try {
+            if (::driver.isInitialized && Thread.currentThread() === driver &&
+                (driver.isInterrupted || t is InterruptedException ||
+                    firstDriverCause(t) && t.cause is InterruptedException)) {
+                restoreInterrupt = true
+            }
+        } catch (_: Throwable) { /* A failing cause probe cannot replace the original. */ }
     }
 
     private inline fun <T> observe(label: String, body: () -> T): T {
         try {
             return body()
         } catch (t: ComposeTimeoutException) {
-            record(t, "$label ComposeTimeout")
+            record(t, label, composeTimeout = true)
             throw t
         } catch (t: Throwable) {
             record(t, label)
@@ -192,6 +212,18 @@ class AndroidRegularAutoTest {
         try { observe(label, action) } catch (_: Throwable) { /* Continue independent release. */ }
     }
 
+    private data class ClosingBudget(val failed: Boolean, val limit: Long)
+
+    @Synchronized private fun closingBudget(until: Long): ClosingBudget =
+        if (primary == null) ClosingBudget(false, until) else ClosingBudget(true, drain)
+
+    private fun fixedCut(label: String, limit: Long): Long {
+        site = label
+        val at = now()
+        if (at >= limit) throw TimeoutException("$label at=$at limit=$limit")
+        return at
+    }
+
     private fun gate(label: String, until: Long = end, closing: Boolean = false): Long {
         site = label
         val thread = Thread.currentThread()
@@ -200,13 +232,29 @@ class AndroidRegularAutoTest {
             record(InterruptedException(label), label)
             if (closing && thread === driver) Thread.interrupted()
         }
-        val t = now()
-        if (t >= until && (!closing || primary == null)) {
-            record(TimeoutException("$label at=$t limit=$until"), label)
+        if (closing) {
+            val budget = closingBudget(until)
+            val at = now()
+            if (budget.failed) {
+                if (at >= budget.limit) throw TimeoutException("drain ended at=$at limit=${budget.limit}")
+                return at
+            }
+            if (primary == null) {
+                if (at < budget.limit) return at
+                record(TimeoutException("$label at=$at limit=${budget.limit}"), label)
+            }
+            // A first fault can arrive after the healthy snapshot, including during now().
+            val drainLimit = failureDeadline()
+            return fixedCut("$label failure drain", drainLimit)
         }
-        if (!closing) primary?.let { throw it }
-        if (closing && primary != null && t >= drain) throw TimeoutException("drain ended")
-        return t
+        primary?.let { throw it }
+        val at = now()
+        if (at >= until) {
+            record(TimeoutException("$label at=$at limit=$until"), label)
+            throw checkNotNull(primary)
+        }
+        primary?.let { throw it }
+        return at
     }
 
     // Only bounded terms, counts, clock readings and equality outcomes go into the report.
@@ -380,8 +428,14 @@ class AndroidRegularAutoTest {
     init { family.invokeOnCompletion { stopped.countDown() } }
 
     private fun <T> storage(label: String, until: Long, action: suspend () -> T): T = observe(label) {
-        val before = gate(label, until)
-        val result = runBlocking(family) { withTimeout(until - before) { action() } }
+        gate(label, until)
+        val result = runBlocking(family) {
+            val consumedAt = gate("$label storage budget", until)
+            withTimeout(until - consumedAt) {
+                gate("$label storage invocation", until)
+                action()
+            }
+        }
         gate("$label returned", until)
         result
     }
@@ -634,7 +688,9 @@ class AndroidRegularAutoTest {
                     check(published.revision == blank.revision + 1)
                     val ref = checkNotNull(published.active).ref
                     check(ref.id == rootId && ref.revision == published.revision)
+                    gate("read acknowledged seed", until)
                     check(store.load(ref).valueOrFail("read seed").state == state(seed))
+                    gate("confirm acknowledged seed", until)
                     check(store.recover().valueOrFail("confirm seed") == published)
                 }
             } finally {
@@ -788,7 +844,7 @@ class AndroidRegularAutoTest {
         return item
     }
 
-    private fun live(p: Probe, expected: Expected): Boolean {
+    private fun live(p: Probe, expected: Expected, readRevision: (() -> CollageChildRevision?)? = null): Boolean {
         p.at("mounted activity")
         if (!p.eq("installed stages", stages.size, progress) || !p.eq("mounts", 1, mounts) ||
             !p.eq("disposals", 0, disposals) || !p.eq("registrations", 1, registrations) ||
@@ -800,15 +856,20 @@ class AndroidRegularAutoTest {
             !p.eq("same token", true, token != null && token === view.windowToken && token === host.windowToken) ||
             !p.eq("focus", true, view.isShown && view.hasWindowFocus())) return false
         p.at("live close state")
-        val current = revision?.invoke()
+        val current = if (readRevision == null) revision?.invoke() else readRevision()
+        if (readRevision != null) gate("Frame passive revision follow-through", p.until)
         return p.eq("settled", true, current != null) &&
             p.eq("editor identity", true, current?.editorOwner == ownerId) &&
             p.eq("live revision", expected.number, current?.revision) &&
             p.eq("pending", false, engine?.hasPendingWork)
     }
 
-    private fun home(p: Probe, nodes: List<SemanticsNode>, expected: Expected, tab: String): Boolean {
-        if (!live(p, expected)) return false
+    private fun home(
+        p: Probe, nodes: List<SemanticsNode>, expected: Expected, tab: String,
+        readRevision: (() -> CollageChildRevision?)? = null,
+    ): Boolean {
+        if (!live(p, expected, readRevision)) return false
+        if (readRevision != null) gate("Frame independent scene reads", p.until)
         val roots = nodes.filter { hasTestTag(tag).matches(it) }
         if (!p.eq("tagged roots", 1, roots.size)) return false
         val child = roots.single().root as? View
@@ -845,7 +906,8 @@ class AndroidRegularAutoTest {
     }
 
     private fun probeRecord(
-        p: Probe, expected: Expected, tab: String, inspect: (List<SemanticsNode>) -> Boolean = { true }
+        p: Probe, expected: Expected, tab: String, frameWitness: Boolean = false,
+        inspect: (List<SemanticsNode>) -> Boolean = { true },
     ): Boolean {
         // Recover to an active reference, read its immutable record, then bracket the live UI with that reference.
         p.at("active record")
@@ -876,7 +938,8 @@ class AndroidRegularAutoTest {
             !p.eq("redo", expected.history.redo.map(::codeOf), item.history.redo.map(::codeOf)) ||
             !p.eq("full record", true, item == seed.copy(document = expected.doc, history = expected.history,
                 contentRevision = expected.number, viewport = item.viewport))) return false
-        if (!screen(p, expected, tab, inspect)) return false
+        val visible = if (frameWitness) frameScreen(p, expected, tab, inspect) else screen(p, expected, tab, inspect)
+        if (!visible) return false
         p.at("active readback")
         p.looksConfirmationRequested()
         val after = storage("confirm working", p.until) { store.recover().valueOrFail("confirm") }
@@ -1275,20 +1338,23 @@ class AndroidRegularAutoTest {
             gate("Main release admission", closing = true)
             ui.runOnUiThread {
                 duty("dispose") {
+                    close = "dispose prepared, entry unobserved"
                     gate("dispose", closing = true)
-                    close = "dispose no return"
                     view.disposeComposition()
-                    close = "dispose returned"
+                    val returned = now()
+                    close = "dispose returned at=$returned"
                     gate("after disposal", closing = true)
                 }
                 duty("detach") {
+                    gate("detach owner read", closing = true)
                     check(view.parent === host && host.childCount == 1 && host.getChildAt(0) === view)
                     check(host === activity.findViewById<ViewGroup>(android.R.id.content))
                     check(token != null && token === view.windowToken && token === host.windowToken)
+                    close = "detach prepared, entry unobserved"
                     gate("detach", closing = true)
-                    close = "detach no return"
                     host.removeView(view)
-                    close = "detach returned"
+                    val returned = now()
+                    close = "detach returned at=$returned"
                     gate("after detach", closing = true)
                     check(!view.hasComposition && !view.isAttachedToWindow && view.parent == null && host.childCount == 0)
                     check(mounts == 1 && disposals == 1 && registrations == 1 && removals == 1 && revision == null)
@@ -1301,33 +1367,45 @@ class AndroidRegularAutoTest {
         duty("join") {
             val local = now() + 10_000L
             while (true) {
-                val start = gate("join", closing = true)
-                val limit = minOf(local, if (primary == null) end else drain)
-                close = "join start=$start limit=$limit"
-                if (start >= limit) throw TimeoutException(close)
+                gate("join", closing = true)
+                close = "join prepared, wait entry unobserved"
+                val limit = minOf(local, failureDeadline())
                 try {
+                    val start = fixedCut("join wait", limit)
                     val done = stopped.await(limit - start, TimeUnit.MILLISECONDS)
                     val after = now()
-                    close += " returned=$done at=$after"
+                    close = "join start=$start limit=$limit returned=$done at=$after"
                     if (!done || after >= limit) throw TimeoutException(close)
                     break
                 } catch (interrupted: InterruptedException) {
                     record(interrupted, "join interrupted")
                 }
             }
+            gate("join terminal reads", closing = true)
             check(family.isCompleted && runner?.isCompleted == true &&
                 engine?.currentState?.value == Recomposer.State.ShutDown)
             gate("joined", closing = true)
             joined = true
         }
         if (joined && ::store.isInitialized) duty("retired handles") {
-            val before = gate("retired handles", closing = true)
-            val limit = minOf(before + 10_000L, if (primary == null) end else drain)
-            val handles = runBlocking { withTimeout(limit - before) { store.outstandingStageLeasesForTest() } }
-            close += " leases=$handles"
+            val local = gate("retired handles", closing = true) + 10_000L
+            close = "lease query prepared, entry unobserved"
+            val limit = minOf(local, failureDeadline())
+            fixedCut("lease bridge", limit)
+            val handles = runBlocking {
+                val consumedAt = fixedCut("lease wait budget", limit)
+                withTimeout(limit - consumedAt) {
+                    fixedCut("lease query invocation", limit)
+                    store.outstandingStageLeasesForTest()
+                }
+            }
+            val returned = now()
+            close = "lease query returned at=$returned cap=$limit leases=$handles"
+            if (returned >= limit) throw TimeoutException(close)
             check(handles == 0)
+            fixedCut("retired handles source read", limit)
             checkSource()
-            check(now() < limit)
+            fixedCut("retired handles source returned", limit)
             gate("handles checked", closing = true)
         }
     }
@@ -1387,12 +1465,21 @@ class AndroidRegularAutoTest {
                 if (item.folder) check(checkNotNull(f.list()).isEmpty())
                 else check(f.length() in 1L..1_048_576L && digest(f.readBytes()) == item.sha)
                 check(key(f, item.folder) == item.id)
-                gate("remove $index")
-                close += " admitted"
-                Files.delete(f.toPath())
-                close += " returned"
+                val path = f.toPath()
+                close += " removal prepared, entry unobserved"
+                val admitted = gate("remove $index")
+                try {
+                    Files.delete(path)
+                } catch (t: Throwable) {
+                    record(t, "scratch prefix")
+                    try { close += " admitted=$admitted removal threw" } catch (_: Throwable) { }
+                    throw t
+                }
+                val returned = now()
+                close += " admitted=$admitted returned=$returned"
                 gate("removed $index")
-                check(Files.notExists(f.toPath(), NOFOLLOW_LINKS))
+                check(Files.notExists(path, NOFOLLOW_LINKS))
+                close += " absent"
                 check(left.remove(f))
             }
             check(left.isEmpty())
@@ -1450,5 +1537,309 @@ class AndroidRegularAutoTest {
             shutdown()
         }
         gate("test body handback")
+    }
+
+    private enum class FrameSelection { ABSENT, SELECTED, ANY }
+
+    private enum class FrameCall { ROOTS, MAIN, MAIN_ENTRY, REVISION, BRIDGE, ACTION }
+
+    private val frameCalls = linkedMapOf<FrameCall, String>()
+
+    @Synchronized
+    private fun frameMark(kind: FrameCall, value: String) {
+        frameCalls[kind] = value
+        dispatch = "$step " + frameCalls.entries.joinToString(" ") { (call, detail) -> "$call=$detail" }
+    }
+
+    @Synchronized
+    private fun frameStage(phase: String) {
+        frameCalls.clear()
+        step = phase
+        dispatch = "$phase no action entered"
+    }
+
+    private fun <T> frameInvoke(
+        kind: FrameCall, label: String, until: Long, describe: (T) -> String, invoke: () -> T,
+    ): T {
+        frameMark(kind, "$label prepared entry and return unobserved")
+        val entry = gate("$label admission", until)
+        val result = try {
+            invoke()
+        } catch (t: Throwable) {
+            record(t, label)
+            try {
+                val at = now()
+                val outcome = if (t is InterruptedException) "interrupted" else "threw"
+                frameMark(kind, "$label admitted=$entry $outcome at=$at cap=$until")
+            } catch (_: Throwable) { /* Optional formatting cannot replace the recorded fault. */ }
+            throw t
+        }
+        val returned = now()
+        frameMark(kind, "$label admitted=$entry returned=$returned result=${describe(result)} cap=$until")
+        gate("$label return", until)
+        return result
+    }
+
+    private fun frameMainEntry(label: String, until: Long) {
+        val arrived = now()
+        frameMark(FrameCall.MAIN_ENTRY, "$label arrived=$arrived cap=$until admission unobserved")
+        gate(label, until)
+    }
+
+    private fun frameRevision(p: Probe): CollageChildRevision? {
+        val read = revision
+        if (read == null) {
+            frameMark(FrameCall.REVISION, "settled revision callable absent, entry skipped")
+            return null
+        }
+        return frameInvoke(FrameCall.REVISION, "settled revision", p.until,
+            { if (it == null) "null" else "present" }, read)
+    }
+
+    private fun frameScreen(
+        p: Probe, expected: Expected, tab: String, inspect: (List<SemanticsNode>) -> Boolean,
+    ): Boolean {
+        p.at("all roots outside action callback")
+        val query = ui.onAllNodes(SemanticsMatcher("mounted") { true })
+        val all = frameInvoke(FrameCall.ROOTS, "all roots", p.until, { "nodes=${it.size}" }) {
+            query.fetchSemanticsNodes()
+        }
+        p.at("independent Main sample")
+        return frameInvoke(FrameCall.MAIN, "independent Main sample", p.until, Boolean::toString) {
+            ui.runOnUiThread {
+                frameMainEntry("Frame all-root Main recipient", p.until)
+                observe("Frame all-root sample") {
+                    home(p, all, expected, tab) { frameRevision(p) } && inspect(all)
+                }
+            }
+        }
+    }
+
+    private fun frameScene(
+        p: Probe, node: SemanticsNode, scene: SemanticsNode, nodes: List<SemanticsNode>,
+        expected: Expected, tab: String,
+    ): Boolean {
+        p.at("current action host")
+        if (!live(p, expected) { frameRevision(p) }) return false
+        gate("Frame local scene reads", p.until)
+        val child = scene.root as? View
+        return p.eq("current scene tag", true, hasTestTag(tag).matches(scene)) &&
+            p.eq("current scene child/window", true, child != null && child === node.root &&
+                child.parent === view && view.childCount == 1 && view.getChildAt(0) === child &&
+                child.isAttachedToWindow && child.windowToken === token && child.isShown) &&
+            p.eq("current scene subtree root", true, nodes.all { it.root === child }) &&
+            p.eq("current scene descendant overlays", 0, nodes.count { (isPopup() or isDialog()).matches(it) }) &&
+            control(p, nodes, tab, tool(tab), selected = true) != null &&
+            control(p, nodes, "Undo", arrow("Undo"), expected.history.undo.isNotEmpty()) != null &&
+            control(p, nodes, "Redo", arrow("Redo"), expected.history.redo.isNotEmpty()) != null
+    }
+
+    private data class FrameInput(
+        val label: String,
+        val matcher: SemanticsMatcher,
+        val selected: FrameSelection = FrameSelection.ANY,
+        val rail: SemanticsMatcher? = null,
+        val position: Int? = null,
+    )
+
+    private fun frameReceiver(p: Probe, nodes: List<SemanticsNode>, input: FrameInput): SemanticsNode? {
+        val node = control(p, nodes, input.label, input.matcher) ?: return null
+        if (input.selected == FrameSelection.ANY) return node
+        val flag = node.config.getOrNull(SemanticsProperties.Selected)
+        val observed = when (flag) {
+            null -> FrameSelection.ABSENT.name
+            true -> FrameSelection.SELECTED.name
+            false -> "EXPLICIT_FALSE"
+        }
+        return node.takeIf { p.eq("current ${input.label} selection", input.selected.name, observed) }
+    }
+
+    private fun frameRail(p: Probe, nodes: List<SemanticsNode>, matcher: SemanticsMatcher): SemanticsNode? {
+        val node = one(p, nodes, "current Frame rail", matcher) ?: return null
+        return node.takeIf {
+            p.eq("Frame rail horizontal", true,
+                it.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null) &&
+                p.eq("Frame rail current scroll action", true,
+                    it.config.getOrNull(SemanticsActions.ScrollToIndex)?.action != null)
+        }
+    }
+
+    private fun frameTransfer(
+        label: String, first: SemanticsNode, matcher: SemanticsMatcher, before: Expected, tab: String,
+        until: Long, validate: (Probe, List<SemanticsNode>) -> SemanticsNode?,
+        actionAt: (SemanticsNode) -> Any?,
+        deliver: (SemanticsMatcher, (Any, () -> Boolean) -> Unit) -> Unit,
+    ) {
+        var fresh: SemanticsNode? = null
+        var entered = false
+        var handled = false
+        val exact = matcher and SemanticsMatcher("same $label") { candidate ->
+            samePlacementNode(candidate, first).also { if (it) fresh = candidate }
+        }
+        frameMark(FrameCall.ACTION, "$label callback entry skipped until transfer resolves")
+        observe("Frame transfer $label") {
+            frameInvoke(FrameCall.BRIDGE, "$label transfer", until, { "normal" }) {
+                deliver(exact) { actual, invoke ->
+                    frameMainEntry("Frame stock callback Main recipient", until)
+                    observe("Frame callback $label") {
+                        val p = Probe("current $label", until)
+                        p.enter()
+                        gate("Frame stock callback scene entry", until)
+                        val node = checkNotNull(fresh)
+                        val scene = generateSequence(node.parent) { it.parent }
+                            .single { hasTestTag(tag).matches(it) }
+                        val nodes = arrayListOf(scene)
+                        var cursor = 0
+                        while (cursor < nodes.size) {
+                            check(nodes.size < 2048)
+                            nodes.addAll(nodes[cursor++].children)
+                        }
+                        val current = if (frameScene(p, node, scene, nodes, before, tab)) {
+                            validate(p, nodes)
+                        } else null
+                        val safe = p.eq("$label sampled current receiver and callable", true,
+                            current != null && samePlacementNode(current, node) && actionAt(current) === actual)
+                        p.finish(safe)
+                        check(safe && !entered)
+                        entered = true
+                        val returned = frameInvoke(FrameCall.ACTION, "$label selected callback", until,
+                            Boolean::toString, invoke)
+                        check(returned)
+                        handled = true
+                    }
+                }
+            }
+            check(entered && handled)
+        }
+    }
+
+    private fun frameStep(
+        phase: String, input: FrameInput, before: Expected, fromTab: String, after: Expected, toTab: String,
+        inspect: (Probe, List<SemanticsNode>) -> Boolean = { _, _ -> true },
+    ) {
+        frameStage(phase)
+        val until = cap()
+        var reveal: SemanticsNode? = null
+        var originalTarget: SemanticsNode? = null
+        await("$phase original current record", until) { p ->
+            probeRecord(p, before, fromTab, frameWitness = true) { nodes ->
+                reveal = null
+                val matching = nodes.filter(input.matcher::matches)
+                check(p.eq("${input.label} unique or absent", true, matching.size <= 1))
+                val node = matching.singleOrNull()
+                originalTarget = node
+                if (node != null && visible(p, node, input.label)) {
+                    frameReceiver(p, nodes, input) != null
+                } else {
+                    val rail = input.rail ?: return@probeRecord false
+                    reveal = frameRail(p, nodes, rail)
+                    reveal != null
+                }
+            }
+        }
+        reveal?.let { railNode ->
+            val matcher = checkNotNull(input.rail)
+            val position = checkNotNull(input.position)
+            frameTransfer("reveal ${input.label}", railNode, matcher, before, fromTab, until,
+                { p, nodes -> frameRail(p, nodes, matcher) },
+                { node -> node.config.getOrNull(SemanticsActions.ScrollToIndex)?.action },
+            ) { exact, consume ->
+                ui.onNode(exact).performSemanticsAction(SemanticsActions.ScrollToIndex) { move ->
+                    consume(move) { move(position) }
+                }
+            }
+        }
+        var exposed: SemanticsNode? = null
+        await("$phase exact current receiver", until) { p ->
+            probeRecord(p, before, fromTab, frameWitness = true) { nodes ->
+                val hits = nodes.filter(input.matcher::matches)
+                check(p.eq("${input.label} after reveal unique or absent", true, hits.size <= 1))
+                val target = frameReceiver(p, nodes, input)
+                if (target == null) return@probeRecord false
+                originalTarget?.let { check(p.eq("${input.label} did not retarget", true, samePlacementNode(it, target))) }
+                reveal?.let { firstRail ->
+                    val currentRail = frameRail(p, nodes, checkNotNull(input.rail)) ?: return@probeRecord false
+                    check(p.eq("${input.label} same rail after reveal", true, samePlacementNode(firstRail, currentRail)))
+                }
+                exposed = target
+                true
+            }
+        }
+        frameTransfer(input.label, checkNotNull(exposed), input.matcher, before, fromTab, until,
+            { p, nodes -> frameReceiver(p, nodes, input) },
+            { node -> node.config.getOrNull(SemanticsActions.OnClick)?.action },
+        ) { exact, consume ->
+            ui.onNode(exact).performSemanticsAction(SemanticsActions.OnClick) { click ->
+                consume(click, click)
+            }
+        }
+        await("$phase independent publication", until) { p ->
+            probeRecord(p, after, toTab, frameWitness = true) { nodes -> inspect(p, nodes) }
+        }
+    }
+
+    @Test
+    fun restoredRegularFrameCommitsOnlyPaletteRedAndReplaysWhite() {
+        try {
+            observe("restored Regular Frame body") {
+                check(Thread.currentThread() === driver && Looper.myLooper() !== Looper.getMainLooper())
+                setup()
+                val frames = "Frames"
+                val plain = Expected(1, n, EditHistory())
+                val whiteFrame = com.greenezone.gzphotoeditor.editor.RegularFrame(
+                    color = -1, opacity = 1f, width = .03f, inset = 0f, cornerRadius = 0f, id = null)
+                val w = n.copy(creative = n.creative.copy(frame = whiteFrame))
+                val r = w.copy(creative = w.creative.copy(frame = whiteFrame.copy(color = 0xFFFF4F5A.toInt())))
+                val white = Expected(2, w, EditHistory(listOf(n), emptyList()))
+                val red = Expected(3, r, EditHistory(listOf(n, w), emptyList()))
+                val undo = Expected(4, w, EditHistory(listOf(n), listOf(r)))
+                val redo = Expected(5, r, EditHistory(listOf(n, w), emptyList()))
+                val tools = owned and hasTestTag("photo-tools")
+                val controls = owned and hasTestTag("regular-frame-controls")
+                val colors = owned and hasTestTag("regular-frame-colors")
+                fun controlLabel(label: String) = owned and hasAnyAncestor(controls) and hasText(label)
+                fun swatch(label: String, selected: FrameSelection, position: Int) = FrameInput(
+                    label, owned and hasAnyAncestor(colors) and hasText(label), selected, colors, position)
+                val color = FrameInput("Color", controlLabel("Color"), FrameSelection.ABSENT, controls,
+                    com.greenezone.gzphotoeditor.editor.RegularFrameControl.COLOR.ordinal)
+                val currentWhite = swatch("White", FrameSelection.SELECTED, 0)
+                val availableRed = swatch("Red", FrameSelection.ABSENT, 2)
+                val selectedRed = availableRed.copy(selected = FrameSelection.SELECTED)
+                frameStage("Frame initial restore")
+                val initialLimit = cap()
+                await("Frame ordered restore", initialLimit) { p ->
+                    frameInvoke(FrameCall.MAIN, "initial restore Main", p.until, Boolean::toString) {
+                        ui.runOnUiThread {
+                            frameMainEntry("Frame initial restore Main recipient", p.until)
+                            live(p, plain) { frameRevision(p) }
+                        }
+                    }
+                }
+                await("Frame initial full record", initialLimit) { p ->
+                    probeRecord(p, plain, looks, frameWitness = true)
+                }
+                checkSource()
+                frameStep("Frame tab", FrameInput(frames, tool(frames), FrameSelection.ABSENT, tools,
+                    com.greenezone.gzphotoeditor.ui.EditTab.FRAMES.ordinal), plain, looks, plain, frames)
+                frameStep("default White", FrameInput("+ Add frame", controlLabel("+ Add frame"), rail = controls,
+                    position = 0), plain, frames, white, frames)
+                frameStep("Color property only", color, white, frames, white, frames) { p, nodes ->
+                    frameReceiver(p, nodes, color.copy(selected = FrameSelection.SELECTED)) != null
+                }
+                frameStep("already-current White", currentWhite, white, frames, white, frames) { p, nodes ->
+                    frameReceiver(p, nodes, currentWhite) != null
+                }
+                frameStep("palette Red", availableRed, white, frames, red, frames) { p, nodes ->
+                    frameReceiver(p, nodes, selectedRed) != null
+                }
+                frameStep("Frame Undo", FrameInput("Undo", arrow("Undo")), red, frames, undo, frames)
+                frameStep("Frame Redo", FrameInput("Redo", arrow("Redo")), undo, frames, redo, frames)
+                gate("Frame body complete")
+                complete = true
+            }
+        } finally {
+            shutdown()
+        }
+        gate("Frame body handback")
     }
 }
